@@ -364,6 +364,49 @@ namespace
 		}
 	}
 
+	bool IsRefinementScroll(const FMT2ItemDefinition& Definition)
+	{
+		return Definition.ItemType == EMT2ItemType::Use && Definition.SubType.Use == EMT2UseSubType::Tuning;
+	}
+
+	// Legacy CHARACTER::DoRefineWithScroll: VALUE0 selects the kind of scroll.
+	bool PopulateRefinementScroll(const FMT2ItemDefinition& Definition, UMT2ItemRefinementScrollTemplate& Scroll)
+	{
+		const auto* Empty = GetDefault<UMT2ItemRefinementScrollTemplate>();
+		const auto Value = [&Definition](int32 Index) { return Definition.Values.IsValidIndex(Index) ? Definition.Values[Index] : 0; };
+		Scroll.AdditionalSuccessPercent = Empty->AdditionalSuccessPercent;
+		Scroll.SuccessPercentByLevel = Empty->SuccessPercentByLevel;
+		Scroll.MinimumTargetLevel = Empty->MinimumTargetLevel;
+		Scroll.MaximumTargetLevel = Empty->MaximumTargetLevel;
+		Scroll.bKeepsLevelOnFailure = Empty->bKeepsLevelOnFailure;
+		Scroll.bRefinesWeaponTransformations = Empty->bRefinesWeaponTransformations;
+		switch (Value(0))
+		{
+		case 0: // Blessing Scroll: only prevents the destruction.
+			return true;
+		case 1: // Magic Stone
+			Scroll.bKeepsLevelOnFailure = true;
+			Scroll.bRefinesWeaponTransformations = true;
+			return true;
+		case 2: // Dragon Scroll
+			Scroll.SuccessPercentByLevel = {100, 75, 65, 55, 45, 40, 35, 25, 20};
+			return true;
+		case 3: // Scroll of War
+			Scroll.SuccessPercentByLevel = {100};
+			Scroll.MaximumTargetLevel = 3;
+			return true;
+		case 4: // Blacksmith Handbook
+			Scroll.SuccessPercentByLevel = {100, 100, 90, 80, 70, 60, 50, 30, 20};
+			return true;
+		case 5: // Memos: VALUE1 is the only level they refine.
+			Scroll.SuccessPercentByLevel = {100};
+			Scroll.MinimumTargetLevel = Scroll.MaximumTargetLevel = Value(1);
+			return true;
+		default:
+			return false;
+		}
+	}
+
 	// Effects that the original server ties to special item groups or to single items.
 	void PopulateUniqueItemEffects(const FMT2ItemImportRecord& Record, UMT2ItemUniqueTemplate& Unique)
 	{
@@ -1409,7 +1452,7 @@ namespace
 			? FMT2ItemImporter::ResolveLegacyDirectUseClass(Definition)
 			: AutoRecoveryResource.IsSet()
 			? UMT2ItemAutoRecoveryTemplate::StaticClass()
-			: Definition.Vnum == 25040
+			: IsRefinementScroll(Definition)
 			? UMT2ItemRefinementScrollTemplate::StaticClass()
 			: Definition.Vnum == 50513
 			? UMT2GrandMasterTrainingItemTemplate::StaticClass()
@@ -1569,6 +1612,11 @@ namespace
 						Use->UseSubType != EMT2UseSubType::Detachment
 						? EMT2MetinRemovalMode::SingleStone
 						: EMT2MetinRemovalMode::AllStones;
+				}
+				if (auto* Scroll = Cast<UMT2ItemRefinementScrollTemplate>(Defaults);
+					Scroll && !PopulateRefinementScroll(Definition, *Scroll))
+				{
+					UE_LOG(LogTemp, Error, TEXT("Item %d has an unsupported refinement scroll kind."), Definition.Vnum);
 				}
 				Use->AffectType = FMT2AffectIdentifier();
 				Use->BuffDurationSeconds = 0;

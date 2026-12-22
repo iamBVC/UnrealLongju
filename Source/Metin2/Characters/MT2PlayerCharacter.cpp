@@ -15,6 +15,7 @@
 #include "Items/Templates/MT2ItemPickTemplate.h"
 #include "Items/Templates/MT2ItemRodTemplate.h"
 #include "Items/Templates/MT2ItemSkillBookTemplate.h"
+#include "Items/Templates/MT2ItemRefinementScrollTemplate.h"
 #include "Items/Templates/MT2ItemUniqueTemplate.h"
 #include "Items/Templates/MT2ItemWeaponTemplate.h"
 #include "Items/Use/MT2GrandMasterTrainingItemTemplate.h"
@@ -2057,6 +2058,12 @@ void AMT2PlayerCharacter::OpenRefinementDialogLocal(
 	{
 		return;
 	}
+	const auto* Scroll = Cast<UMT2ItemRefinementScrollTemplate>(InventoryComponent->GetTemplateAtSlot(ScrollSlot));
+	if (Scroll && !Scroll->CanRefine(*InventoryComponent->GetTemplateAtSlot(TargetSlot)))
+	{
+		ClientNotifyRefinementResult_Implementation(EMT2RefinementResult::ScrollNotAllowed);
+		return;
+	}
 	if (!RefinementDialogWidget)
 	{
 		RefinementDialogWidget = CreateWidget<UMT2RefinementDialogWidget>(
@@ -2088,6 +2095,10 @@ void AMT2PlayerCharacter::ClientNotifyRefinementResult_Implementation(
 		Message = TEXT("Item refinement failed. Refinement decreased by one level."); break;
 	case EMT2RefinementResult::FailedAtMinimum:
 		Message = TEXT("Item refinement failed. The item remains at +0."); break;
+	case EMT2RefinementResult::FailedUnchanged:
+		Message = TEXT("Item refinement failed. The item did not change."); break;
+	case EMT2RefinementResult::ScrollNotAllowed:
+		Message = TEXT("This scroll cannot refine that item."); break;
 	case EMT2RefinementResult::NotEnoughYang:
 		Message = TEXT("Not enough Yang."); break;
 	case EMT2RefinementResult::MissingMaterials:
@@ -2107,7 +2118,8 @@ void AMT2PlayerCharacter::ClientNotifyRefinementResult_Implementation(
 	const bool bFailure =
 		Result == EMT2RefinementResult::FailedDestroyed ||
 		Result == EMT2RefinementResult::FailedDowngraded ||
-		Result == EMT2RefinementResult::FailedAtMinimum;
+		Result == EMT2RefinementResult::FailedAtMinimum ||
+		Result == EMT2RefinementResult::FailedUnchanged;
 	if (bSuccess || bFailure)
 	{
 		PlayRefinementOutcomeSound(this, bSuccess);

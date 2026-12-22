@@ -12,8 +12,29 @@
 #include "Items/MT2InventoryComponent.h"
 
 #include "Characters/MT2PlayerCharacter.h"
+#include "Components/MT2HealthComponent.h"
+#include "Config/MT2GameplaySettings.h"
 #include "Items/MT2ItemTemplate.h"
+#include "Items/Templates/MT2ItemMetinStoneTemplate.h"
+#include "Items/Templates/MT2ItemUseCleanSocketTemplate.h"
 #include "Player/MT2PlayerState.h"
+#include "Trade/MT2TradeComponent.h"
+
+namespace
+{
+	// Legacy TransformRefineItem: a refined item loses its broken stones, as with a socket cleaner.
+	void RemoveBrokenStones(FMT2ItemSlot& Item, const UMT2ItemTemplate& Template)
+	{
+		const UClass* BrokenClass = UMT2GameplaySettings::Get().BrokenMetinStoneTemplate.LoadSynchronous();
+		const auto* Broken = BrokenClass ? Cast<UMT2ItemMetinStoneTemplate>(BrokenClass->GetDefaultObject()) : nullptr;
+		FMT2MetinSocketActionPlan Plan;
+		if (Broken && GetDefault<UMT2ItemUseCleanSocketTemplate>()->PlanSocketAction(Item, Template, *Broken, Plan) ==
+			EMT2MetinSocketItemResult::Success)
+		{
+			Item.EditMetinSockets() = MoveTemp(Plan.Sockets);
+		}
+	}
+}
 
 int32 UMT2InventoryComponent::CountItemByVnum(int32 Vnum) const
 {
@@ -56,6 +77,15 @@ EMT2RefinementResult UMT2InventoryComponent::RefineItem(int32 TargetSlot, int32 
 		return EMT2RefinementResult::Invalid;
 	}
 
+	const auto* OwnerCharacter = Cast<AMT2PlayerCharacter>(GetOwner());
+	const auto* OwnerHealth = OwnerCharacter ? OwnerCharacter->GetHealthComponent() : nullptr;
+	const auto* OwnerState = OwnerCharacter ? OwnerCharacter->GetPlayerState<AMT2PlayerState>() : nullptr;
+	if (!OwnerHealth || OwnerHealth->IsDead() || !OwnerState ||
+		(OwnerState->GetTradeComponent() && OwnerState->GetTradeComponent()->IsTrading()))
+	{
+		return EMT2RefinementResult::Invalid;
+	}
+
 	const UMT2ItemRefinementScrollTemplate* ScrollTemplate = nullptr;
 	if (ScrollSlot != INDEX_NONE)
 	{
@@ -68,6 +98,10 @@ EMT2RefinementResult UMT2InventoryComponent::RefineItem(int32 TargetSlot, int32 
 		if (!ScrollTemplate)
 		{
 			return EMT2RefinementResult::Invalid;
+		}
+		if (!ScrollTemplate->CanRefine(*CurrentTemplate))
+		{
+			return EMT2RefinementResult::ScrollNotAllowed;
 		}
 	}
 
@@ -140,24 +174,32 @@ EMT2RefinementResult UMT2InventoryComponent::RefineItem(int32 TargetSlot, int32 
 	}
 	PlayerState->AddYang(-Recipe.YangCost);
 
-	const int32 SuccessChance = FMath::Clamp(
-		Recipe.SuccessPercent + (ScrollTemplate ? ScrollTemplate->AdditionalSuccessPercent : 0),
-		0, 100);
+	const int32 SuccessChance = ScrollTemplate
+		? ScrollTemplate->GetSuccessPercent(*CurrentTemplate) : FMath::Clamp(Recipe.SuccessPercent, 0, 100);
 	EMT2RefinementResult Result = EMT2RefinementResult::Success;
 	if (FMath::RandRange(1, 100) <= SuccessChance)
 	{
 		Slots[TargetSlot].Vnum = FutureTemplate->Vnum;
 		Slots[TargetSlot].Template = FutureTemplate->GetClass();
+		RemoveBrokenStones(Slots[TargetSlot], *FutureTemplate);
 	}
 	else if (!ScrollTemplate)
 	{
 		Slots[TargetSlot] = FMT2ItemSlot();
 		Result = EMT2RefinementResult::FailedDestroyed;
 	}
+	else if (ScrollTemplate->bKeepsLevelOnFailure)
+	{
+		Result = EMT2RefinementResult::FailedUnchanged;
+	}
 	else if (CurrentTemplate->RefinementLevel > 0 && CurrentTemplate->GetPreviousRefinedVnum() > 0)
 	{
 		Slots[TargetSlot].Vnum = CurrentTemplate->GetPreviousRefinedVnum();
-		if (const auto* Previous = ResolveTemplate(Slots[TargetSlot].Vnum)) Slots[TargetSlot].Template = Previous->GetClass();
+		if (const auto* Previous = ResolveTemplate(Slots[TargetSlot].Vnum))
+		{
+			Slots[TargetSlot].Template = Previous->GetClass();
+			RemoveBrokenStones(Slots[TargetSlot], *Previous);
+		}
 		Result = EMT2RefinementResult::FailedDowngraded;
 	}
 	else

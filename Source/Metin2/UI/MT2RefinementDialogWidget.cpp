@@ -313,13 +313,17 @@ void UMT2RefinementDialogWidget::RebuildPreview()
 			? Cast<UMT2ItemRefinementScrollTemplate>(
 				Registry->ResolveItemTemplateClass(
 					Slots[PendingScrollSlot].Vnum).GetDefaultObject()) : nullptr;
-	const int32 Chance = FMath::Clamp(
-		Recipe.SuccessPercent + (Scroll ? Scroll->AdditionalSuccessPercent : 0),
-		0, 100);
+	const int32 Chance = Scroll ? Scroll->GetSuccessPercent(*CurrentTemplate)
+		: FMath::Clamp(Recipe.SuccessPercent, 0, 100);
 	ChanceText->SetText(FText::Format(
 		NSLOCTEXT("MT2", "RefinementChance", "Success chance: {0}%"),
 		FText::AsNumber(Chance)));
-	FailureText->SetText(Scroll
+	FailureText->SetText(Chance >= 100
+		? FText::GetEmpty()
+		: Scroll && Scroll->bKeepsLevelOnFailure
+		? NSLOCTEXT("MT2", "RefinementUnchangedFailure",
+			"Failure leaves the item unchanged.")
+		: Scroll
 		? NSLOCTEXT("MT2", "RefinementScrollFailure",
 			"Failure lowers refinement by one level (never below +0).")
 		: NSLOCTEXT("MT2", "RefinementBlacksmithFailure",

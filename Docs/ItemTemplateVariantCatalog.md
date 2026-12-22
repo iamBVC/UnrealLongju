@@ -83,7 +83,7 @@ The classes below establish import and authoring identity; a header TODO marks b
 | UMT2ItemUniqueSpecialUseTemplate | Unique | USE_SPECIAL accepted in ITEM_UNIQUE table | 10 | Placeholder; behavior TODO |
 | UMT2ItemUsePotionTemplate | Use | USE_POTION | 0 | Owns queued recovery eligibility, full pool addition, configurable capped Potion Effect Bonus, integer scaling, pool merging and consumption decision. Shared flat fields are recovery-family-owned. The shared one-second processor drains integer chunks from whole-point maxima; defaults are 7% HP/MP, with 9% HP for YMIR. Config-loaded rates are bounded to 1–100%. Contextual arena/dungeon/war hooks remain OWN-02S. |
 | UMT2ItemUseTalismanTemplate | Use | USE_TALISMAN | 1 | Placeholder; behavior TODO |
-| UMT2ItemUseTuningTemplate | Use | USE_TUNING | 2 | Placeholder; behavior TODO |
+| UMT2ItemUseTuningTemplate | Use | USE_TUNING | 2 | Implemented by UMT2ItemRefinementScrollTemplate |
 | UMT2ItemUseMoveTemplate | Use | USE_MOVE | 3 | Verified legacy no-op: `UseItemEx` breaks without an action. |
 | UMT2ItemUseTreasureBoxTemplate | Use | USE_TREASURE_BOX | 4 | Verified legacy no-op: `UseItemEx` breaks without an action. Openable boxes use other item types. |
 | UMT2ItemUseMoneybagTemplate | Use | USE_MONEYBAG | 5 | Verified legacy no-op: `UseItemEx` breaks without an action. |

@@ -148,6 +148,31 @@ their legacy sockets hold wear data rather than stones.
 it. `-run=MT2ConfigureItemBehaviors -MetinSocketItemsOnly` reimports the four items and keeps their
 ground meshes. Older Blueprints on a generic parent no longer act on sockets until refreshed.
 
+## Refinement scrolls
+
+`UMT2ItemRefinementScrollTemplate` covers every imported `USE_TUNING` item. A scroll is dropped on an
+item in the bag; the recipe's Yang and materials are still needed, and one scroll is used either way.
+The chances are listed from +0 to +8.
+
+| Items | Success chance | Levels | On failure |
+| --- | --- | --- | --- |
+| 25040, 72301, 76016, 90013 Blessing Scroll | The recipe's | All | One level lower, never below +0 |
+| 25041, 39001 Magic Stone | The recipe's | All, and +9 weapons that turn into another one | Item unchanged |
+| 39022, 71032, 72314, 76009 Dragon Scroll | 100, 75, 65, 55, 45, 40, 35, 25, 20% | All | One level lower |
+| 39007, 70039, 72309 Blacksmith Handbook | 100, 100, 90, 80, 70, 60, 50, 30, 20% | All | One level lower |
+| 39014, 71021 Scroll of War | 100% | +0 to +3 | Cannot fail |
+| 70027, 72306 Blacksmith's Memo | 100% | Only +4 | Cannot fail |
+| 70028, 72307 Wise Man's Memo | 100% | Only +5 | Cannot fail |
+
+The Magic Stone follows what the original server does: its table lookup has no entry for this scroll, so
+the chance stays the recipe's, although the item text promises a better one. The text agrees that
+the item is neither destroyed nor lowered. The Blessing Scroll used to add 10% in Unreal; the original
+gives no bonus, so `AdditionalSuccessPercent` is now 0 by default.
+
+Refining, at the blacksmith too, removes broken stones when the item changes level, and is refused
+while dead or trading. The original's BDRAGON scroll (`Value0` 6) has no item in the source data.
+`-run=MT2ConfigureItemBehaviors -RefinementScrollsOnly` refreshes these 19 Blueprints.
+
 ## Queued recovery potions and shared recovery data
 
 `UMT2ItemRecoveryTemplate` owns the flat HP/MP quantities shared by queued, instant and

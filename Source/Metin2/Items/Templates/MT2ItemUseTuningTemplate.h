@@ -5,8 +5,7 @@
 
 /**
  * Legacy item-proto variant USE_TUNING (ordinal 2).
- * TODO: Implement and validate this variant's dedicated legacy behavior. Keep shared family
- * rules in UMT2ItemUseTemplate; this class is the narrow subtype extension point.
+ * Every imported item uses UMT2ItemRefinementScrollTemplate, which holds the rules.
  */
 UCLASS(Blueprintable)
 class METIN2_API UMT2ItemUseTuningTemplate : public UMT2ItemUseTemplate

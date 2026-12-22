@@ -24,7 +24,9 @@ enum class EMT2RefinementResult : uint8
 	FailedAtMinimum,
 	NotEnoughYang,
 	MissingMaterials,
-	NoInventorySpace
+	NoInventorySpace,
+	FailedUnchanged,
+	ScrollNotAllowed
 };
 
 USTRUCT(BlueprintType)
