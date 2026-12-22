@@ -5,8 +5,8 @@
 
 /**
  * Legacy item-proto variant USE_UNBIND (ordinal 26).
- * TODO: Implement and validate this variant's dedicated legacy behavior. Keep shared family
- * rules in UMT2ItemUseTemplate; this class is the narrow subtype extension point.
+ * Only the enum and parser name exist in the original server; it has no item binding.
+ * It is intentionally inert; quests can still handle the item.
  */
 UCLASS(Blueprintable)
 class METIN2_API UMT2ItemUseUnbindTemplate : public UMT2ItemUseTemplate

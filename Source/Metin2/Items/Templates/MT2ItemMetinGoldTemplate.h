@@ -5,8 +5,8 @@
 
 /**
  * Legacy item-proto variant METIN_GOLD (ordinal 1).
- * TODO: Implement and validate this variant's dedicated legacy behavior. Keep shared family
- * rules in UMT2ItemMetinStoneTemplate; this class is the narrow subtype extension point.
+ * Attachment rules are shared by UMT2ItemMetinStoneTemplate. The required socket grade comes from
+ * legacy VALUE2, not from this subtype.
  */
 UCLASS(Blueprintable)
 class METIN2_API UMT2ItemMetinGoldTemplate : public UMT2ItemMetinStoneTemplate

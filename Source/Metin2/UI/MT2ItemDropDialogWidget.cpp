@@ -9,8 +9,7 @@
 
 #include "UI/MT2ItemDropDialogWidget.h"
 #include "Config/MT2GameplaySettings.h"
-#include "Items/Templates/MT2ItemMetinRemovalTemplate.h"
-#include "Items/Templates/MT2ItemSocketCleanerTemplate.h"
+#include "Items/Templates/MT2ItemMetinSocketActionTemplate.h"
 #include "Items/Templates/MT2ItemUseTemplate.h"
 
 #include "Items/MT2AccessorySocketRules.h"
@@ -55,11 +54,14 @@ void UMT2ItemDropDialogWidget::OpenDropDialog(
 
 void UMT2ItemDropDialogWidget::OpenMetinAttachDialog(
 	int32 StoneSlot, int32 TargetSlot, bool bTargetEquipped,
+	const FMT2ItemSlot& Stone, const FMT2ItemSlot& Target,
 	const FText& StoneName, const FText& TargetName)
 {
 	PendingAccessoryConfirmation = 0;
 	SetDialogHeight(105);
 	bPendingMetinAttach = true;
+	PendingMetinSocketSource = Stone;
+	PendingMetinSocketTarget = Target;
 	bPendingMetinSocketItem = false;
 	bPendingTargetEquipped = bTargetEquipped;
 	PendingInventorySlot = StoneSlot;
@@ -77,44 +79,18 @@ void UMT2ItemDropDialogWidget::OpenMetinSocketItemDialog(
 	int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped,
 	const FMT2ItemSlot& Source, const FMT2ItemSlot& Target)
 {
-	const UMT2ItemUseTemplate* UseItem = Cast<UMT2ItemUseTemplate>(
+	const UMT2ItemMetinSocketActionTemplate* SocketItem = Cast<UMT2ItemMetinSocketActionTemplate>(
 		MT2ItemUtils::ResolveTemplate(this, Source.Vnum));
 	const UMT2ItemTemplate* TargetTemplate =
 		MT2ItemUtils::ResolveTemplate(this, Target.Vnum);
-	if (!UseItem || !TargetTemplate)
+	if (!SocketItem || !TargetTemplate)
 	{
 		return;
 	}
 
-	const UMT2ItemMetinRemovalTemplate* Removal = Cast<UMT2ItemMetinRemovalTemplate>(UseItem);
-	const bool bSingleRemoval =
-		UMT2GameplaySettings::Get().SingleMetinRemovalItemTemplate.LoadSynchronous() == UseItem->GetClass() ||
-		(Removal && Removal->RemovalMode == EMT2MetinRemovalMode::SingleStone);
-	const bool bRemoveAll = !bSingleRemoval && (Removal ||
-		UseItem->UseSubType == EMT2UseSubType::Detachment);
-	const bool bClean = Cast<UMT2ItemSocketCleanerTemplate>(UseItem) ||
-		UseItem->UseSubType == EMT2UseSubType::CleanSocket;
-	const FText SourceName = MT2ItemUtils::GetDisplayName(UseItem, Source.Vnum);
-	const FText TargetName = MT2ItemUtils::GetDisplayName(TargetTemplate, Target.Vnum);
-	FText Message;
-	if (bClean)
-	{
-		Message = FText::Format(NSLOCTEXT("MT2", "CleanMetinSocketsQuestion",
-			"Use {0} on {1}? Broken sockets will be removed, and existing stones preserved. The cleaner is consumed."),
-			SourceName, TargetName);
-	}
-	else if (bRemoveAll)
-	{
-		Message = FText::Format(NSLOCTEXT("MT2", "RemoveAllMetinStonesQuestion",
-			"Use {0} on {1}? All inserted stones will be returned, but their sockets will be broken. The scroll is consumed."),
-			SourceName, TargetName);
-	}
-	else
-	{
-		Message = FText::Format(NSLOCTEXT("MT2", "RemoveOneMetinStoneQuestion",
-			"Use {0} on {1}? The last inserted stone will be returned and its socket reopened. The scroll is consumed."),
-			SourceName, TargetName);
-	}
+	const FText Message = SocketItem->GetConfirmationText(
+		MT2ItemUtils::GetDisplayName(SocketItem, Source.Vnum),
+		MT2ItemUtils::GetDisplayName(TargetTemplate, Target.Vnum));
 
 	PendingAccessoryConfirmation = 0;
 	SetDialogHeight(150);
@@ -213,7 +189,8 @@ void UMT2ItemDropDialogWidget::HandleConfirmClicked()
 		if (bPendingMetinAttach)
 		{
 			Character->ServerApplyMetinStone(
-				PendingInventorySlot, PendingTargetSlot, bPendingTargetEquipped);
+				PendingInventorySlot, PendingTargetSlot, bPendingTargetEquipped,
+				PendingMetinSocketSource, PendingMetinSocketTarget);
 		}
 		else
 		{

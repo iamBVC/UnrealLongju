@@ -1029,7 +1029,13 @@ FString AMT2PlayerState::CapturePersistentStateJson_Implementation() const
 	Root->SetObjectField(TEXT("attributes"), Attributes);
 
 	TArray<TSharedPtr<FJsonValue>> SkillValues;
-	for (const FMT2SkillLevelEntry& Skill : SkillComponent->GetSkillLevels())
+	TArray<FMT2SkillLevelEntry> SavedSkills = SkillComponent->GetSkillLevels();
+	// A failed first read leaves a deadline on a skill that has no level yet.
+	for (const int32 SkillVnum : SkillComponent->GetUnlearnedSkillsWithBookState())
+	{
+		SavedSkills.AddDefaulted_GetRef().SkillVnum = SkillVnum;
+	}
+	for (const FMT2SkillLevelEntry& Skill : SavedSkills)
 	{
 		TSharedRef<FJsonObject> SkillObject = MakeShared<FJsonObject>();
 		SkillObject->SetNumberField(TEXT("vnum"), Skill.SkillVnum);

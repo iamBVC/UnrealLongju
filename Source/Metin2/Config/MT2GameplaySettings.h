@@ -385,8 +385,8 @@ public:
 	UPROPERTY(EditAnywhere, config, Category = "Items", meta = (ClampMin = "1"))
 	int32 MaximumItemStackSize = 999;
 
-	// Legacy item that removes exactly the last inserted Metin stone. Kept as an asset reference so
-	// projects can select a regional/server variant without exposing its proto VNUM as a setting.
+	// Item the importer authors as a single-stone removal scroll. Runtime behavior comes from that
+	// item's own RemovalMode; reimport the item after changing this reference.
 	UPROPERTY(EditAnywhere, config, Category = "Items|Metin Sockets")
 	TSoftClassPtr<UMT2ItemUseTemplate> SingleMetinRemovalItemTemplate = TSoftClassPtr<UMT2ItemUseTemplate>(
 		FSoftObjectPath(TEXT("/Game/Items/Blueprints/BP_Item_71109.BP_Item_71109_C")));

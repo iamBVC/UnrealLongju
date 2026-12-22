@@ -5,8 +5,8 @@
 
 /**
  * Legacy item-proto variant USE_SPECIAL (ordinal 10).
- * TODO: Implement and validate this variant's dedicated legacy behavior. Keep shared family
- * rules in UMT2ItemUseTemplate; this class is the narrow subtype extension point.
+ * Has no action of its own: the original decides per item. Items with a ported effect use a
+ * dedicated class; the open ones are listed under C-096 in the item implementation tracker.
  */
 UCLASS(Blueprintable)
 class METIN2_API UMT2ItemUseSpecialTemplate : public UMT2ItemUseTemplate

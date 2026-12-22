@@ -2415,17 +2415,15 @@ void AMT2PlayerCharacter::ServerApplyInventoryBonusItem_Implementation(
 }
 
 void AMT2PlayerCharacter::ServerApplyMetinStone_Implementation(
-	int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped)
+	int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped,
+	const FMT2ItemSlot& ExpectedSource, const FMT2ItemSlot& ExpectedTarget)
 {
-	UMT2InventoryComponent* Inventory = GetInventoryComponent();
-	const TArray<FMT2ItemSlot>& Slots = Inventory->GetSlots();
-	const int32 Vnum = Slots.IsValidIndex(SourceSlot) ? Slots[SourceSlot].Vnum : 0;
-	const EMT2MetinSocketApplyResult Result =
-		Inventory->ApplyMetinStone(SourceSlot, TargetSlot, bTargetEquipped);
+	const EMT2MetinSocketApplyResult Result = GetInventoryComponent()->ApplyMetinStone(
+		SourceSlot, TargetSlot, bTargetEquipped, ExpectedSource, ExpectedTarget);
 	if (Result == EMT2MetinSocketApplyResult::Success ||
 		Result == EMT2MetinSocketApplyResult::Failed)
 	{
-		ClientConfirmInventoryAction(Vnum, true);
+		ClientConfirmInventoryAction(ExpectedSource.Vnum, true);
 	}
 	ClientNotifyMetinSocketResult(Result);
 }

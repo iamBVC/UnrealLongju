@@ -978,18 +978,21 @@ bool UMT2InventoryComponent::CopyAndReplaceQuestItemWithTemplates(
 	else
 	{
 		// ITEM_MANAGER::CopyAllAttrTo opens silver sockets, then packs surviving stones from the
-		// front. Broken Metin (28960) is discarded; unrelated per-item runtime state is not copied.
+		// front. The broken Metin stone is discarded; unrelated per-item runtime state is not copied.
 		Replacement.EditMetinSockets().SetNum(ExpectedSource.GetMetinSockets().Num());
+		const UClass* BrokenStoneClass = UMT2GameplaySettings::Get().BrokenMetinStoneTemplate.LoadSynchronous();
+		if (!BrokenStoneClass) { return false; }
+		const int32 BrokenStoneVnum = BrokenStoneClass->GetDefaultObject<UMT2ItemTemplate>()->Vnum;
 		int32 StoneSlot = 0;
 		for (const FMT2MetinSocket& Socket : ExpectedSource.GetMetinSockets())
 		{
 			const UMT2ItemMetinStoneTemplate* Stone = Socket.Stone.GetDefaultObject();
 			if (Stone && Stone->Vnum <= 0) { return false; }
-			if (Stone && Stone->Vnum != 28960)
+			if (Stone && Stone->Vnum != BrokenStoneVnum)
 			{
 				Replacement.EditMetinSockets()[StoneSlot++].Stone = Socket.Stone;
 			}
-			else if (!Stone && Socket.Value > 2 && Socket.Value != 28960)
+			else if (!Stone && Socket.Value > 2 && Socket.Value != BrokenStoneVnum)
 			{
 				return false; // Unknown numeric socket payload: do not silently destroy it.
 			}

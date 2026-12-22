@@ -34,6 +34,15 @@ namespace MT2SkillLimits
 {
 	inline constexpr int32 MaxSkillLevel = 40;
 	inline constexpr int32 MaxSkillVnumExclusive = 255;
+
+	// Legacy horse skill identifiers and the riding-manual limits from char_item.cpp.
+	inline constexpr int32 HorseRidingSkillVnum = 130;
+	inline constexpr int32 HorseWildAttackSkillVnum = 137;
+	inline constexpr int32 HorseChargeSkillVnum = 138;
+	inline constexpr int32 HorseEscapeSkillVnum = 139;
+	inline constexpr int32 HorseWildAttackRangeSkillVnum = 140;
+	inline constexpr int32 MaxUnspentHorseTrainingPoints = 20;
+	inline constexpr int32 MaxTrainedHorseSkillLevels = 60;
 }
 
 // Why a cast was refused. The old client raises these as OnCannotUseSkill(vid, "<name>") and prints

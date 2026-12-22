@@ -18,6 +18,12 @@ class METIN2_API UMT2ItemMetinStoneTemplate : public UMT2ItemTemplate
 
 public:
 	bool ConflictsWith(const UMT2ItemMetinStoneTemplate& Other) const;
+
+	// Attempts attachment on a staged target. Success and Failed both change the staged sockets
+	// and consume the stone; every other result must be discarded by the caller.
+	EMT2MetinSocketApplyResult AttachToEquipment(FMT2ItemSlot& StagedTarget,
+		const UMT2ItemTemplate& TargetTemplate, const UMT2ItemMetinStoneTemplate& BrokenStone) const;
+
 	// Select one representative stone shared by every grade in this conflict family.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Metin Stone")
 	TSoftClassPtr<UMT2ItemMetinStoneTemplate> ConflictFamily;

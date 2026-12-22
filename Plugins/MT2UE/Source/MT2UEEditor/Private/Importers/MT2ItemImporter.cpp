@@ -64,7 +64,15 @@
 #include "Items/Templates/MT2ItemWeaponTemplate.h"
 #include "Items/MT2ItemTemplateResolver.h"
 #include "Items/Use/MT2GrandMasterTrainingItemTemplate.h"
+#include "Items/Use/MT2HorseTrainingBookItemTemplate.h"
+#include "Items/Use/MT2KarmaIncreaseItemTemplate.h"
 #include "Items/Use/MT2KarmaRecoveryItemTemplate.h"
+#include "Items/Use/MT2PolymorphRemovalItemTemplate.h"
+#include "Items/Use/MT2RandomRewardItemTemplate.h"
+#include "Items/Use/MT2ResourceRefillItemTemplate.h"
+#include "Items/Use/MT2SkillTrainingBookItemTemplate.h"
+#include "Skills/MT2SkillDefinition.h"
+#include "Skills/MT2SkillTypes.h"
 
 #include "Characters/MT2CharacterAppearanceSettings.h"
 #include "Config/MT2GameplaySettings.h"
@@ -1109,6 +1117,71 @@ namespace
 		return MatchedBehaviorClass;
 	}
 
+	// Skills, limits and value slots are fixed per item ID in legacy char_item.cpp.
+	void PopulateTrainingBook(
+		const FString& DestinationRoot, const FMT2ItemDefinition& Definition, UMT2SkillTrainingBookItemTemplate& Book)
+	{
+		auto Value = [&Definition](int32 Index)
+		{
+			return Definition.Values.IsValidIndex(Index) ? FMath::Max(Definition.Values[Index], 0) : 0;
+		};
+		int32 SkillVnum = 0;
+		int32 Chance = 0;
+		Book.MinimumSkillLevel = 0;
+		Book.SkillLevelLimit = MT2SkillLimits::MaxSkillLevel;
+		Book.RequiredCharacterLevels.Reset();
+		Book.NativeEmpire = EMT2Empire::None;
+		switch (Definition.Vnum)
+		{
+		case 50301: case 50302: case 50303: // Leadership: no chance of its own, counted reads.
+			SkillVnum = 121;
+			Book.MinimumSkillLevel = Value(0);
+			Book.SkillLevelLimit = Value(1);
+			break;
+		case 50304: case 50305: case 50306: // Combo
+			SkillVnum = 122;
+			Chance = Value(0);
+			Book.SkillLevelLimit = 2;
+			Book.RequiredCharacterLevels = {30, 50};
+			break;
+		case 50311: case 50312: case 50313: // Languages 126-128 follow the empire order.
+			SkillVnum = Value(0);
+			Chance = Value(1);
+			Book.SkillLevelLimit = 20;
+			if (SkillVnum >= 126 && SkillVnum <= 128) Book.NativeEmpire = static_cast<EMT2Empire>(SkillVnum - 125);
+			break;
+		case 50314: case 50315: case 50316: // Polymorph
+			SkillVnum = 129;
+			Book.MinimumSkillLevel = Value(0);
+			Book.SkillLevelLimit = FMath::Min(Value(1), MT2SkillLimits::MaxSkillLevel);
+			Chance = Value(2);
+			Book.RequiredCharacterLevels = {Value(3)};
+			break;
+		case 50061: // Horse summoning
+			SkillVnum = Value(0);
+			Chance = Value(1);
+			Book.SkillLevelLimit = 10;
+			break;
+		case 50600: // Mining; VALUE0 names another skill, which the original ignores.
+			SkillVnum = 124;
+			Chance = Value(1);
+			break;
+		default: // 50902-50904 train skill 123, absent from the legacy skill table.
+			SkillVnum = 123;
+			Chance = Value(1);
+			break;
+		}
+		Book.SuccessChancePercent = FMath::Min(Chance, 100);
+		const FString AssetName = FString::Printf(TEXT("DA_Skill_%05d"), SkillVnum);
+		const FString PackageName = DestinationRoot / UMT2PathSettings::Path(TEXT("Relative_Skills_Definitions")) / AssetName;
+		Book.TrainedSkill = FPackageName::DoesPackageExist(PackageName)
+			? LoadObject<UMT2SkillDefinition>(nullptr, *(PackageName + TEXT(".") + AssetName)) : nullptr;
+		if (!Book.TrainedSkill)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Training book %d: skill %d is not imported; the book stays unusable."), Definition.Vnum, SkillVnum);
+		}
+	}
+
 	bool IsMobLureItem(int32 Vnum)
 	{
 		switch (Vnum)
@@ -1185,6 +1258,8 @@ namespace
 			? UMT2ItemMetinRemovalTemplate::StaticClass()
 			: RareBonusBehaviorClass
 			? RareBonusBehaviorClass
+			: FMT2ItemImporter::ResolveLegacyDirectUseClass(Definition)
+			? FMT2ItemImporter::ResolveLegacyDirectUseClass(Definition)
 			: AutoRecoveryResource.IsSet()
 			? UMT2ItemAutoRecoveryTemplate::StaticClass()
 			: Definition.Vnum == 25040
@@ -1422,6 +1497,29 @@ namespace
 			else if (UMT2ItemAutoUseTemplate* AutoUse = Cast<UMT2ItemAutoUseTemplate>(Defaults))
 			{
 				AutoUse->AutoUseSubType = static_cast<EMT2AutoUseSubType>(Definition.SubType.ToLegacy());
+			}
+			if (auto* KarmaIncrease = Cast<UMT2KarmaIncreaseItemTemplate>(Defaults))
+			{
+				KarmaIncrease->KarmaGranted = Definition.Values.IsValidIndex(0) ? FMath::Max(Definition.Values[0], 0) : 0;
+				KarmaIncrease->CooldownHours = Definition.Values.IsValidIndex(1) ? FMath::Max(Definition.Values[1], 0) : 0;
+			}
+			if (auto* HorseTraining = Cast<UMT2HorseTrainingBookItemTemplate>(Defaults))
+			{
+				HorseTraining->SuccessChancePercent = Definition.Values.IsValidIndex(1) ? FMath::Clamp(Definition.Values[1], 0, 100) : 0;
+			}
+			if (auto* Training = Cast<UMT2SkillTrainingBookItemTemplate>(Defaults))
+			{
+				PopulateTrainingBook(DestinationRoot, Definition, *Training);
+			}
+			if (auto* Refill = Cast<UMT2ResourceRefillItemTemplate>(Defaults))
+			{
+				Refill->Resource = Definition.Vnum == 50020 ? EMT2RefillResource::Health
+					: Definition.Vnum == 50021 ? EMT2RefillResource::Mana : EMT2RefillResource::Stamina;
+			}
+			if (UMT2KarmaRecoveryItemTemplate* KarmaRecovery = Cast<UMT2KarmaRecoveryItemTemplate>(Defaults))
+			{
+				// Legacy Value0 is raw alignment; the template is authored in displayed points.
+				KarmaRecovery->KarmaRestored = Definition.Values.IsValidIndex(0) ? FMath::Max(Definition.Values[0], 0) / 10 : 0;
 			}
 			if (UMT2MobLureItemTemplate* MobLure = Cast<UMT2MobLureItemTemplate>(Defaults))
 			{
@@ -2077,6 +2175,45 @@ bool FMT2ItemImporter::Import(
 		PackagesToSave.AddUnique(SourceBlueprint->GetOutermost());
 	}
 
+	// Legacy clam and poison bottle outcomes are hardcoded in char_item.cpp. The clam uses the table for
+	// servers with a configured locale (g_iUseLocale), which is the one this project's Italian data runs on.
+	for (const FMT2ItemImportRecord& Record : Records)
+	{
+		if (ResolveLegacyDirectUseClass(Record.Definition) != UMT2RandomRewardItemTemplate::StaticClass()) continue;
+		UBlueprint* Source = LoadObject<UBlueprint>(nullptr, *BuildBlueprintObjectPath(DestinationRoot, Record.Definition));
+		auto* Defaults = Source && Source->GeneratedClass
+			? Cast<UMT2RandomRewardItemTemplate>(Source->GeneratedClass->GetDefaultObject()) : nullptr;
+		if (!Defaults) { continue; }
+		const TArray<TPair<int32, int32>> Outcomes = Record.Definition.Vnum == 27987
+			? TArray<TPair<int32, int32>>{{27990, 50}, {0, 45}, {27992, 2}, {27993, 2}, {27994, 1}}
+			: TArray<TPair<int32, int32>>{{0, 1}};
+		TArray<FMT2RandomItemReward> Rewards;
+		bool bResolved = true;
+		for (const auto& Outcome : Outcomes)
+		{
+			FMT2RandomItemReward& Reward = Rewards.AddDefaulted_GetRef();
+			Reward.Weight = Outcome.Value;
+			if (Outcome.Key == 0) continue;
+			UBlueprint* Result = ResolveRewardBlueprint(Outcome.Key);
+			const auto* ResultDefaults = Result && Result->GeneratedClass
+				? Cast<UMT2ItemTemplate>(Result->GeneratedClass->GetDefaultObject()) : nullptr;
+			if (!ResultDefaults || ResultDefaults->Vnum != Outcome.Key)
+			{
+				OutResult.Errors.Add(FString::Printf(TEXT("%d: reward item %d has no imported Blueprint."),
+					Record.Definition.Vnum, Outcome.Key));
+				bResolved = false;
+				continue;
+			}
+			Reward.ItemTemplate = TSubclassOf<UMT2ItemTemplate>(Result->GeneratedClass);
+		}
+		if (!bResolved) continue;
+		Defaults->Modify();
+		Defaults->Rewards = MoveTemp(Rewards);
+		FKismetEditorUtilities::CompileBlueprint(Source);
+		Source->MarkPackageDirty();
+		PackagesToSave.AddUnique(Source->GetOutermost());
+	}
+
 	// Legacy USE_RECIPE stores item vnums in Value0..5. Resolve them to typed Blueprint classes
 	// after all item Blueprints exist so source row ordering cannot break the references.
 	for (const FMT2ItemImportRecord& Record : Records)
@@ -2261,6 +2398,23 @@ FString FMT2ItemImportResult::BuildSummary() const
 	return FString::Printf(
 		TEXT("Item Blueprints: %d created, %d updated | Skipped: %d | Errors: %d"),
 		ItemBlueprintsCreated, ItemBlueprintsUpdated, Skipped, Errors.Num());
+}
+
+UClass* FMT2ItemImporter::ResolveLegacyDirectUseClass(const FMT2ItemDefinition& Definition)
+{
+	if (Definition.ItemType != EMT2ItemType::Use || Definition.SubType.Use != EMT2UseSubType::Special) return nullptr;
+	switch (Definition.Vnum)
+	{
+	case 50020: case 50021: case 50022: return UMT2ResourceRefillItemTemplate::StaticClass();
+	case 27987: case 27996: return UMT2RandomRewardItemTemplate::StaticClass();
+	case 71092: return UMT2PolymorphRemovalItemTemplate::StaticClass();
+	case 71107: return UMT2KarmaIncreaseItemTemplate::StaticClass();
+	case 50060: return UMT2HorseTrainingBookItemTemplate::StaticClass();
+	case 50061: case 50301: case 50302: case 50303: case 50304: case 50305: case 50306:
+	case 50311: case 50312: case 50313: case 50314: case 50315: case 50316:
+	case 50600: case 50902: case 50903: case 50904: return UMT2SkillTrainingBookItemTemplate::StaticClass();
+	default: return nullptr;
+	}
 }
 
 // Legacy char_item.cpp identifies reservoirs explicitly inside USE_SPECIAL.

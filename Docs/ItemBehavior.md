@@ -18,7 +18,7 @@ generic consume action would break parity.
 | Family or subtype group | Current behavior / work required |
 | --- | --- |
 | Weapons, armor, unique equipment, costumes, rings, belts, totems | Equipment/stat/visual foundation exists. Audit family-specific wear restrictions, expiry and belt inventory rules. |
-| Metin stones, accessory materials | Native attachment, refinement and accessory wear systems exist. Audit detachment/cleaning and remaining drag-to-apply subtypes. |
+| Metin stones, accessory materials | Metin attachment, removal and cleaning are owned by their item classes. Accessory wear systems exist; audit their ownership and remaining drag-to-apply subtypes. |
 | Recovery potions, speed potions, timed affects, auto recovery | Ability-up supports the nine legacy stat applies with refresh semantics. Continuous HP/SP recovery uses fixed per-second amounts for the full duration, including time spent at full resources. Cleansing removes poison, fire, stun, slow and configured skill debuffs. |
 | Quest items and quest-specific special items | Quest item-use/give/socket dispatch exists. Check individual imported scripts rather than implementing a second competing handler. |
 | Skill books, horse books, horse care, mount items, hair looks, mob lure | Dedicated runtime handlers exist. Verify item-specific conditions against legacy content. |
@@ -28,7 +28,7 @@ generic consume action would break parity.
 | Polymorph balls and practice books | Dedicated item handlers and a transformation system exist, including mob presentation and configured combat scaling. Balls and books retain separate use policies. Complete eligibility, consumption, persistence and network parity audits remain tracked in the item implementation plan. |
 | Skill-forget items | Legacy skill-level downgrade is implemented with per-item selected skills, eligibility rules and separate combat/sub-skill/horse refund pools. |
 | Talisman/recall items | Need persistent destination sockets, delayed/cancellable travel and existing map-server transfer validation. |
-| Binding/unbinding items | Need persistent binding state enforced by drop, trade, sell, refinement and equipment operations, including delayed unbinding. |
+| Binding/unbinding items | Declared by the original server but never implemented there, and no such item is imported. Intentionally inert. |
 | Dragon Soul and special Dragon Soul | Need qualified character state, dedicated inventory and two equipment decks, activation/wear timers, generated attributes, table-driven refinement and UI. |
 | Extract / time-charge items and Dragon Soul refining materials | Depend on the Dragon Soul system; implement after its inventory/state/transaction layer. |
 | Recipe items | Implemented from the legacy `USE_RECIPE` values: ingredient and bottle requirements, result, and success chance are imported as named fields with typed item-class references. The server atomically validates and consumes required inputs; failed rolls still consume ingredients and one bottle, successful rolls grant one result, and the recipe item itself is retained. Missing inputs or no result capacity leave inventory unchanged. |
@@ -39,7 +39,7 @@ generic consume action would break parity.
 ## Implementation order
 
 1. Audit recipe and create-stone edge cases against the complete imported proto set; implement remaining targeted-item transactions.
-2. Audit the implemented transformation system; implement item binding and recall with their dependent item actions.
+2. Audit the implemented transformation system; implement recall with its dependent item actions.
 3. Implement Dragon Soul inventory/decks, attributes/timers, refinement, extraction and charging.
 4. Finish the equipment expiry/belt inventory audit and per-item quest/content checks. Keep
    unavailable/unused content explicit.
@@ -118,6 +118,35 @@ configurable. Existing bonuses with a non-None type occupy a slot and exclude du
 types even when their value is zero. They contribute no stats, but their type/value/kind
 survive family-state serialization and player JSON save/load. No saved-item migration is
 performed, and previously lost records cannot be reconstructed.
+
+## Metin stones, removal scrolls and socket cleaners
+
+`UMT2ItemMetinStoneTemplate` owns attachment. Body armor needs the body wear flag on both items,
+and weapons need the weapon flag on the stone; other targets reject. A stone cannot share an item
+with another stone of its conflict family. It uses the first open socket of sufficient grade.
+`AttachmentSuccessPercent` is 30 by default, and a failure leaves a broken stone in that socket.
+Success and failure both consume the stone.
+
+| Item | Class | Result |
+| --- | --- | --- |
+| 25100 | `UMT2ItemMetinRemovalTemplate`, `AllStones` | Returns every stone and leaves broken sockets. The target must be refineable. |
+| 71109 | `UMT2ItemMetinRemovalTemplate`, `SingleStone` | Returns the last stone and reopens its socket. |
+| 39027, 71083 | `UMT2ItemSocketCleanerTemplate` | Removes broken stones and moves the remaining contents forward in order. Open sockets keep their place. |
+
+These items share the `UMT2ItemMetinSocketActionTemplate` contract. The class plans the new
+sockets and the stones to return. Inventory checks authority, death, trade and the item snapshots
+confirmed by the player, then delivers the stones, commits and consumes one item. Stones that do
+not fit are dropped with ownership. A stone without a definition rejects and restores everything.
+Both drag-and-drop and click-to-carry open the confirmation dialog.
+
+Two behaviors deliberately differ from the original server. A gold socket stays gold after
+removal or cleaning, where the original turns it silver. Accessories reject removal, because
+their legacy sockets hold wear data rather than stones.
+
+`BrokenMetinStoneTemplate` in Project Settings identifies the broken stone. The importer uses
+`SingleMetinRemovalItemTemplate` to assign the single-stone mode; reimport the item after changing
+it. `-run=MT2ConfigureItemBehaviors -MetinSocketItemsOnly` reimports the four items and keeps their
+ground meshes. Older Blueprints on a generic parent no longer act on sockets until refreshed.
 
 ## Queued recovery potions and shared recovery data
 
@@ -207,7 +236,66 @@ including reward-box and Brazil aliases. Other `USE_SPECIAL` records follow thei
 routing. The existing reward-box reservoirs 76004 and 76005 use MP. The editor commandlet
 `-run=MT2ConfigureItemBehaviors -AutoRecoveryResourcesOnly` updates the resource on existing
 reservoir Blueprints and backs up the affected packages. Add `-Preview` to list changes.
+The 12 installed reservoirs are the only Blueprints on this class. Another 95 `USE_SPECIAL` items
+imported before that routing existed were moved off it in Batch 15 with
+`-run=MT2ConfigureItemBehaviors -MisclassifiedReservoirsOnly` (supports `-Preview`, keeps ground
+meshes). They now use the dedicated classes below or `UMT2ItemUseSpecialTemplate`, which has no native action: use works only when a
+quest handles it. Items 39037-39042 share the elixir names but have no legacy server handler, so
+they are not reservoirs.
+
+Zen Bean 70102 uses `UMT2KarmaRecoveryItemTemplate`. The importer sets `KarmaRestored` from legacy
+VALUE0 (5000 raw alignment = 500 displayed points). Recovery stops at zero, and the item is rejected
+without consumption when karma is not negative.
+
+Characters saved before this change can hold the 30 affected items that had a positive capacity with
+that capacity in `socket_2`. The value has no effect on native use, but such an item does not stack
+with a new one.
 Special X reservoir bonuses, arena restrictions and recovery visuals remain tracked under OWN-04B.
+
+## Direct-use special items
+
+These `USE_SPECIAL` items have native classes in `Source/Metin2/Items/Use`:
+
+| Items | Class | Behavior |
+| --- | --- | --- |
+| 50020, 50021, 50022 | `UMT2ResourceRefillItemTemplate` | Fills HP, MP or stamina. Consumed even when already full, as in the original. |
+| 71107 | `UMT2KarmaIncreaseItemTemplate` | Adds 2000 karma up to the maximum, once every 8 hours. The last use is kept in the legacy quest flag. |
+| 27987 | `UMT2RandomRewardItemTemplate` | 50% stone piece, 45% nothing, 2% white, 2% blue, 1% blood pearl. |
+| 27996 | `UMT2RandomRewardItemTemplate` | Consumed without any effect; the original effect is commented out. |
+| 71092 | `UMT2PolymorphRemovalItemTemplate` | Ends the polymorph of the selected character, or of the user with no selection. Never consumed. |
+
+Amounts come from the item proto; the clam odds are hardcoded in the original and use its table for
+localized servers. With a full bag the clam stays closed, while the original drops the reward on the
+ground. `-run=MT2ConfigureItemBehaviors -DirectUseItemsOnly` refreshes these Blueprints and the
+training books below; `-Vnums=50060_50061` limits it to the listed items.
+
+### Training books
+
+`UMT2SkillTrainingBookItemTemplate` raises support skills from level 0:
+
+| Items | Skill | Chance | Limits |
+| --- | --- | --- | --- |
+| 50301, 50302, 50303 | Leadership | Mastery-book chance (35%) | Skill level 0-19, 20-29, 30-39 |
+| 50304, 50305, 50306 | Combo | 20%, 70%, 100% | Character level 30, then 50; two levels |
+| 50311, 50312, 50313 | Shinsoo, Chunjo, Jinno language | 50% | Not the reader's own empire; 20 levels |
+| 50314, 50315, 50316 | Polymorph | 80%, 40%, 20% | Skill level 0-19, 20-29, 30-39; character level 15, 25, 35 |
+| 50061 | Horse summoning | 50% | 10 levels |
+| 50600 | Mining | 50% | 40 levels |
+| 50902, 50903, 50904 | None | - | Refused and kept: the original skill does not exist |
+
+A read consumes the book whether it succeeds or not. Experience, waiting time and the two one-shot
+reading items follow the project's [skill-book settings](OldGameResearch/SkillBooks.md). Leadership
+spends the experience and, from skill level 21, needs several successful reads per level. The other
+books only require the experience to be there. The book bonus adds half of the book's own chance.
+
+`UMT2HorseTrainingBookItemTemplate` (50060) gives one horse skill point with a 50% chance from
+character level 50. Only a success starts the waiting time. It is refused at 20 unspent points or
+60 trained horse skill levels. Horse points cannot be spent yet; see C-096 in the tracker.
+
+Unlike the original, a character without a skill group is refused instead of losing the book.
+
+The remaining `USE_SPECIAL` items and what each needs are listed under C-096 in the implementation
+tracker.
 
 ## Continuous recovery potions
 

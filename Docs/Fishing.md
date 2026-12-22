@@ -143,7 +143,7 @@ catalogue; `Part_fishing` selects the source asset subfolder.
 curves, rod power and length-sensitive stacking. `Metin2.Fishing.Authority`
 checks synthetic server-attribute maps with actual imported rods, stale/duplicate
 requests, bait, movement, expiry, catch delivery, proficiency caps, fisherman
-refinement and numeric-socket persistence. Tests live in `Source/Metin2/Tests`.
+refinement and numeric-socket persistence. Verified test sources are archived in `Saved/RemovedTests`.
 Headless tests do not validate visual animation blending or remote latency.
 The rules test loads every configured reward and checks sound events in all
 32 bound throw/catch/fail/cancel animations;

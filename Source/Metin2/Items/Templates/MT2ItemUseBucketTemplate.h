@@ -5,8 +5,8 @@
 
 /**
  * Legacy item-proto variant USE_BUCKET (ordinal 15).
- * TODO: Implement and validate this variant's dedicated legacy behavior. Keep shared family
- * rules in UMT2ItemUseTemplate; this class is the narrow subtype extension point.
+ * Only the enum and parser name exist in the original server; UseItemEx has no branch for it.
+ * It is intentionally inert; quests can still handle the item.
  */
 UCLASS(Blueprintable)
 class METIN2_API UMT2ItemUseBucketTemplate : public UMT2ItemUseTemplate

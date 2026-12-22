@@ -78,6 +78,21 @@ public:
 	// is the number of *successful* reads still needed for the next level.
 	EMT2SkillBookResult LearnSkillByBook(int32 SkillVnum, int32& OutReadsRemaining);
 
+	// Training manuals raise job-independent support skills from level 0. Both share the deadline, one-shot
+	// affects and experience requirement of the mastery books. Empty reason = the read may start.
+	FText GetTrainingBookDenyReason(const UMT2SkillDefinition& Skill) const;
+	// SuccessPercent > 0 is a direct chance to gain a level, half as much again with the book-bonus affect.
+	// Zero follows the mastery-book path: it spends experience and counts successful reads.
+	EMT2SkillBookResult LearnSkillByTrainingBook(
+		const UMT2SkillDefinition& Skill, int32 SuccessPercent, int32& OutReadsRemaining);
+
+	// Riding manual: one horse skill point on success. Only a success starts the riding deadline.
+	FText GetHorseTrainingDenyReason() const;
+	bool TrainHorseSkillPoint(int32 SuccessPercent);
+
+	// Level-0 skills holding a reading deadline or read count; GetSkillLevels does not list them.
+	TArray<int32> GetUnlearnedSkillsWithBookState() const;
+
 	// Accumulated successful reads toward the next mastery level (for persistence/UI).
 	int32 GetMasteryReadCount(int32 SkillVnum) const;
 	int32 GetGrandMasterReadCount(int32 SkillVnum) const;
@@ -144,6 +159,12 @@ private:
 	bool HasBookReadingEffect(FMT2AffectIdentifier AffectType) const;
 	void ConsumeBookReadingEffect(FMT2AffectIdentifier AffectType);
 	void MarkPersistenceDirty() const;
+	FText GetSkillBookCooldownDenyReason(int32 SkillVnum) const;
+	// Consumes both one-shot reading affects; returns whether the success affect was active.
+	bool ConsumeBookReadingEffects();
+	void StartSkillBookCooldown(int32 SkillVnum);
+	// Shared mastery roll: progress needs one more successful read per level after 20.
+	EMT2SkillBookResult ResolveCountedBookRead(int32 SkillVnum, bool bGuaranteedSuccess, int32& OutReadsRemaining);
 
 	UPROPERTY(Replicated)
 	FMT2SkillLevelContainer SkillLevels;

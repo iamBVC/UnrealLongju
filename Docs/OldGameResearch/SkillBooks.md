@@ -18,6 +18,12 @@ Every accepted read spends the configured flat EXP cost and writes a per-skill U
 
 Right-clicking a book uses `ServerReadSkillBook`, resolves the target skill from imported item data, and checks eligibility before consumption. Grade/result chat comes from the authoritative result.
 
+## Training manuals
+
+Books for support skills and the riding manual use `LearnSkillByTrainingBook` and `TrainHorseSkillPoint`. They share the settings, deadlines and one-shot effects above. The original requires 20,000 EXP and draws a random 18-30 hour wait; the port keeps the project's 10,000 EXP and 24 hours for every book. Per-item rules are in [ItemBehavior](../ItemBehavior.md#training-books).
+
+Deadlines and read counts are saved even while the skill is still at level 0.
+
 ## Grand-master path
 
 G1–G10/Perfect training is implemented; it is not merely an out-of-scope proposal.

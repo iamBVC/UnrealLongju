@@ -78,8 +78,8 @@ public:
 	// Server-only. Consumes one Metin stone and attempts to install it into the first compatible
 	// open socket. The target may be in inventory or already equipped.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory|Sockets")
-	EMT2MetinSocketApplyResult ApplyMetinStone(
-		int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped = false);
+	EMT2MetinSocketApplyResult ApplyMetinStone(int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped,
+		const FMT2ItemSlot& ExpectedSource, const FMT2ItemSlot& ExpectedTarget);
 
 	// Server-only. Applies the typed removal or cleaner item to a weapon/armor Metin socket set.
 	// The snapshots make confirmation safe if either item moves or changes before the RPC arrives.
@@ -245,6 +245,14 @@ private:
 	const UMT2ItemTemplate* ResolveTemplate(int32 Vnum) const;
 	void NotifyItemReceived(const FMT2ItemSlot& Item, int32 AddedCount) const;
 	int32 AddItemSlotPartialInternal(const FMT2ItemSlot& Item, bool bGenerateIntrinsicBonuses);
+
+	// Shared gate for items applied to a target. Rejects dead or trading players and stale snapshots.
+	bool CanApplySocketItem(int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped,
+		const FMT2ItemSlot& ExpectedSource, const FMT2ItemSlot& ExpectedTarget) const;
+	// Writes the staged target, consumes one source item and broadcasts the changes.
+	void CommitSocketItem(int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped, FMT2ItemSlot&& StagedTarget);
+	// Adds stones to the inventory, dropping owned overflow on the ground. Failure restores everything.
+	bool DeliverSocketStones(const TArray<int32>& StoneVnums, TArray<TPair<FMT2ItemSlot, int32>>& OutReceived);
 	bool CanEquipTemplate(const UMT2ItemTemplate* Template) const;
 	bool IsCellOccupied(int32 Cell, int32 IgnoreSlotA = INDEX_NONE, int32 IgnoreSlotB = INDEX_NONE) const;
 	// True if all cells the item (of the given size) would occupy starting at TopSlot are free/in-bounds.

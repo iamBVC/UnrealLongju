@@ -8,7 +8,7 @@ The documentation describes the current UnrealLongju codebase and the original M
 - [Project status](ProjectStatus.md): implemented systems and remaining work.
 - [Architecture](Architecture.md), [persistence](PersistenceArchitecture.md) and [distributed servers](DistributedServerArchitecture.md): ownership, components, storage and process boundaries.
 - [Command-line parameters](CommandLineParameters.md): runtime roles and configuration.
-- [Automation tests](../Source/Metin2/Tests/README.md): test organization and execution.
+- [Item implementation tracker](superpowers/plans/2026-10-20-item-implementation-todo.md): open item work, verification commands and archived runtime tests. Runtime test sources are removed after verification.
 - [Server load testing](ServerLoadTesting.md): admin-controlled fake players and real-client benchmark limits.
 
 ## System guides

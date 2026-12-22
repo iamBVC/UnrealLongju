@@ -21,6 +21,7 @@
 #include "Items/Templates/MT2ItemLotteryTemplate.h"
 #include "Items/Templates/MT2ItemMaterialTemplate.h"
 #include "Items/Templates/MT2ItemMetinRemovalTemplate.h"
+#include "Items/Templates/MT2ItemMetinSocketActionTemplate.h"
 #include "Items/Templates/MT2ItemMetinStoneTemplate.h"
 #include "Items/Templates/MT2ItemPickTemplate.h"
 #include "Items/Templates/MT2ItemPolymorphTemplate.h"

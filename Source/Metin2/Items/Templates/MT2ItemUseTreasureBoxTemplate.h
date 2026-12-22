@@ -5,8 +5,9 @@
 
 /**
  * Legacy item-proto variant USE_TREASURE_BOX (ordinal 4).
- * TODO: Implement and validate this variant's dedicated legacy behavior. Keep shared family
- * rules in UMT2ItemUseTemplate; this class is the narrow subtype extension point.
+ * The original server breaks out of USE_TREASURE_BOX without an action. Openable boxes use
+ * ITEM_TREASURE_BOX or ITEM_GIFTBOX.
+ * It is intentionally inert; quests can still handle the item.
  */
 UCLASS(Blueprintable)
 class METIN2_API UMT2ItemUseTreasureBoxTemplate : public UMT2ItemUseTemplate

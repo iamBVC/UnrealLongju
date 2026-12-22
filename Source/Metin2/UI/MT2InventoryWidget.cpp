@@ -22,8 +22,7 @@
 #include "Items/Templates/MT2ItemWeaponTemplate.h"
 
 #include "Items/MT2AccessorySocketRules.h"
-#include "Items/Templates/MT2ItemMetinRemovalTemplate.h"
-#include "Items/Templates/MT2ItemSocketCleanerTemplate.h"
+#include "Items/Templates/MT2ItemMetinSocketActionTemplate.h"
 #include "Config/MT2PathSettings.h"
 #include "Config/MT2GameplaySettings.h"
 #include "Audio/MT2SoundPlaybackSubsystem.h"
@@ -59,20 +58,7 @@ namespace
 
 	bool IsMetinSocketActionItem(const UMT2ItemTemplate* Template)
 	{
-		const UMT2ItemUseTemplate* UseItem = Cast<UMT2ItemUseTemplate>(Template);
-		if (!UseItem)
-		{
-			return false;
-		}
-		if (Cast<UMT2ItemMetinRemovalTemplate>(UseItem) ||
-			Cast<UMT2ItemSocketCleanerTemplate>(UseItem) ||
-			UseItem->UseSubType == EMT2UseSubType::Detachment ||
-			UseItem->UseSubType == EMT2UseSubType::CleanSocket)
-		{
-			return true;
-		}
-		return UMT2GameplaySettings::Get().SingleMetinRemovalItemTemplate.LoadSynchronous() ==
-			UseItem->GetClass();
+		return Cast<UMT2ItemMetinSocketActionTemplate>(Template) != nullptr;
 	}
 }
 
@@ -316,7 +302,11 @@ void UMT2InventoryWidget::HandleSlotClicked(int32 SlotIndex, EMT2InventorySlotKi
 					const UMT2ItemLootCrateTemplate* LootCrate = bOccupiedTarget
 						? Cast<UMT2ItemLootCrateTemplate>(ResolveItemTemplate(SlotIndex, SlotKind))
 						: nullptr;
-					if (bRefinementScroll && bOccupiedTarget)
+					if (bOccupiedTarget && IsMetinSocketActionItem(ResolveItemTemplateByVnum(SourceVnum)))
+					{
+						OpenMetinSocketItemDialog(SourceSlot, SlotIndex, false);
+					}
+					else if (bRefinementScroll && bOccupiedTarget)
 					{
 						Player->OpenRefinementDialogLocal(
 							SlotIndex, SourceSlot, nullptr);
@@ -350,7 +340,11 @@ void UMT2InventoryWidget::HandleSlotClicked(int32 SlotIndex, EMT2InventorySlotKi
 					Cast<UMT2ItemMetinStoneTemplate>(
 						ResolveItemTemplateByVnum(SourceVnum)) != nullptr ||
 					MT2AccessorySockets::IsMaterial(ResolveItemTemplateByVnum(SourceVnum));
-				if (bMetinStone)
+				if (IsMetinSocketActionItem(ResolveItemTemplateByVnum(SourceVnum)))
+				{
+					OpenMetinSocketItemDialog(SourceSlot, SlotIndex, true);
+				}
+				else if (bMetinStone)
 				{
 					OpenMetinAttachDialog(SourceSlot, SlotIndex, true);
 				}
@@ -643,6 +637,7 @@ void UMT2InventoryWidget::OpenMetinAttachDialog(
 	}
 	DropDialogWidget->OpenMetinAttachDialog(
 		StoneSlot, TargetSlot, bTargetEquipped,
+		Inventory->GetSlots()[StoneSlot], Targets[TargetSlot],
 		DisplayName(Stone), DisplayName(Target));
 }
 

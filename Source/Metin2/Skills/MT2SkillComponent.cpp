@@ -244,18 +244,7 @@ FText UMT2SkillComponent::GetSkillBookDenyReason(int32 SkillVnum) const
 		{
 			return NSLOCTEXT("MT2SkillBook", "NoExp", "You need more experience to read a skill book.");
 		}
-		const int64 Remaining = GetSkillBookCooldownRemaining(SkillVnum);
-		if (Remaining > 0 && !HasBookReadingEffect(FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::SkillBookNoCooldown)))
-		{
-			const int64 TotalMinutes = (Remaining + 59) / 60;
-			const int64 Hours = TotalMinutes / 60;
-			const int64 Minutes = TotalMinutes % 60;
-			return FText::Format(
-				NSLOCTEXT("MT2SkillBook", "Cooldown",
-					"You must wait {0}h {1}m before reading another book for this skill."),
-				FText::AsNumber(Hours), FText::AsNumber(Minutes));
-		}
-		return FText::GetEmpty(); // eligible
+		return GetSkillBookCooldownDenyReason(SkillVnum); // empty = eligible
 	}
 
 	// Not in the player's set: another class of the same race, or another race entirely?
@@ -300,19 +289,48 @@ EMT2SkillBookResult UMT2SkillComponent::LearnSkillByBook(int32 SkillVnum, int32&
 	const int64 Cost = FMath::Max<int64>(UMT2GameplaySettings::Get().SkillBookExperienceCost, 0);
 	State->AddExperience(-Cost);
 
-	const bool bGuaranteedSuccess =
-		HasBookReadingEffect(FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::SkillBookGuaranteedSuccess));
+	const bool bGuaranteedSuccess = ConsumeBookReadingEffects();
+	StartSkillBookCooldown(SkillVnum);
+	return ResolveCountedBookRead(SkillVnum, bGuaranteedSuccess, OutReadsRemaining);
+}
+
+FText UMT2SkillComponent::GetSkillBookCooldownDenyReason(int32 SkillVnum) const
+{
+	const int64 Remaining = GetSkillBookCooldownRemaining(SkillVnum);
+	if (Remaining <= 0 || HasBookReadingEffect(FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::SkillBookNoCooldown)))
+	{
+		return FText::GetEmpty();
+	}
+	const int64 TotalMinutes = (Remaining + 59) / 60;
+	return FText::Format(
+		NSLOCTEXT("MT2SkillBook", "Cooldown",
+			"You must wait {0}h {1}m before reading another book for this skill."),
+		FText::AsNumber(TotalMinutes / 60), FText::AsNumber(TotalMinutes % 60));
+}
+
+bool UMT2SkillComponent::ConsumeBookReadingEffects()
+{
+	const FMT2AffectIdentifier Success = FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::SkillBookGuaranteedSuccess);
+	const bool bHadSuccessEffect = HasBookReadingEffect(Success);
 	// Both one-shot items expire on the next accepted book read. The no-cooldown affect is consumed
 	// even when this skill happened to be ready, matching the requested "next book" semantics.
 	ConsumeBookReadingEffect(FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::SkillBookNoCooldown));
-	ConsumeBookReadingEffect(FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::SkillBookGuaranteedSuccess));
+	ConsumeBookReadingEffect(Success);
+	return bHadSuccessEffect;
+}
 
-	const int64 Now = FDateTime::UtcNow().ToUnixTimestamp();
-	const int64 Cooldown = FMath::Max(UMT2GameplaySettings::Get().SkillBookCooldownSeconds, 0);
-	SkillBookCooldownEnds.Add(SkillVnum, Now + Cooldown);
+void UMT2SkillComponent::StartSkillBookCooldown(int32 SkillVnum)
+{
+	SkillBookCooldownEnds.Add(SkillVnum, FDateTime::UtcNow().ToUnixTimestamp() +
+		FMath::Max(UMT2GameplaySettings::Get().SkillBookCooldownSeconds, 0));
+}
 
+EMT2SkillBookResult UMT2SkillComponent::ResolveCountedBookRead(
+	int32 SkillVnum, bool bGuaranteedSuccess, int32& OutReadsRemaining)
+{
 	const int32 Level = GetSkillLevel(SkillVnum);
-	const int32 Need = Level - 20;                 // successful reads already banked needed before level up
+	// Successful reads already banked needed before level up. Below 20 every success is a level.
+	const int32 Need = FMath::Max(Level - 20, 0);
 	const int32 SuccessesForLevel = Need + 1;      // M1(20)=1, M2(21)=2, ... M10(29)=10
 	int32& Count = MasteryReadCounts.FindOrAdd(SkillVnum);
 
@@ -337,6 +355,102 @@ EMT2SkillBookResult UMT2SkillComponent::LearnSkillByBook(int32 SkillVnum, int32&
 	OutReadsRemaining = SuccessesForLevel - Count;
 	MarkPersistenceDirty();
 	return EMT2SkillBookResult::Progressed;
+}
+
+FText UMT2SkillComponent::GetTrainingBookDenyReason(const UMT2SkillDefinition& Skill) const
+{
+	if (Skill.SkillType != EMT2SkillType::Support || GetSkillLevel(Skill.Vnum) >= Skill.MaxLevel)
+	{
+		return NSLOCTEXT("MT2SkillBook", "TrainingMaximum", "This skill cannot be trained any further.");
+	}
+	// The original accepts the book without a group but never raises the skill, so the read is refused here.
+	if (SkillGroup == EMT2SkillGroup::None)
+	{
+		return NSLOCTEXT("MT2SkillBook", "NoGroup", "You must choose a skill group before reading this book.");
+	}
+	if (GetOwnerCharacterLevel() < Skill.LevelLimit)
+	{
+		return NSLOCTEXT("MT2SkillBook", "TrainingLevel", "Your level is too low to train this skill.");
+	}
+	const AMT2PlayerState* State = Cast<AMT2PlayerState>(GetOwner());
+	if (!State || State->GetExperience() < FMath::Max<int64>(UMT2GameplaySettings::Get().SkillBookExperienceCost, 0))
+	{
+		return NSLOCTEXT("MT2SkillBook", "NoExp", "You need more experience to read a skill book.");
+	}
+	return GetSkillBookCooldownDenyReason(Skill.Vnum);
+}
+
+EMT2SkillBookResult UMT2SkillComponent::LearnSkillByTrainingBook(
+	const UMT2SkillDefinition& Skill, int32 SuccessPercent, int32& OutReadsRemaining)
+{
+	OutReadsRemaining = 0;
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !GetTrainingBookDenyReason(Skill).IsEmpty())
+	{
+		return EMT2SkillBookResult::Denied;
+	}
+	const bool bSuccessEffect = ConsumeBookReadingEffects();
+	StartSkillBookCooldown(Skill.Vnum);
+	if (SuccessPercent <= 0)
+	{
+		Cast<AMT2PlayerState>(GetOwner())->AddExperience(
+			-FMath::Max<int64>(UMT2GameplaySettings::Get().SkillBookExperienceCost, 0));
+		return ResolveCountedBookRead(Skill.Vnum, bSuccessEffect, OutReadsRemaining);
+	}
+	// Books with their own chance only require the experience; the original does not deduct it.
+	const int32 Percent = FMath::Min(SuccessPercent, 100);
+	const bool bSucceeded = FMath::RandRange(1, 100) <= Percent + (bSuccessEffect ? Percent / 2 : 0);
+	if (bSucceeded)
+	{
+		SetSkillLevel(Skill.Vnum, GetSkillLevel(Skill.Vnum) + 1);
+	}
+	MarkPersistenceDirty();
+	return bSucceeded ? EMT2SkillBookResult::LeveledUp : EMT2SkillBookResult::Failed;
+}
+
+FText UMT2SkillComponent::GetHorseTrainingDenyReason() const
+{
+	const AMT2PlayerState* State = Cast<AMT2PlayerState>(GetOwner());
+	const int32 SharedLevels = GetSkillLevel(MT2SkillLimits::HorseChargeSkillVnum) + GetSkillLevel(MT2SkillLimits::HorseEscapeSkillVnum);
+	const int32 AttackLevel = FMath::Max(
+		GetSkillLevel(MT2SkillLimits::HorseWildAttackSkillVnum), GetSkillLevel(MT2SkillLimits::HorseWildAttackRangeSkillVnum));
+	if (!State || State->GetUnspentHorseSkillPoints() >= MT2SkillLimits::MaxUnspentHorseTrainingPoints ||
+		AttackLevel + SharedLevels >= MT2SkillLimits::MaxTrainedHorseSkillLevels)
+	{
+		return NSLOCTEXT("MT2SkillBook", "HorseMaximum", "You cannot learn anything more from riding manuals.");
+	}
+	return GetSkillBookCooldownDenyReason(MT2SkillLimits::HorseRidingSkillVnum);
+}
+
+bool UMT2SkillComponent::TrainHorseSkillPoint(int32 SuccessPercent)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !GetHorseTrainingDenyReason().IsEmpty())
+	{
+		return false;
+	}
+	// The success affect does not apply to this manual, so it is kept for a book that uses it.
+	ConsumeBookReadingEffect(FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::SkillBookNoCooldown));
+	if (FMath::RandRange(1, 100) > SuccessPercent ||
+		!Cast<AMT2PlayerState>(GetOwner())->AwardSkillPoint(EMT2SkillPointPool::HorseSkill))
+	{
+		return false;
+	}
+	StartSkillBookCooldown(MT2SkillLimits::HorseRidingSkillVnum);
+	MarkPersistenceDirty();
+	return true;
+}
+
+TArray<int32> UMT2SkillComponent::GetUnlearnedSkillsWithBookState() const
+{
+	TArray<int32> Result;
+	for (const TPair<int32, int64>& Entry : SkillBookCooldownEnds)
+	{
+		if (GetSkillLevel(Entry.Key) <= 0 && GetSkillBookCooldownRemaining(Entry.Key) > 0) Result.Add(Entry.Key);
+	}
+	for (const TPair<int32, int32>& Entry : MasteryReadCounts)
+	{
+		if (GetSkillLevel(Entry.Key) <= 0 && Entry.Value > 0) Result.AddUnique(Entry.Key);
+	}
+	return Result;
 }
 
 int32 UMT2SkillComponent::GetMasteryReadCount(int32 SkillVnum) const

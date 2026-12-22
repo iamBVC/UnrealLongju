@@ -66,5 +66,7 @@ public:
 		FMT2ItemImportResult& OutResult);
 
 	static FString BuildBlueprintObjectPath(const FString& DestinationRoot, const FMT2ItemDefinition& Definition);
+	// USE_SPECIAL items whose legacy handler maps to a dedicated direct-use class; null for all others.
+	static UClass* ResolveLegacyDirectUseClass(const FMT2ItemDefinition& Definition);
 	static TOptional<EMT2AutoRecoveryResource> ResolveLegacyAutoRecoveryResource(const FMT2ItemDefinition& Definition);
 };

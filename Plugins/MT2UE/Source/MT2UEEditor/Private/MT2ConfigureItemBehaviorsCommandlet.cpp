@@ -6,6 +6,7 @@
 #include "Items/Templates/MT2ItemUseClearTemplate.h"
 #include "Items/Templates/MT2ItemAutoRecoveryTemplate.h"
 
+#include "Config/MT2GameplaySettings.h"
 #include "Config/MT2PathSettings.h"
 #include "Importers/MT2ItemImporter.h"
 #include "Misc/Parse.h"
@@ -135,7 +136,10 @@ int32 UMT2ConfigureItemBehaviorsCommandlet::Main(const FString& Params)
 	const bool bRecoveryPotionsOnly = FParse::Param(*Params, TEXT("RecoveryPotionsOnly"));
 	const bool bTimedConsumablesOnly = FParse::Param(*Params, TEXT("TimedConsumablesOnly"));
 	const bool bAutoRecoveryResourcesOnly = FParse::Param(*Params, TEXT("AutoRecoveryResourcesOnly"));
-	if (static_cast<int32>(bBeginnerBonusesOnly) + static_cast<int32>(bInstantPotionsOnly) + static_cast<int32>(bRecoveryPotionsOnly) + static_cast<int32>(bTimedConsumablesOnly) + static_cast<int32>(bAutoRecoveryResourcesOnly) > 1)
+	const bool bMetinSocketItemsOnly = FParse::Param(*Params, TEXT("MetinSocketItemsOnly"));
+	const bool bDirectUseItemsOnly = FParse::Param(*Params, TEXT("DirectUseItemsOnly"));
+	const bool bMisclassifiedReservoirsOnly = FParse::Param(*Params, TEXT("MisclassifiedReservoirsOnly"));
+	if (static_cast<int32>(bDirectUseItemsOnly) + static_cast<int32>(bMisclassifiedReservoirsOnly) + static_cast<int32>(bMetinSocketItemsOnly) + static_cast<int32>(bBeginnerBonusesOnly) + static_cast<int32>(bInstantPotionsOnly) + static_cast<int32>(bRecoveryPotionsOnly) + static_cast<int32>(bTimedConsumablesOnly) + static_cast<int32>(bAutoRecoveryResourcesOnly) > 1)
 	{
 		UE_LOG(LogTemp, Error, TEXT("Choose only one item behavior filter."));
 		return 1;
@@ -144,8 +148,43 @@ int32 UMT2ConfigureItemBehaviorsCommandlet::Main(const FString& Params)
 	{
 		return UpdateAutoRecoveryResources(Records, DestinationRoot, Params);
 	}
-	Records.RemoveAll([bBeginnerBonusesOnly, bInstantPotionsOnly, bRecoveryPotionsOnly, bTimedConsumablesOnly](const FMT2ItemImportRecord& Record)
+	if (bDirectUseItemsOnly)
 	{
+		// Optional -Vnums=50060_50061 limits the refresh to part of the direct-use items.
+		FString VnumText;
+		TArray<FString> Vnums;
+		FParse::Value(*Params, TEXT("Vnums="), VnumText);
+		VnumText.ParseIntoArray(Vnums, TEXT("_"));
+		Records.RemoveAll([&Vnums](const FMT2ItemImportRecord& Record)
+		{
+			return !FMT2ItemImporter::ResolveLegacyDirectUseClass(Record.Definition) ||
+				(!Vnums.IsEmpty() && !Vnums.Contains(FString::FromInt(Record.Definition.Vnum)));
+		});
+	}
+	if (bMisclassifiedReservoirsOnly)
+	{
+		// Only installed Blueprints that carry the reservoir class without a legacy reservoir ID.
+		Records.RemoveAll([&DestinationRoot](const FMT2ItemImportRecord& Record)
+		{
+			if (Record.Definition.ItemType != EMT2ItemType::Use || Record.Definition.SubType.Use != EMT2UseSubType::Special ||
+				FMT2ItemImporter::ResolveLegacyAutoRecoveryResource(Record.Definition).IsSet()) return true;
+			const FString Path = FMT2ItemImporter::BuildBlueprintObjectPath(DestinationRoot, Record.Definition);
+			if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path))) return true;
+			const UBlueprint* Existing = LoadObject<UBlueprint>(nullptr, *Path);
+			return !Existing || !Existing->GeneratedClass ||
+				!Existing->GeneratedClass->IsChildOf(UMT2ItemAutoRecoveryTemplate::StaticClass());
+		});
+		for (const FMT2ItemImportRecord& Record : Records)
+			UE_LOG(LogTemp, Display, TEXT("Misclassified reservoir: %d %s"), Record.Definition.Vnum, *Record.Definition.DisplayName);
+	}
+	const UClass* SingleRemovalClass = UMT2GameplaySettings::Get().SingleMetinRemovalItemTemplate.LoadSynchronous();
+	const int32 SingleRemovalVnum = SingleRemovalClass ? SingleRemovalClass->GetDefaultObject<UMT2ItemTemplate>()->Vnum : 0;
+	if (!bMisclassifiedReservoirsOnly && !bDirectUseItemsOnly) Records.RemoveAll([bMetinSocketItemsOnly, SingleRemovalVnum, bBeginnerBonusesOnly, bInstantPotionsOnly, bRecoveryPotionsOnly, bTimedConsumablesOnly](const FMT2ItemImportRecord& Record)
+	{
+		if (bMetinSocketItemsOnly)
+			return Record.Definition.ItemType != EMT2ItemType::Use ||
+				(Record.Definition.SubType.Use != EMT2UseSubType::Detachment && Record.Definition.SubType.Use != EMT2UseSubType::CleanSocket &&
+					Record.Definition.Vnum != SingleRemovalVnum);
 		if (bTimedConsumablesOnly)
 			return Record.Definition.ItemType != EMT2ItemType::Use ||
 				(Record.Definition.SubType.Use != EMT2UseSubType::AbilityUp && Record.Definition.SubType.Use != EMT2UseSubType::Affect && Record.Definition.SubType.Use != EMT2UseSubType::Clear);
@@ -214,7 +253,7 @@ int32 UMT2ConfigureItemBehaviorsCommandlet::Main(const FString& Params)
 		UE_LOG(LogTemp, Display, TEXT("Timed consumables migrated: %d; all authored properties preserved."), Migrated);
 		return 0;
 	}
-	if (bRecoveryPotionsOnly)
+	if (bRecoveryPotionsOnly || bMetinSocketItemsOnly || bMisclassifiedReservoirsOnly || bDirectUseItemsOnly)
 	{
 		// A behavior migration must not replace authored ground visuals with newly discovered meshes.
 		for (FMT2ItemImportRecord& Record : Records)

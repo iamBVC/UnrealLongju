@@ -162,7 +162,8 @@ public:
 	void ServerApplyInventoryBonusItem(int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped);
 
 	UFUNCTION(Server, Reliable, Category = "Inventory")
-	void ServerApplyMetinStone(int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped);
+	void ServerApplyMetinStone(int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped,
+		const FMT2ItemSlot& ExpectedSource, const FMT2ItemSlot& ExpectedTarget);
 
 	UFUNCTION(Server, Reliable, Category = "Inventory")
 	void ServerApplyMetinSocketItem(int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped,

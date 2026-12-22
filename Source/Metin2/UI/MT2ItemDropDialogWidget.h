@@ -27,6 +27,7 @@ public:
 	void OpenDropDialog(int32 InventorySlot, int32 Vnum, int32 Count);
 	void OpenMetinAttachDialog(
 		int32 StoneSlot, int32 TargetSlot, bool bTargetEquipped,
+		const FMT2ItemSlot& Stone, const FMT2ItemSlot& Target,
 		const FText& StoneName, const FText& TargetName);
 	void OpenMetinSocketItemDialog(int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped,
 		const FMT2ItemSlot& Source, const FMT2ItemSlot& Target);
