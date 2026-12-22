@@ -243,7 +243,9 @@ void UMT2StatusEffectComponent::RestoreEffects(const TArray<FMT2StatusEffect>& S
 	}
 	Effects = SavedEffects;
 	Effects.RemoveAll([](const FMT2StatusEffect& Effect)
-		{ return Effect.RemainingSeconds == 0 || !UMT2StatusEffectDefinition::Get(Effect.Kind)->CanRestoreFromSave(); });
+		{ return Effect.RemainingSeconds == 0 ||
+			Effect.Type == FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::ReviveInvisible) || // Legacy never saves it.
+			!UMT2StatusEffectDefinition::Get(Effect.Kind)->CanRestoreFromSave(); });
 	for (FMT2StatusEffect& Effect : Effects)
 	{
 		if (Effect.SourceItemVnum <= 0) continue;

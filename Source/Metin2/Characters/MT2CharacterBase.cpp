@@ -31,7 +31,10 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
 #include "Config/MT2GameplaySettings.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "Particles/ParticleSystem.h"
+#include "Particles/ParticleSystemComponent.h"
 #include "UI/MT2NameplateComponent.h"
 
 AMT2CharacterBase::AMT2CharacterBase(const FObjectInitializer& ObjectInitializer)
@@ -101,6 +104,72 @@ void AMT2CharacterBase::BeginPlay()
 {
 	Super::BeginPlay();
 	if (GetNetMode() == NM_DedicatedServer) DisableDedicatedServerVisuals();
+	StatusEffectComponent->OnStatusEffectsChanged.AddUniqueDynamic(this, &AMT2CharacterBase::RefreshStunState);
+	RefreshStunState(); // The effects may have replicated before BeginPlay.
+}
+
+bool AMT2CharacterBase::IsStunned() const
+{
+	return StatusEffectComponent && StatusEffectComponent->HasEffectFlag(EMT2EffectFlag::Stun);
+}
+
+bool AMT2CharacterBase::TryStun(int32 ChancePercent, int32 DurationSeconds)
+{
+	if (!HasAuthority() || ChancePercent <= 0 || DurationSeconds <= 0 || IsStunned() || HealthComponent->IsDead() ||
+		FMath::RandRange(1, 100) > ChancePercent || (HasStunImmunity() && FMath::RandRange(1, 100) <= 90))
+	{
+		return false;
+	}
+	FMT2StatusEffect Effect;
+	Effect.Type = FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::Stun);
+	Effect.Flags = 1 << static_cast<uint8>(EMT2EffectFlag::Stun);
+	Effect.RemainingSeconds = DurationSeconds;
+	Effect.bRemoveOnDeath = true;
+	return StatusEffectComponent->AddEffect(Effect);
+}
+
+void AMT2CharacterBase::RefreshStunState()
+{
+	const bool bStunned = IsStunned() && !HealthComponent->IsDead();
+	if (bStunned == bStunApplied)
+	{
+		return;
+	}
+	bStunApplied = bStunned;
+	if (bStunned)
+	{
+		CombatComponent->CancelPendingBasicAttackHits();
+		if (GetLocalRole() != ROLE_SimulatedProxy)
+		{
+			GetCharacterMovement()->StopMovementImmediately();
+		}
+	}
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	if (StunEffectComponent)
+	{
+		StunEffectComponent->DeactivateSystem();
+		StunEffectComponent->DestroyComponent();
+		StunEffectComponent = nullptr;
+	}
+	UParticleSystem* StunEffect = bStunned ? UMT2GameplaySettings::Get().StunEffect.LoadSynchronous() : nullptr;
+	if (!StunEffect)
+	{
+		return;
+	}
+	const FName HeadBone = TEXT("Bip01 Head");
+	const bool bHasHead = GetMesh() && GetMesh()->GetBoneIndex(HeadBone) != INDEX_NONE;
+	StunEffectComponent = UGameplayStatics::SpawnEmitterAttached(StunEffect,
+		bHasHead ? static_cast<USceneComponent*>(GetMesh()) : GetCapsuleComponent(), bHasHead ? HeadBone : NAME_None,
+		bHasHead ? FVector::ZeroVector : FVector(0.0, 0.0, GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()),
+		FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false);
+	if (StunEffectComponent)
+	{
+		// The head bone turns with the animation; the stars stay level.
+		StunEffectComponent->SetUsingAbsoluteRotation(true);
+	}
 }
 
 void AMT2CharacterBase::DisableDedicatedServerVisuals()

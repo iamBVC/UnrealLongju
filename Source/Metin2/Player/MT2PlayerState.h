@@ -149,6 +149,17 @@ public:
 	UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Progression")
 	void ServerSpendStatPoint(EMT2PrimaryStat Stat);
 
+	// How many spent stat points the player may still take back (legacy POINT_STAT_RESET_COUNT).
+	UFUNCTION(BlueprintPure, Category = "Progression")
+	int32 GetStatResetCount() const { return StatResetCount; }
+
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Progression")
+	bool AddStatResetCount(int32 Amount);
+
+	// Turns one spent point back into a free one. Never goes below the starting value of the race.
+	UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Progression")
+	void ServerReduceStat(EMT2PrimaryStat Stat);
+
 	// Consumes one unspent point of the given pool; the skill component calls this when a point-up succeeds.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Progression")
 	bool SpendSkillPoint(EMT2SkillPointPool Pool = EMT2SkillPointPool::Combat);
@@ -353,6 +364,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Progression")
 	FMT2ProgressionPointsChangedSignature OnStatPointsChanged;
 
+	UPROPERTY(BlueprintAssignable, Category = "Progression")
+	FMT2ProgressionPointsChangedSignature OnStatResetCountChanged;
+
 	UPROPERTY(BlueprintAssignable, Category = "Quick Slots")
 	FMT2QuickSlotsChangedSignature OnQuickSlotsChanged;
 
@@ -396,6 +410,9 @@ private:
 
 	UFUNCTION()
 	void OnRep_UnspentStatPoints(int32 OldPoints);
+
+	UFUNCTION()
+	void OnRep_StatResetCount(int32 OldCount);
 
 	UFUNCTION()
 	void OnRep_CharacterAppearance(const FMT2CharacterAppearance& OldAppearance);
@@ -490,6 +507,9 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_UnspentStatPoints)
 	int32 UnspentStatPoints = 0;
+
+	UPROPERTY(ReplicatedUsing = OnRep_StatResetCount)
+	int32 StatResetCount = 0;
 
 	// Highest 25% milestone already rewarded for the current level (0..3). It intentionally does
 	// not decrease with EXP loss, preventing books/death penalties from making rewards repeatable.

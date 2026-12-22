@@ -332,6 +332,16 @@ private:
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastSpawnExperienceOrbs(FVector_NetQuantize SourceLocation, int64 ExperienceAmount);
 
+public:
+	// Shows UMT2ItemActionTemplate::PlayUseVisual of the used item to everyone around, or to the user only.
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayItemVisual(TSubclassOf<UMT2ItemTemplate> ItemClass, int32 Variant, FVector_NetQuantize Location);
+	UFUNCTION(Client, Reliable)
+	void ClientPlayItemVisual(TSubclassOf<UMT2ItemTemplate> ItemClass, int32 Variant, FVector_NetQuantize Location);
+	virtual bool HasStunImmunity() const override { return GetItemApplyBonus(EMT2ItemBonusType::ImmuneStun) > 0; }
+
+private:
+
 	void HandleMoveInput(const FInputActionValue& Value);
 	void HandleLookInput(const FInputActionValue& Value);
 	void HandleAttackPressed();

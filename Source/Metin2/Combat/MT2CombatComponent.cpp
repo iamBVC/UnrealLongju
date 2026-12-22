@@ -202,6 +202,12 @@ AActor* UMT2CombatComponent::PerformBasicAttack()
 	LastAttackTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	CurrentAttackInputWindow = BasicAttackInterval;
 	CurrentAttackWorldAdvance = FVector::ZeroVector;
+	if (const AMT2PlayerCharacter* Player = Cast<AMT2PlayerCharacter>(OwnerActor); Player && Player->HasAuthority())
+	{
+		// Legacy OnMove: attacking gives up the protection from monsters.
+		Player->GetStatusEffectComponent()->RemoveEffectsByType(
+			FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::ReviveInvisible));
+	}
 	OnBasicAttackPerformed.Broadcast(CurrentComboIndex);
 	if (OwnerActor->HasAuthority() && ScheduleBasicAttackHits(nullptr, false))
 	{
@@ -316,7 +322,7 @@ bool UMT2CombatComponent::ScheduleBasicAttackHits(AActor* TargetActor, bool bSin
 void UMT2CombatComponent::ExecuteBasicAttackHit(FMT2MotionAttackEvent Event, TWeakObjectPtr<AActor> TargetActor, bool bSingleTarget)
 {
 	const auto* Character = Cast<AMT2CharacterBase>(GetOwner());
-	if (!Character || !Character->HasAuthority() || Character->GetHealthComponent()->IsDead()) { return; }
+	if (!Character || !Character->HasAuthority() || Character->GetHealthComponent()->IsDead() || Character->IsStunned()) { return; }
 	if (const auto* Mob = Cast<AMT2Mob>(Character); Mob && Mob->IsKnockdownMotionLocked()) { return; }
 	// Re-query the current world, not victims frozen at swing start. Damage retains its PvP gate.
 	TArray<AActor*> Targets = FindBasicAttackTargets();
@@ -506,6 +512,7 @@ bool UMT2CombatComponent::ApplyBasicAttackDamage(AActor* TargetActor)
 	const FResolvedSpecialDamage SpecialDamage = ResolveSpecialDamage(
 		Cast<AMT2PlayerCharacter>(OwnerActor), Cast<AMT2PlayerCharacter>(TargetActor),
 		AppliedDamage, TargetDefense, false, EMT2DamageDisplayType::Normal);
+	const int32 StunChance = AttackerPlayer ? AttackerPlayer->GetItemApplyBonus(EMT2ItemBonusType::StunChance) : 0;
 	AppliedDamage = FMath::Max(SpecialDamage.Damage, 1.0f);
 	// Old CHARACTER::Damage records the final post-defense damage on the victim's damage map, which
 	// is what decides the exp split and drop ownership. It has to happen *before* the effect is
@@ -558,6 +565,11 @@ bool UMT2CombatComponent::ApplyBasicAttackDamage(AActor* TargetActor)
 	}
 
 	ApplyPendingKnockback(TargetActor);
+	// Legacy NormalAttackAffect: only plain attacks stun, and monsters stay stunned twice as long.
+	if (AMT2CharacterBase* Victim = Cast<AMT2CharacterBase>(TargetActor))
+	{
+		Victim->TryStun(StunChance, DefenderPlayer ? 2 : 4);
+	}
 	OnBasicAttackHit.Broadcast(TargetActor, AppliedDamage);
 	return true;
 }

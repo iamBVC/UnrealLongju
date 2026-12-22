@@ -63,7 +63,13 @@
 #include "Items/Templates/MT2ItemUsePotionContinueTemplate.h"
 #include "Items/Templates/MT2ItemWeaponTemplate.h"
 #include "Items/MT2ItemTemplateResolver.h"
+#include "Items/Use/MT2DetectorItemTemplate.h"
 #include "Items/Use/MT2FestivalBonusItemTemplate.h"
+#include "Items/Use/MT2FireworkItemTemplate.h"
+#include "Items/Use/MT2StatResetItemTemplate.h"
+#include "Items/Use/MT2StoredYangItemTemplate.h"
+#include "Items/Use/MT2TimedEffectItemTemplate.h"
+#include "Items/Use/MT2WhiteFlagItemTemplate.h"
 #include "Items/Use/MT2GrandMasterTrainingItemTemplate.h"
 #include "Items/Use/MT2HairDyeItemTemplate.h"
 #include "Items/Use/MT2HorseTrainingBookItemTemplate.h"
@@ -1552,6 +1558,59 @@ namespace
 				Festival->ExperiencePercent = Value(3);
 				Festival->bRejectWhileActive = bNogPouch;
 			}
+			// These items carry no usable values in item_proto; everything comes from legacy char_item.cpp.
+			const auto EtcEffect = [](const TCHAR* Folder, const FString& Name)
+			{
+				return TSoftObjectPtr<UParticleSystem>(FSoftObjectPath(
+					UMT2PathSettings::Format(TEXT("EtcEffectTemplate"), TEXT("%s%s%s"), Folder, Name, Name)));
+			};
+			const auto FireworkSound = [](const FString& Name)
+			{
+				return TSoftObjectPtr<USoundBase>(FSoftObjectPath(
+					UMT2PathSettings::Format(TEXT("EtcSoundTemplate"), TEXT("%s%s%s"), TEXT("firecracker"), Name, Name)));
+			};
+			if (auto* Firework = Cast<UMT2FireworkItemTemplate>(Defaults))
+			{
+				Firework->FlightEffect = EtcEffect(TEXT("firecracker"), TEXT("PS_firecracker_fly"));
+				Firework->FlightSound = FireworkSound(TEXT("flying"));
+				Firework->Bursts.Reset();
+				const bool bRandom = Definition.Vnum == 71013;
+				const int32 First = bRandom ? 1 : Definition.Vnum - 50099;
+				for (int32 Index = First; Index <= (bRandom ? 6 : First); ++Index)
+				{
+					FMT2FireworkBurst& Burst = Firework->Bursts.AddDefaulted_GetRef();
+					const bool bChristmas = Index == 7;
+					Burst.Effect = EtcEffect(TEXT("firecracker"), bChristmas
+						? FString(TEXT("PS_firecracker_xmas")) : FString::Printf(TEXT("PS_firecracker_%d"), Index));
+					Burst.Sound = FireworkSound(bChristmas ? TEXT("firecracker_xmas") : TEXT("firework"));
+					Burst.SpinDegreesPerSecond = Index >= 4 && Index <= 6 ? 3000.0f : 300.0f;
+				}
+			}
+			if (auto* Timed = Cast<UMT2TimedEffectItemTemplate>(Defaults))
+			{
+				const bool bFishPill = Definition.Vnum == 27610;
+				Timed->EffectIdentity = FMT2AffectIdentifier::FromBuiltin(
+					bFishPill ? EMT2BuiltinAffect::FishMindPill : EMT2BuiltinAffect::ChinaFirework);
+				Timed->EffectFlag = bFishPill ? EMT2EffectFlag::FishMind : EMT2EffectFlag::None;
+				Timed->BonusType = bFishPill ? EMT2ItemBonusType::None : EMT2ItemBonusType::StunChance;
+				Timed->BonusValue = bFishPill ? 0 : 30;
+				Timed->DurationSeconds = bFishPill ? 20 * 60 : 5 * 60;
+				if (!bFishPill)
+				{
+					Timed->UseEffect = EtcEffect(TEXT("firecracker"), Definition.Vnum == 50107
+						? TEXT("PS_newyear_firecracker") : TEXT("PS_paing_i"));
+					Timed->UseSound = FireworkSound(TEXT("china_firecracker"));
+				}
+			}
+			if (auto* Detector = Cast<UMT2DetectorItemTemplate>(Defaults))
+			{
+				Detector->SignalEffects.Reset();
+				Detector->SignalEffects.Add(EMT2DetectorSignal::Found, EtcEffect(TEXT("firecracker"), TEXT("PS_find_out")));
+				Detector->SignalEffects.Add(EMT2DetectorSignal::Small, EtcEffect(TEXT("compass"), TEXT("PS_appear_small")));
+				Detector->SignalEffects.Add(EMT2DetectorSignal::Medium, EtcEffect(TEXT("compass"), TEXT("PS_appear_middle")));
+				Detector->SignalEffects.Add(EMT2DetectorSignal::Large, EtcEffect(TEXT("compass"), TEXT("PS_appear_large")));
+				Detector->SignalSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(UMT2PathSettings::Path(TEXT("DetectorSound"))));
+			}
 			if (auto* Refill = Cast<UMT2ResourceRefillItemTemplate>(Defaults))
 			{
 				Refill->Resource = Definition.Vnum == 50020 ? EMT2RefillResource::Health
@@ -2255,6 +2314,53 @@ bool FMT2ItemImporter::Import(
 		PackagesToSave.AddUnique(Source->GetOutermost());
 	}
 
+	// Legacy char_item.cpp info_4, info_7 and info_10: what the treasure detector finds, by number of uses.
+	for (const FMT2ItemImportRecord& Record : Records)
+	{
+		if (ResolveLegacyDirectUseClass(Record.Definition) != UMT2TreasureDetectorItemTemplate::StaticClass()) continue;
+		UBlueprint* Source = LoadObject<UBlueprint>(nullptr, *BuildBlueprintObjectPath(DestinationRoot, Record.Definition));
+		auto* Defaults = Source && Source->GeneratedClass
+			? Cast<UMT2TreasureDetectorItemTemplate>(Source->GeneratedClass->GetDefaultObject()) : nullptr;
+		if (!Defaults) { continue; }
+		struct FTreasureRow { int32 Tier, Vnum, Count, Chance; };
+		static constexpr int32 TierUses[] = {4, 7, 10};
+		static constexpr FTreasureRow Rows[] = {
+			{0, 27999, 1, 25}, {0, 25100, 1, 15}, {0, 50001, 1, 10}, {0, 50003, 1, 50},
+			{1, 27001, 10, 1}, {1, 27004, 10, 1}, {1, 27004, 10, 9}, {1, 27005, 10, 9}, {1, 27100, 1, 5}, {1, 27103, 1, 5},
+			{1, 27101, 1, 10}, {1, 27104, 1, 10}, {1, 27999, 1, 14}, {1, 25040, 1, 5}, {1, 27410, 1, 5}, {1, 27600, 1, 5},
+			{1, 25100, 1, 5}, {1, 50003, 1, 5},
+			{2, 27001, 10, 8}, {2, 27004, 10, 6}, {2, 27002, 10, 12}, {2, 27005, 10, 12}, {2, 27100, 1, 9}, {2, 27103, 1, 9},
+			{2, 27101, 1, 10}, {2, 27104, 1, 10}, {2, 27999, 1, 12}, {2, 25040, 1, 4}, {2, 50003, 1, 1}};
+		bool bResolved = true;
+		const auto ResolveItem = [&](int32 Vnum) -> TSubclassOf<UMT2ItemTemplate>
+		{
+			UBlueprint* Result = ResolveRewardBlueprint(Vnum);
+			const auto* ResultDefaults = Result && Result->GeneratedClass
+				? Cast<UMT2ItemTemplate>(Result->GeneratedClass->GetDefaultObject()) : nullptr;
+			if (ResultDefaults && ResultDefaults->Vnum == Vnum) { return TSubclassOf<UMT2ItemTemplate>(Result->GeneratedClass); }
+			OutResult.Errors.Add(FString::Printf(TEXT("%d: reward item %d has no imported Blueprint."), Record.Definition.Vnum, Vnum));
+			bResolved = false;
+			return nullptr;
+		};
+		TArray<FMT2DetectorRewardTier> Tiers;
+		for (const int32 Uses : TierUses) { Tiers.AddDefaulted_GetRef().WithinUses = Uses; }
+		for (const FTreasureRow& Row : Rows)
+		{
+			FMT2DetectorReward& Reward = Tiers[Row.Tier].Rewards.AddDefaulted_GetRef();
+			Reward.ItemTemplate = ResolveItem(Row.Vnum);
+			Reward.Count = Row.Count;
+			Reward.ChancePercent = Row.Chance;
+		}
+		const TSubclassOf<UMT2ItemTemplate> Consolation = ResolveItem(27002);
+		if (!bResolved) continue;
+		Defaults->Modify();
+		Defaults->RewardTiers = MoveTemp(Tiers);
+		Defaults->ConsolationItem = Consolation;
+		FKismetEditorUtilities::CompileBlueprint(Source);
+		Source->MarkPackageDirty();
+		PackagesToSave.AddUnique(Source->GetOutermost());
+	}
+
 	// Legacy USE_RECIPE stores item vnums in Value0..5. Resolve them to typed Blueprint classes
 	// after all item Blueprints exist so source row ordering cannot break the references.
 	for (const FMT2ItemImportRecord& Record : Records)
@@ -2474,6 +2580,14 @@ UClass* FMT2ItemImporter::ResolveLegacyDirectUseClass(const FMT2ItemDefinition& 
 	case 50011: case 50023: case 50024: case 50025: case 50031: case 50032: return UMT2RewardGroupItemTemplate::StaticClass();
 	case 50183: case 50216: return UMT2FestivalBonusItemTemplate::StaticClass();
 	case 70201: case 70202: case 70203: case 70204: case 70205: case 70206: return UMT2HairDyeItemTemplate::StaticClass();
+	case 50100: case 50101: case 50102: case 50103: case 50104: case 50105: case 50106: case 71013:
+		return UMT2FireworkItemTemplate::StaticClass();
+	case 50107: case 50108: case 27610: return UMT2TimedEffectItemTemplate::StaticClass();
+	case 27989: case 76006: return UMT2MetinDetectorItemTemplate::StaticClass();
+	case 50004: return UMT2TreasureDetectorItemTemplate::StaticClass();
+	case 70014: return UMT2StatResetItemTemplate::StaticClass();
+	case 50026: return UMT2StoredYangItemTemplate::StaticClass();
+	case 70008: return UMT2WhiteFlagItemTemplate::StaticClass();
 	case 71107: return UMT2KarmaIncreaseItemTemplate::StaticClass();
 	case 50060: return UMT2HorseTrainingBookItemTemplate::StaticClass();
 	case 50061: case 50301: case 50302: case 50303: case 50304: case 50305: case 50306:

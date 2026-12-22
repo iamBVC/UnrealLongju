@@ -625,6 +625,12 @@ public:
 		TSoftObjectPtr<UParticleSystem>(FSoftObjectPath(
 			UMT2PathSettings::Path(TEXT("ymir_work_effect_etc_levelup_1_PS_level_up"))));
 
+	// Loops over the head of a stunned character.
+	UPROPERTY(EditAnywhere, config, Category = "Combat")
+	TSoftObjectPtr<UParticleSystem> StunEffect =
+		TSoftObjectPtr<UParticleSystem>(FSoftObjectPath(
+			UMT2PathSettings::Path(TEXT("ymir_work_effect_etc_stun_PS_stun_loop"))));
+
 	// Cosmetic particles that fly from a defeated mob to every player who actually receives EXP.
 	UPROPERTY(EditAnywhere, config, Category = "Progression|Experience Orbs")
 	TSoftObjectPtr<UParticleSystem> ExperienceOrbEffect =

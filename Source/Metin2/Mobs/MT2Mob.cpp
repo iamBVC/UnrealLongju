@@ -352,7 +352,7 @@ void AMT2Mob::SetLootTable(TSubclassOf<UMT2LootTable> NewLootTable)
 
 bool AMT2Mob::TryAttackTarget(AActor* TargetActor)
 {
-	if (!HasAuthority() || IsCombatMotionLocked() || !bAttackReady || !TargetActor || GetHealthComponent()->IsDead())
+	if (!HasAuthority() || IsStunned() || IsCombatMotionLocked() || !bAttackReady || !TargetActor || GetHealthComponent()->IsDead())
 	{
 		return false;
 	}

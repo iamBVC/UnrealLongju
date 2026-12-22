@@ -26,7 +26,9 @@
 #include "Stats/MT2CombatStatsComponent.h"
 #include "Stats/MT2PrimaryStatsComponent.h"
 #include "UI/MT2AtlasImage.h"
+#include "Stats/MT2PlayerStatFormula.h"
 #include "UI/MT2TitleBarWidget.h"
+#include "UI/MT2UIStyle.h"
 
 namespace
 {
@@ -52,6 +54,7 @@ void UMT2CharacterWindowWidget::NativeConstruct()
 	IntelligencePlusButton->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleIntelligencePlusClicked);
 	StrengthPlusButton->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleStrengthPlusClicked);
 	DexterityPlusButton->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleDexterityPlusClicked);
+	BuildMinusButtons();
 	// The skill page content is fully native (old-client layout); the Blueprint page canvas only
 	// hosts it. Existing designer children of SkillsPage stay underneath.
 	if (SkillsPage && !SkillPageWidget)
@@ -178,6 +181,20 @@ void UMT2CharacterWindowWidget::RefreshStats()
 	StrengthPlusButton->SetIsEnabled(bCanSpend && BasePrimaryStats.Strength < 90);
 	DexterityPlusButton->SetIsEnabled(bCanSpend && BasePrimaryStats.Dexterity < 90);
 
+	const int32 ResetCount = State->GetStatResetCount();
+	const FMT2PrimaryStats Initial = MT2PlayerStatFormula::GetInitialPrimaryStats(State->GetCharacterAppearance().Race);
+	const TTuple<FText, bool> Minus[] = {
+		{NSLOCTEXT("MT2Character", "VitalityMinus", "Vitality Adjustment (Remaining chance: {0})"), BasePrimaryStats.Constitution > Initial.Constitution},
+		{NSLOCTEXT("MT2Character", "IntelligenceMinus", "Intelligence Adjustment (Remaining chance: {0})"), BasePrimaryStats.Intelligence > Initial.Intelligence},
+		{NSLOCTEXT("MT2Character", "StrengthMinus", "Strength Adjustment (Remaining chance: {0})"), BasePrimaryStats.Strength > Initial.Strength},
+		{NSLOCTEXT("MT2Character", "DexterityMinus", "Dexterity Adjustment (Remaining chance: {0})"), BasePrimaryStats.Dexterity > Initial.Dexterity}};
+	for (int32 Index = 0; Index < MinusButtons.Num() && Index < UE_ARRAY_COUNT(Minus); ++Index)
+	{
+		MinusButtons[Index]->SetVisibility(ResetCount > 0 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		MinusButtons[Index]->SetIsEnabled(Minus[Index].Get<1>());
+		MinusButtons[Index]->SetToolTipText(FText::Format(Minus[Index].Get<0>(), ResetCount));
+	}
+
 	if (!Character)
 	{
 		return;
@@ -220,6 +237,7 @@ void UMT2CharacterWindowWidget::BindPlayerState()
 	State->OnExperienceChanged.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleExperienceChanged);
 	State->OnLevelChanged.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleLevelChanged);
 	State->OnStatPointsChanged.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleProgressionPointsChanged);
+	State->OnStatResetCountChanged.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleProgressionPointsChanged);
 	State->OnSkillPointsChanged.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleProgressionPointsChanged);
 	State->OnCharacterNameChanged.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleCharacterNameChanged);
 	State->OnCharacterAppearanceChanged.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleAppearanceChanged);
@@ -238,6 +256,7 @@ void UMT2CharacterWindowWidget::UnbindPlayerState()
 		State->OnExperienceChanged.RemoveDynamic(this, &UMT2CharacterWindowWidget::HandleExperienceChanged);
 		State->OnLevelChanged.RemoveDynamic(this, &UMT2CharacterWindowWidget::HandleLevelChanged);
 		State->OnStatPointsChanged.RemoveDynamic(this, &UMT2CharacterWindowWidget::HandleProgressionPointsChanged);
+		State->OnStatResetCountChanged.RemoveDynamic(this, &UMT2CharacterWindowWidget::HandleProgressionPointsChanged);
 		State->OnSkillPointsChanged.RemoveDynamic(this, &UMT2CharacterWindowWidget::HandleProgressionPointsChanged);
 		State->OnCharacterNameChanged.RemoveDynamic(this, &UMT2CharacterWindowWidget::HandleCharacterNameChanged);
 		State->OnCharacterAppearanceChanged.RemoveDynamic(this, &UMT2CharacterWindowWidget::HandleAppearanceChanged);
@@ -295,6 +314,40 @@ void UMT2CharacterWindowWidget::SpendStatPoint(EMT2PrimaryStat Stat)
 		State->ServerSpendStatPoint(Stat);
 	}
 }
+
+void UMT2CharacterWindowWidget::ReduceStat(EMT2PrimaryStat Stat)
+{
+	if (AMT2PlayerState* State = BoundPlayerState.Get())
+	{
+		State->ServerReduceStat(Stat);
+	}
+}
+
+void UMT2CharacterWindowWidget::BuildMinusButtons()
+{
+	if (!MinusButtons.IsEmpty())
+	{
+		return;
+	}
+	// Windows.dds btn_minus_{up,over,down}.sub, left of the rows the plus buttons belong to.
+	UTexture2D* Windows = FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_WindowsAtlas")));
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		UButton* Button = FMT2UIStyle::AtlasButton(*WidgetTree, Windows, FMT2AtlasRegion(443, 135, 456, 148),
+			FMT2AtlasRegion(430, 135, 443, 148), FMT2AtlasRegion(417, 135, 430, 148));
+		FMT2UIStyle::Place(StatsPage, Button, FVector2D(5.0, 135.0 + Index * 23.0), FVector2D(13.0, 13.0));
+		MinusButtons.Add(Button);
+	}
+	MinusButtons[0]->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleConstitutionMinusClicked);
+	MinusButtons[1]->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleIntelligenceMinusClicked);
+	MinusButtons[2]->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleStrengthMinusClicked);
+	MinusButtons[3]->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleDexterityMinusClicked);
+}
+
+void UMT2CharacterWindowWidget::HandleConstitutionMinusClicked() { ReduceStat(EMT2PrimaryStat::Constitution); }
+void UMT2CharacterWindowWidget::HandleIntelligenceMinusClicked() { ReduceStat(EMT2PrimaryStat::Intelligence); }
+void UMT2CharacterWindowWidget::HandleStrengthMinusClicked() { ReduceStat(EMT2PrimaryStat::Strength); }
+void UMT2CharacterWindowWidget::HandleDexterityMinusClicked() { ReduceStat(EMT2PrimaryStat::Dexterity); }
 
 void UMT2CharacterWindowWidget::HandleExperienceChanged(int64, int64) { RefreshStats(); }
 void UMT2CharacterWindowWidget::HandleLevelChanged(int32, int32) { RefreshStats(); }

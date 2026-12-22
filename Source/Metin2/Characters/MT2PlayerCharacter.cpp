@@ -372,7 +372,7 @@ void AMT2PlayerCharacter::Move(const FVector2D& MovementInput)
 {
 	if (!MovementInput.IsNearlyZero() && FishingComponent) { FishingComponent->RequestCancelFishing(); }
 	if (!MovementInput.IsNearlyZero() && MiningComponent) { MiningComponent->RequestCancelMining(); }
-	if (!Controller || IsDead() || IsInteractionUIOpen())
+	if (!Controller || IsDead() || IsStunned() || IsInteractionUIOpen())
 	{
 		return;
 	}
@@ -1002,7 +1002,7 @@ void AMT2PlayerCharacter::StopAutoMove()
 
 void AMT2PlayerCharacter::UpdateAutoMove()
 {
-	if (!bHasAutoMoveTarget || !Controller || IsAttackMovementLocked() || IsDead())
+	if (!bHasAutoMoveTarget || !Controller || IsAttackMovementLocked() || IsStunned() || IsDead())
 	{
 		return;
 	}
@@ -1026,7 +1026,7 @@ void AMT2PlayerCharacter::UpdateAutoMove()
 
 void AMT2PlayerCharacter::UpdateCombatEngagement(float DeltaSeconds)
 {
-	if (!bAutoEngageTarget || IsDead())
+	if (!bAutoEngageTarget || IsStunned() || IsDead())
 	{
 		return;
 	}
@@ -2679,6 +2679,22 @@ void AMT2PlayerCharacter::MulticastSpawnExperienceOrbs_Implementation(
 	AMT2ExperienceOrbActor::SpawnOrbs(GetWorld(), SourceLocation, this, ExperienceAmount);
 }
 
+void AMT2PlayerCharacter::MulticastPlayItemVisual_Implementation(
+	TSubclassOf<UMT2ItemTemplate> ItemClass, int32 Variant, FVector_NetQuantize Location)
+{
+	const UMT2ItemActionTemplate* Item = Cast<UMT2ItemActionTemplate>(ItemClass.GetDefaultObject());
+	if (Item && GetNetMode() != NM_DedicatedServer && !Location.ContainsNaN())
+	{
+		Item->PlayUseVisual(*this, Variant, Location);
+	}
+}
+
+void AMT2PlayerCharacter::ClientPlayItemVisual_Implementation(
+	TSubclassOf<UMT2ItemTemplate> ItemClass, int32 Variant, FVector_NetQuantize Location)
+{
+	MulticastPlayItemVisual_Implementation(ItemClass, Variant, Location);
+}
+
 void AMT2PlayerCharacter::RequestPickupWorldItem(AMT2WorldItem* WorldItem)
 {
 	if ((IsLocallyControlled() || HasAuthority()) && IsValid(WorldItem))
@@ -3150,6 +3166,10 @@ void AMT2PlayerCharacter::RecalculateEquipmentStats()
 			CombatBonuses.MagicDefense += Armor * 0.5f;
 		}
 
+		if (Template->ImmuneFlags & (1 << static_cast<uint8>(EMT2ItemImmuneFlag::Stun)))
+		{
+			ApplyBonus(static_cast<int32>(EMT2ItemBonusType::ImmuneStun), 1);
+		}
 		for (const FMT2ItemApply& Apply : Template->Applies)
 		{
 			const int32 Type = static_cast<int32>(Apply.Type);

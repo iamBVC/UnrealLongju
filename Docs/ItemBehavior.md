@@ -266,8 +266,29 @@ These `USE_SPECIAL` items have native classes in `Source/Metin2/Items/Use`:
 | 50011, 50023, 50024, 50025, 50031, 50032 | `UMT2RewardGroupItemTemplate` | Rolls the item's loot table. 50024 and 50032 are for women, 50025 and 50031 for men; the wrong sex keeps the item. |
 | 70201-70206 | `UMT2HairDyeItemTemplate` | Bleach restores the natural colour. A dye needs three levels since the last one, kept in the legacy quest flag. Refused with a hairstyle (shape 1001 or higher) or a worn hair costume. |
 | 50183, 50216 | `UMT2FestivalBonusItemTemplate` | 30 minutes of +10 movement speed, +5% damage and +10% experience, lost on death. A second 50183 restarts the timer; a second 50216 is refused. |
+| 50100-50106, 71013 | `UMT2FireworkItemTemplate` | A rocket that everyone nearby sees. 71013 picks one of six bursts. |
+| 50107, 50108 | `UMT2TimedEffectItemTemplate` | 5 minutes of +30% stun chance, lost on death. |
+| 27610 | `UMT2TimedEffectItemTemplate` | For 20 minutes the chat names the fish as soon as it bites. |
+| 27989, 76006 | `UMT2MetinDetectorItemTemplate` | Points at the nearest Metin stone of the map, for the user only. Breaks at the sixth use. |
+| 50004 | `UMT2TreasureDetectorItemTemplate` | The first use hides a treasure on the map, the next ones point to it. Reaching it within 10 m gives a reward that depends on the uses; the tenth use without it gives 27002. |
+| 70014 | `UMT2StatResetItemTemplate` | Allows one spent stat point to be taken back. |
+| 50026 | `UMT2StoredYangItemTemplate` | Pays the Yang saved on the item. Nothing in the original creates it with a value. |
+| 70008 | `UMT2WhiteFlagItemTemplate` | Monsters forget the player and ignore them for 5 seconds, or until they attack or cast a skill. |
 
 The damage bonus is added to the finished hit, 300 points at most, for basic attacks and skills.
+
+**Stun.** A basic attack rolls the attacker's `StunChance`, from items or from 50107 and 50108. The
+victim cannot walk, attack or cast for 2 seconds, or 4 if it is a monster hit by a player. `ImmuneStun`,
+the stun immunity of a worn item and the mob's own immunity stop nine stuns in ten.
+
+**Stat resets.** The character window shows a minus button beside each stat while resets are left. A stat
+never goes below the starting value of the race, and the buttons do nothing while transformed. The count
+is saved in the `player_stat_resets` table.
+
+**Detectors.** Uses and treasure position are saved on the item. As in the original, the Metin detector
+draws the medium arrow for the closest stones (under 100 m) and the small one up to 700 m. With a full bag
+the treasure detector is kept. Reward 50001 comes without the lottery number the original stored in its
+database.
 
 A loot table row can release mobs as well as give items, Yang or experience. They appear within 5 m of
 the opener and attack. `-run=MT2ConfigureItemBehaviors -MobCratesOnly` refreshes the gift and treasure

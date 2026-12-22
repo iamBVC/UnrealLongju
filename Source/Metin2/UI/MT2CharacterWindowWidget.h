@@ -59,6 +59,10 @@ private:
 	UFUNCTION() void HandleIntelligencePlusClicked();
 	UFUNCTION() void HandleStrengthPlusClicked();
 	UFUNCTION() void HandleDexterityPlusClicked();
+	UFUNCTION() void HandleConstitutionMinusClicked();
+	UFUNCTION() void HandleIntelligenceMinusClicked();
+	UFUNCTION() void HandleStrengthMinusClicked();
+	UFUNCTION() void HandleDexterityMinusClicked();
 	UFUNCTION() void HandleExperienceChanged(int64 OldExperience, int64 NewExperience);
 	UFUNCTION() void HandleLevelChanged(int32 OldLevel, int32 NewLevel);
 	UFUNCTION() void HandleProgressionPointsChanged(int32 OldPoints, int32 NewPoints);
@@ -75,6 +79,8 @@ private:
 	void UnbindPlayerCharacter();
 	void RefreshStats();
 	void SpendStatPoint(EMT2PrimaryStat Stat);
+	void ReduceStat(EMT2PrimaryStat Stat);
+	void BuildMinusButtons();
 	EMT2CharacterWindowPage ActivePage = EMT2CharacterWindowPage::Stats;
 	TWeakObjectPtr<AMT2PlayerState> BoundPlayerState;
 	TWeakObjectPtr<AMT2PlayerCharacter> BoundPlayerCharacter;
@@ -116,4 +122,6 @@ private:
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> IntelligencePlusButton;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> StrengthPlusButton;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> DexterityPlusButton;
+	// Vitality, intelligence, strength, dexterity. Only shown while stat resets are left.
+	UPROPERTY(Transient) TArray<TObjectPtr<UButton>> MinusButtons;
 };

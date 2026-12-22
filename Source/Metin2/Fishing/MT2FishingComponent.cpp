@@ -141,6 +141,14 @@ void UMT2FishingComponent::Bite()
 	Catch = Settings.CatchTable[Index]; BiteTime = GetWorld()->GetTimeSeconds(); State.Phase = EMT2FishingPhase::Bite;
 	GetOwner()->ForceNetUpdate(); MulticastFishingEvent(EMT2FishingEvent::Bite, nullptr, State.HookLocation);
 	Say(TEXT("A bite! Reel in within six seconds."));
+	// Legacy PredictFish: the fish mind pill reveals what is on the hook, to the angler only.
+	const auto* Player = CastChecked<AMT2PlayerCharacter>(GetOwner());
+	if (Player->GetStatusEffectComponent()->HasEffectFlag(EMT2EffectFlag::FishMind))
+	{
+		const TSubclassOf<UMT2ItemTemplate> FishClass = Catch.ItemTemplate.LoadSynchronous();
+		if (const auto* Fish = FishClass.GetDefaultObject())
+			Say(FString::Printf(TEXT("It looks like %s is hooked."), *MT2ItemUtils::GetDisplayName(Fish, Fish->Vnum).ToString()));
+	}
 	GetWorld()->GetTimerManager().SetTimer(ExpiryTimer, FTimerDelegate::CreateWeakLambda(this, [this] { Finish(EMT2FishingEvent::Failed); }), 6.f, false);
 }
 void UMT2FishingComponent::ReelIn()

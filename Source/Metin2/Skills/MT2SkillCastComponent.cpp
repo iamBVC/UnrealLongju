@@ -52,6 +52,7 @@ FMT2SkillCastResult UMT2SkillCastComponent::TryUseSkill(int32 SkillVnum)
 	AMT2PlayerCharacter* Player = GetPlayer();
 	if (Player && Player->GetMiningComponent()->HasPickaxeEquipped()) { return Result; }
 	if (Player && Player->GetFishingComponent()->HasRodEquipped()) { return Result; }
+	if (Player && Player->IsStunned()) { return Result; }
 	AMT2PlayerState* State = Player ? Player->GetPlayerState<AMT2PlayerState>() : nullptr;
 	UMT2SkillComponent* Skills = State ? State->GetSkillComponent() : nullptr;
 	const UMT2SkillDefinition* Definition = Skills ? Skills->FindSkillDefinition(SkillVnum) : nullptr;
@@ -131,6 +132,10 @@ FMT2SkillCastResult UMT2SkillCastComponent::TryUseSkill(int32 SkillVnum)
 			StatusEffects = BuffTarget->GetStatusEffectComponent();
 		}
 	}
+
+	// Legacy UseSkill: casting gives up the protection from monsters.
+	Player->GetStatusEffectComponent()->RemoveEffectsByType(
+		FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::ReviveInvisible));
 
 	// SP cost from the baked per-level curve (USE_HP_AS_COST skills pay HP instead).
 	const float Cost = Definition->SPCostByLevel.GetRichCurveConst()->Eval(Level);

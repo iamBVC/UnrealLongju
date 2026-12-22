@@ -162,6 +162,25 @@ AMT2MapPresentationActor* UMT2MapAttributeSubsystem::FindMapAt(const FVector& Lo
 	return nullptr;
 }
 
+bool UMT2MapAttributeSubsystem::FindRandomWalkableLocation(const FVector& Near, FVector& OutLocation) const
+{
+	uint8 Flags = 0;
+	const AMT2MapPresentationActor* Map = FindMapAt(Near, Flags);
+	if (!Map) { return false; }
+	constexpr double Margin = 50.0;
+	for (int32 Attempt = 0; Attempt < 100; ++Attempt)
+	{
+		const FVector Candidate(FMath::FRandRange(Map->WorldMin.X + Margin, Map->WorldMax.X - Margin),
+			FMath::FRandRange(Map->WorldMin.Y + Margin, Map->WorldMax.Y - Margin), Near.Z);
+		if (Map->Attributes.Query(Candidate, Map->WorldMin, Map->WorldMax, Flags) && !(Flags & MT2MapAttribute::NoWalk))
+		{
+			OutLocation = Candidate;
+			return true;
+		}
+	}
+	return false;
+}
+
 bool UMT2MapAttributeSubsystem::TraceBlockedMovement(const FVector& Start, const FVector& End, FHitResult& OutHit) const
 {
 	OutHit = FHitResult(1.0f);

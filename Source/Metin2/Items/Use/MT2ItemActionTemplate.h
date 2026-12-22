@@ -15,6 +15,8 @@
 
 class AMT2PlayerCharacter;
 class UMT2InventoryComponent;
+class UParticleSystem;
+class USoundBase;
 
 // Server-only behavior hook for special right-click items. Accepted starts an asynchronous action
 // (usually a dialog); Consume completes immediately and lets the inventory remove one item.
@@ -32,4 +34,13 @@ public:
 		AMT2PlayerCharacter& Character, UMT2InventoryComponent& Inventory,
 		int32 InventorySlot) const override PURE_VIRTUAL(
 			UMT2ItemActionTemplate::ExecuteUse, return EMT2ItemUseExecution::Rejected;);
+
+	// Client-side show for AMT2PlayerCharacter::MulticastPlayItemVisual / ClientPlayItemVisual. The
+	// server chooses Variant and Location; their meaning belongs to the item.
+	virtual void PlayUseVisual(AMT2PlayerCharacter& Character, int32 Variant, const FVector& Location) const {}
+
+protected:
+	// One-shot effect and sound at the character's feet.
+	static void PlayGroundVisual(const AMT2PlayerCharacter& Character, const TSoftObjectPtr<UParticleSystem>& Effect,
+		const TSoftObjectPtr<USoundBase>& Sound, float Yaw);
 };

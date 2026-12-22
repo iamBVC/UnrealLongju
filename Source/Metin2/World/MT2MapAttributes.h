@@ -36,6 +36,8 @@ public:
 	bool IsSafeZone(const FVector& Location) const;
 	bool IsBlocked(const FVector& Location) const;
 	AMT2MapPresentationActor* FindMapAt(const FVector& Location, uint8& OutFlags) const;
+	// Uniform point on the map containing Near, avoiding blocked cells. Z is left at Near's height.
+	bool FindRandomWalkableLocation(const FVector& Near, FVector& OutLocation) const;
 	bool TraceBlockedMovement(const FVector& Start, const FVector& End, FHitResult& OutHit) const;
 private:
 	TArray<TWeakObjectPtr<AMT2MapPresentationActor>> Maps;

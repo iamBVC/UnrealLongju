@@ -1,8 +1,15 @@
 #include "Characters/MT2CharacterMovementComponent.h"
 
+#include "Characters/MT2CharacterBase.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "World/MT2MapAttributes.h"
+
+float UMT2CharacterMovementComponent::GetMaxSpeed() const
+{
+	const AMT2CharacterBase* Character = Cast<AMT2CharacterBase>(CharacterOwner);
+	return Character && Character->IsStunned() ? 0.0f : Super::GetMaxSpeed();
+}
 
 bool UMT2CharacterMovementComponent::MoveUpdatedComponentImpl(const FVector& Delta,
 	const FQuat& NewRotation, bool bSweep, FHitResult* OutHit, ETeleportType Teleport)

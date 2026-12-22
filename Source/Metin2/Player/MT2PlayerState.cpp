@@ -231,6 +231,7 @@ void AMT2PlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME_CONDITION(AMT2PlayerState, UnspentSubSkillPoints, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMT2PlayerState, UnspentHorseSkillPoints, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMT2PlayerState, UnspentStatPoints, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(AMT2PlayerState, StatResetCount, COND_OwnerOnly);
 	DOREPLIFETIME(AMT2PlayerState, CharacterAppearance);
 	DOREPLIFETIME(AMT2PlayerState, HairShape);
 	DOREPLIFETIME(AMT2PlayerState, Empire);
@@ -642,6 +643,54 @@ void AMT2PlayerState::ServerSpendStatPoint_Implementation(EMT2PrimaryStat Stat)
 	ForceNetUpdate();
 }
 
+bool AMT2PlayerState::AddStatResetCount(int32 Amount)
+{
+	if (!HasAuthority() || Amount <= 0 || StatResetCount > MAX_int32 - Amount)
+	{
+		return false;
+	}
+	const int32 OldCount = StatResetCount;
+	StatResetCount += Amount;
+	OnRep_StatResetCount(OldCount);
+	PersistenceComponent->MarkDirty();
+	return true;
+}
+
+void AMT2PlayerState::ServerReduceStat_Implementation(EMT2PrimaryStat Stat)
+{
+	const AMT2CharacterBase* Character = Cast<AMT2CharacterBase>(GetPawn());
+	if (StatResetCount <= 0 || !PrimaryStatsComponent || UnspentStatPoints == MAX_int32 ||
+		(Character && Character->GetStatusEffectComponent()->HasEffectType(
+			FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::Polymorph))))
+	{
+		return;
+	}
+	int32 FMT2PrimaryStats::* Member = nullptr;
+	switch (Stat)
+	{
+	case EMT2PrimaryStat::Constitution: Member = &FMT2PrimaryStats::Constitution; break;
+	case EMT2PrimaryStat::Intelligence: Member = &FMT2PrimaryStats::Intelligence; break;
+	case EMT2PrimaryStat::Strength: Member = &FMT2PrimaryStats::Strength; break;
+	case EMT2PrimaryStat::Dexterity: Member = &FMT2PrimaryStats::Dexterity; break;
+	default: return;
+	}
+	FMT2PrimaryStats Stats = PrimaryStatsComponent->GetBaseStats();
+	if (Stats.*Member <= MT2PlayerStatFormula::GetInitialPrimaryStats(CharacterAppearance.Race).*Member)
+	{
+		return;
+	}
+	--(Stats.*Member);
+	if (!PrimaryStatsComponent->SetBaseStats(Stats))
+	{
+		return;
+	}
+	const int32 OldPoints = UnspentStatPoints++;
+	const int32 OldCount = StatResetCount--;
+	OnRep_UnspentStatPoints(OldPoints);
+	OnRep_StatResetCount(OldCount);
+	PersistenceComponent->MarkDirty();
+}
+
 int64 AMT2PlayerState::GetRequiredExperienceForLevel(int32 Level) const
 {
 	if (Level < 1 || Level >= GetMaximumCharacterLevel())
@@ -990,6 +1039,7 @@ FString AMT2PlayerState::CapturePersistentStateJson_Implementation() const
 	Root->SetNumberField(TEXT("unspent_sub_skill_points"), UnspentSubSkillPoints);
 	Root->SetNumberField(TEXT("unspent_horse_skill_points"), UnspentHorseSkillPoints);
 	Root->SetNumberField(TEXT("unspent_stat_points"), UnspentStatPoints);
+	Root->SetNumberField(TEXT("stat_reset_count"), StatResetCount);
 	Root->SetNumberField(TEXT("empire"), static_cast<uint8>(Empire));
 	Root->SetNumberField(TEXT("guild_id"), GuildId);
 	Root->SetStringField(TEXT("guild_name"), GuildName);
@@ -1321,6 +1371,11 @@ bool AMT2PlayerState::ApplyPersistentStateJson_Implementation(const FString& Pay
 	{
 		UnspentStatPoints = FMath::Max(FMath::RoundToInt(Number), 0);
 	}
+	const int32 OldStatResetCount = StatResetCount;
+	if (Root->TryGetNumberField(TEXT("stat_reset_count"), Number))
+	{
+		StatResetCount = FMath::Max(FMath::RoundToInt(Number), 0);
+	}
 	if (Root->TryGetNumberField(TEXT("experience_milestone_step"), Number))
 	{
 		ExperienceMilestoneStep = FMath::Clamp(FMath::RoundToInt(Number), 0, 3);
@@ -1345,6 +1400,7 @@ bool AMT2PlayerState::ApplyPersistentStateJson_Implementation(const FString& Pay
 	if (UnspentSubSkillPoints != OldSubSkillPoints) OnRep_UnspentSubSkillPoints(OldSubSkillPoints);
 	if (UnspentHorseSkillPoints != OldHorseSkillPoints) OnRep_UnspentHorseSkillPoints(OldHorseSkillPoints);
 	if (UnspentStatPoints != OldStatPoints) OnRep_UnspentStatPoints(OldStatPoints);
+	if (StatResetCount != OldStatResetCount) OnRep_StatResetCount(OldStatResetCount);
 	if (Root->TryGetNumberField(TEXT("empire"), Number))
 	{
 		SetEmpire(static_cast<EMT2Empire>(FMath::Clamp(FMath::RoundToInt(Number), 0, 3)));
@@ -1873,6 +1929,12 @@ void AMT2PlayerState::OnRep_UnspentStatPoints(int32 OldPoints)
 {
 	if (HasAuthority()) ForceNetUpdate();
 	OnStatPointsChanged.Broadcast(OldPoints, UnspentStatPoints);
+}
+
+void AMT2PlayerState::OnRep_StatResetCount(int32 OldCount)
+{
+	if (HasAuthority()) ForceNetUpdate();
+	OnStatResetCountChanged.Broadcast(OldCount, StatResetCount);
 }
 
 void AMT2PlayerState::OnRep_CharacterAppearance(const FMT2CharacterAppearance& OldAppearance)

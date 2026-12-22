@@ -215,6 +215,7 @@ struct FMT2PersistenceBackend::FImpl
 	{
 		return {
 			TEXT("CREATE TABLE IF NOT EXISTS player_hair (player_id TEXT PRIMARY KEY,hair_shape INTEGER NOT NULL DEFAULT 0,expires_at INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(player_id) REFERENCES players(player_id) ON DELETE CASCADE);"),
+			TEXT("CREATE TABLE IF NOT EXISTS player_stat_resets (player_id TEXT PRIMARY KEY,remaining INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(player_id) REFERENCES players(player_id) ON DELETE CASCADE);"),
 			TEXT("CREATE TABLE IF NOT EXISTS item_realtime_expiry (item_instance_id TEXT PRIMARY KEY,expires_at INTEGER NOT NULL,FOREIGN KEY(item_instance_id) REFERENCES items(item_instance_id) ON DELETE CASCADE);"),
 			TEXT("CREATE TABLE IF NOT EXISTS accounts (account_id TEXT PRIMARY KEY,username_normalized TEXT NOT NULL UNIQUE COLLATE NOCASE,display_name TEXT NOT NULL,password_algorithm TEXT NOT NULL,password_salt TEXT NOT NULL,password_hash TEXT NOT NULL,status INTEGER NOT NULL DEFAULT 0,failed_attempts INTEGER NOT NULL DEFAULT 0,locked_until INTEGER NOT NULL DEFAULT 0);"),
 			TEXT("CREATE TABLE IF NOT EXISTS players (player_id TEXT PRIMARY KEY,account_id TEXT NOT NULL,character_name TEXT NOT NULL UNIQUE COLLATE NOCASE,character_index INTEGER NOT NULL,level INTEGER NOT NULL DEFAULT 1,experience INTEGER NOT NULL DEFAULT 0,experience_milestone_step INTEGER NOT NULL DEFAULT 0,unspent_stat_points INTEGER NOT NULL DEFAULT 0,unspent_skill_points INTEGER NOT NULL DEFAULT 0,race INTEGER NOT NULL DEFAULT 0,sex INTEGER NOT NULL DEFAULT 0,style INTEGER NOT NULL DEFAULT 0,empire INTEGER NOT NULL DEFAULT 0,guild_id INTEGER NOT NULL DEFAULT 0,guild_name TEXT NOT NULL DEFAULT '',karma INTEGER NOT NULL DEFAULT 0,yang INTEGER NOT NULL DEFAULT 0,st INTEGER NOT NULL DEFAULT 0,dx INTEGER NOT NULL DEFAULT 0,ht INTEGER NOT NULL DEFAULT 0,iq INTEGER NOT NULL DEFAULT 0,health REAL NOT NULL DEFAULT 100,max_health REAL NOT NULL DEFAULT 100,mana REAL NOT NULL DEFAULT 100,max_mana REAL NOT NULL DEFAULT 100,stamina REAL NOT NULL DEFAULT 100,max_stamina REAL NOT NULL DEFAULT 100,movement_speed REAL NOT NULL DEFAULT 100,skill_group INTEGER NOT NULL DEFAULT 0,map_id TEXT NOT NULL,channel INTEGER NOT NULL DEFAULT 1,position_valid INTEGER NOT NULL DEFAULT 0,pos_x REAL NOT NULL DEFAULT 0,pos_y REAL NOT NULL DEFAULT 0,pos_z REAL NOT NULL DEFAULT 0,rotation_pitch REAL NOT NULL DEFAULT 0,rotation_yaw REAL NOT NULL DEFAULT 0,rotation_roll REAL NOT NULL DEFAULT 0,skills TEXT NOT NULL DEFAULT '',quickslots TEXT NOT NULL DEFAULT '',affects TEXT NOT NULL DEFAULT '',startup_items_granted INTEGER NOT NULL DEFAULT 0,UNIQUE(account_id,character_index),FOREIGN KEY(account_id) REFERENCES accounts(account_id) ON DELETE CASCADE);"),
@@ -379,6 +380,14 @@ struct FMT2PersistenceBackend::FImpl
 			Root->SetNumberField(TEXT("hair_shape"), Shape); Root->SetNumberField(TEXT("hair_expires_at"), static_cast<double>(Expiry));
 			return ESQLitePreparedStatementExecuteRowResult::Stop;
 		}) == INDEX_NONE) { Result.Error = DatabaseError(Database, TEXT("Could not load hairstyle")); return Result; }
+		FSQLitePreparedStatement StatResets = Database.PrepareStatement(TEXT("SELECT remaining FROM player_stat_resets WHERE player_id=?;"));
+		if (!StatResets.IsValid() || !StatResets.SetBindingValueByIndex(1, PlayerId) || StatResets.Execute([&](const FSQLitePreparedStatement& Row)
+		{
+			int32 Remaining = 0;
+			if (!Row.GetColumnValueByIndex(0, Remaining)) return ESQLitePreparedStatementExecuteRowResult::Error;
+			Root->SetNumberField(TEXT("stat_reset_count"), Remaining);
+			return ESQLitePreparedStatementExecuteRowResult::Stop;
+		}) == INDEX_NONE) { Result.Error = DatabaseError(Database, TEXT("Could not load stat resets")); return Result; }
 		TArray<TSharedPtr<FJsonValue>> Items;
 		if (!ReadObjectArray(TEXT("SELECT storage_type,slot_index,vnum,item_count,bonus_type_0,bonus_value_0,bonus_type_1,bonus_value_1,bonus_type_2,bonus_value_2,bonus_type_3,bonus_value_3,bonus_type_4,bonus_value_4,rare_bonus_type_0,rare_bonus_value_0,rare_bonus_type_1,rare_bonus_value_1,socket_0,socket_1,socket_2,COALESCE((SELECT expires_at FROM item_realtime_expiry e WHERE e.item_instance_id=items.item_instance_id),0) FROM items WHERE owner_player_id=? ORDER BY storage_type,slot_index;"),
 			[](const FSQLitePreparedStatement& Row)
@@ -501,6 +510,13 @@ struct FMT2PersistenceBackend::FImpl
 				!SkillPoints.Execute())
 			{
 				OutError = DatabaseError(Database, TEXT("Could not save separate skill point pools"));
+				return false;
+			}
+			FSQLitePreparedStatement StatResets = Database.PrepareStatement(TEXT("INSERT INTO player_stat_resets(player_id,remaining) VALUES(?,?) ON CONFLICT(player_id) DO UPDATE SET remaining=excluded.remaining;"));
+			if (!StatResets.IsValid() || !StatResets.SetBindingValueByIndex(1, Record.EntityId) ||
+				!StatResets.SetBindingValueByIndex(2, IntegerField(Root, TEXT("stat_reset_count"))) || !StatResets.Execute())
+			{
+				OutError = DatabaseError(Database, TEXT("Could not save stat resets"));
 				return false;
 			}
 			FSQLitePreparedStatement Hair = Database.PrepareStatement(TEXT("INSERT INTO player_hair(player_id,hair_shape,expires_at) VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET hair_shape=excluded.hair_shape,expires_at=excluded.expires_at;"));

@@ -130,7 +130,7 @@ void UMT2MobAIComponent::ApplyTickPolicy()
 		return;
 	}
 	const bool bExternalMotion = SegmentMovement && SegmentMovement->GetMoveSegment().bExternalMotion;
-	const bool bCanMove = ((bMovementState && !Mob->IsCombatMotionLocked()) ||
+	const bool bCanMove = ((bMovementState && !Mob->IsCombatMotionLocked() && !Mob->IsStunned()) ||
 		Mob->GetCharacterMovement()->HasRootMotionSources() || bExternalMotion) && !HasAIFlag(AIFlags, EMT2MobAIFlag::NoMove);
 	if (UCharacterMovementComponent* Movement = Mob->GetCharacterMovement())
 	{
@@ -192,7 +192,7 @@ void UMT2MobAIComponent::TickBehavior(AAIController* Controller, float DeltaSeco
 		NotifyDeath(Controller);
 		return;
 	}
-	if (Mob->IsCombatMotionLocked())
+	if (Mob->IsCombatMotionLocked() || Mob->IsStunned())
 	{
 		Controller->StopMovement();
 		Mob->GetCharacterMovement()->StopMovementImmediately();
@@ -455,7 +455,9 @@ bool UMT2MobAIComponent::IsValidTarget(const AActor* Candidate) const
 				return false;
 			}
 		}
-		return !Player->GetHealthComponent()->IsDead();
+		// Legacy AFF_REVIVE_INVISIBLE: monsters do not notice this player at all.
+		return !Player->GetHealthComponent()->IsDead() &&
+			!Player->GetStatusEffectComponent()->HasEffectFlag(EMT2EffectFlag::ReviveInvisible);
 	}
 
 	if (HasAIFlag(AIFlags, EMT2MobAIFlag::AttackMobs))

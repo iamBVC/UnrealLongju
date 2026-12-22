@@ -27,6 +27,7 @@ class AMT2Mob;
 class UMT2EquipmentComponent;
 class UMT2StatusEffectComponent;
 class UAbilitySystemComponent;
+class UParticleSystemComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
 
@@ -107,6 +108,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Status Effects")
 	UMT2StatusEffectComponent* GetStatusEffectComponent() const { return StatusEffectComponent; }
 
+	// Legacy AFF_STUN: no walking, attacking or casting while it lasts. Known to every client.
+	UFUNCTION(BlueprintPure, Category = "Status Effects")
+	bool IsStunned() const;
+
+	// Players resist through worn items, mobs through their imported immunities.
+	virtual bool HasStunImmunity() const { return false; }
+
+	// Server-only. Rolls the chance, then the victim's immunity, which works nine times out of ten.
+	bool TryStun(int32 ChancePercent, int32 DurationSeconds);
+
 	UFUNCTION(BlueprintPure, Category = "UI")
 	UMT2NameplateComponent* GetNameplateComponent() const { return NameplateComponent; }
 
@@ -137,6 +148,15 @@ protected:
 private:
 	friend class FMT2ServerPresentationTest;
 	void DisableDedicatedServerVisuals();
+
+	// Reacts to the stun starting or ending: stops the character and shows the stars over its head.
+	UFUNCTION()
+	void RefreshStunState();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UParticleSystemComponent> StunEffectComponent;
+	bool bStunApplied = false;
+
 	UFUNCTION()
 	void OnRep_WalkRequested();
 

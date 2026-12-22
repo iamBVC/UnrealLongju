@@ -52,6 +52,7 @@ public:
 
 	// Old CRUSH rule: victims flagged AIFLAG_NOMOVE (stones, doors) are never pushed.
 	virtual bool CanBeKnockedBack() const override;
+	virtual bool HasStunImmunity() const override { return (ImmuneFlags & (1 << static_cast<uint8>(EMT2MobImmuneFlag::Stun))) != 0; }
 
 	UFUNCTION(BlueprintPure, Category = "Mob")
 	bool IsMetinStone() const { return MobType == EMT2MobType::Stone; }
