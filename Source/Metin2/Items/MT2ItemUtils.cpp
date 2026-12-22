@@ -11,6 +11,8 @@
 #include "Items/Templates/MT2ItemConsumableTemplate.h"
 #include "Items/Templates/MT2ItemAutoRecoveryTemplate.h"
 #include "Items/Templates/MT2ItemCostumeTemplate.h"
+#include "Items/Templates/MT2ItemDragonSoulTemplate.h"
+#include "Items/Templates/MT2ItemSpecialDragonSoulTemplate.h"
 #include "Items/Templates/MT2ItemEquipmentTemplate.h"
 #include "Items/Templates/MT2ItemFishTemplate.h"
 #include "Items/Templates/MT2ItemHairTemplate.h"
@@ -82,6 +84,31 @@ FText MT2ItemUtils::GetDisplayName(const UMT2ItemTemplate* Template, int32 Fallb
 		? FText::FromString(Template->InternalName) : Template->DisplayName;
 }
 
+int32 MT2ItemUtils::GetWearDuration(const UMT2ItemTemplate* Template)
+{
+	// Worn-out Dragon Soul stones stay in the bag, inactive; they need the Dragon Soul system.
+	if (!Template || Template->IsA<UMT2ItemDragonSoulTemplate>() || Template->IsA<UMT2ItemSpecialDragonSoulTemplate>()) return 0;
+	const FMT2ItemLimit* Limit = Template->Limits.FindByPredicate(
+		[](const FMT2ItemLimit& Entry) { return Entry.Type == EMT2ItemLimitType::TimerWhileEquipped; });
+	// Legacy default when the proto gives no duration.
+	return !Limit ? 0 : Limit->Value > 0 ? Limit->Value : 10 * 60 * 60;
+}
+
+void MT2ItemUtils::StartLifetime(FMT2ItemSlot& Item, const UMT2ItemTemplate* Template, bool bEquipped)
+{
+	if (Item.IsEmpty() || !Template) return;
+	if (Item.RemainingWearSeconds <= 0.0) Item.RemainingWearSeconds = GetWearDuration(Template);
+	if (Item.RealtimeExpiresAt > 0) return;
+	const FMT2ItemLimit* Limit = Template->Limits.FindByPredicate([bEquipped](const FMT2ItemLimit& Entry)
+	{
+		return Entry.Type == EMT2ItemLimitType::RealTime ||
+			(bEquipped && Entry.Type == EMT2ItemLimitType::RealTimeFromFirstUse);
+	});
+	if (!Limit) return;
+	Item.RealtimeExpiresAt = FDateTime::UtcNow().ToUnixTimestamp() +
+		(Limit->Value > 0 ? Limit->Value : 7 * 24 * 60 * 60); // Legacy default: one week.
+}
+
 bool MT2ItemUtils::HaveSameInstanceData(const FMT2ItemSlot& Left, const FMT2ItemSlot& Right)
 {
 	for (int32 Index = 0; Index < 3; ++Index)
@@ -93,6 +120,7 @@ bool MT2ItemUtils::HaveSameInstanceData(const FMT2ItemSlot& Left, const FMT2Item
 	if (Left.Vnum != Right.Vnum ||
 		Left.GetSkillVnum() != Right.GetSkillVnum() ||
 		Left.RealtimeExpiresAt != Right.RealtimeExpiresAt ||
+		Left.RemainingWearSeconds != Right.RemainingWearSeconds ||
 		Left.GetAutoRecoveryState().RemainingAmount != Right.GetAutoRecoveryState().RemainingAmount ||
 		Left.GetAutoRecoveryState().MaximumAmount != Right.GetAutoRecoveryState().MaximumAmount ||
 		Left.GetAutoRecoveryState().bActive != Right.GetAutoRecoveryState().bActive ||

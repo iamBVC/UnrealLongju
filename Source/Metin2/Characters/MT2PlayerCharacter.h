@@ -338,9 +338,16 @@ public:
 	void MulticastPlayItemVisual(TSubclassOf<UMT2ItemTemplate> ItemClass, int32 Variant, FVector_NetQuantize Location);
 	UFUNCTION(Client, Reliable)
 	void ClientPlayItemVisual(TSubclassOf<UMT2ItemTemplate> ItemClass, int32 Variant, FVector_NetQuantize Location);
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayEquipEffect(TSubclassOf<UMT2ItemTemplate> ItemClass);
+	// Legacy karma for one minute of play; called by a timer on the server.
+	void GrantPlayTimeKarma();
+	// Legacy karma for killing a monster of the given level.
+	void GrantMobKillKarma(int32 MobLevel);
 	virtual bool HasStunImmunity() const override { return GetItemApplyBonus(EMT2ItemBonusType::ImmuneStun) > 0; }
 
 private:
+	FTimerHandle PlayTimeKarmaTimer;
 
 	void HandleMoveInput(const FInputActionValue& Value);
 	void HandleLookInput(const FInputActionValue& Value);

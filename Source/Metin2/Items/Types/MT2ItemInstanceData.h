@@ -48,6 +48,11 @@ struct METIN2_API FMT2ItemInstanceData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Expiry")
 	int64 RealtimeExpiresAt = 0;
 
+	// Time left for items that wear out while equipped. Zero means that the item was never started;
+	// worn items are only settled now and then, so read them through GetEffectiveWearSeconds.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Expiry")
+	double RemainingWearSeconds = 0.0;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item", meta = (ClampMin = "0"))
 	int32 Count = 1;
 

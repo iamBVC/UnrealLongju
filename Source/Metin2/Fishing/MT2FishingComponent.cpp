@@ -11,6 +11,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Items/MT2InventoryComponent.h"
 #include "Items/MT2ItemTemplate.h"
+#include "Items/Templates/MT2ItemUniqueTemplate.h"
 #include "Items/MT2ItemUtils.h"
 #include "Items/MT2WorldItem.h"
 #include "Core/MT2VnumRegistrySubsystem.h"
@@ -33,6 +34,11 @@ namespace
 		auto* Registry = GI ? GI->GetSubsystem<UMT2VnumRegistrySubsystem>() : nullptr;
 		return Inventory && Registry && Inventory->GetEquipment().IsValidIndex(4)
 			? Cast<UMT2ItemRodTemplate>(Registry->ResolveItemTemplateClass(Inventory->GetEquipment()[4].Vnum).GetDefaultObject()) : nullptr;
+	}
+	bool ImprovesFishing(const AMT2PlayerCharacter& Player)
+	{
+		return Player.GetInventoryComponent()->GetWornUniqueItems().ContainsByPredicate(
+			[](const UMT2ItemUniqueTemplate* Item) { return Item->bImprovesFishing; });
 	}
 	int32 Socket(const FMT2ItemSlot& Item, int32 Index) { return MT2ItemUtils::GetNumericSocket(Item, Index); }
 }
@@ -98,6 +104,7 @@ bool UMT2FishingComponent::StartFishing()
 	if (!SourceMap || (Flags & MT2MapAttribute::NoWalk)) { Say(TEXT("You cannot fish here.")); return false; }
 	TableIndex = Settings.FindTable(SourceMap->MapIndex);
 	if (TableIndex == INDEX_NONE) { Say(TEXT("Fishing is not enabled on this map.")); return false; }
+	if (ImprovesFishing(*Player)) { TableIndex = 2; } // Legacy DetermineFish: the premium catch table.
 	// Port the client's +/-10 degree search to the authority. No client hook location or height is accepted.
 	bool Found = false; FVector Hook = FVector::ZeroVector; float CastYaw = 0;
 	for (int32 Step = 0; Step <= 18 && !Found; ++Step)
@@ -143,7 +150,7 @@ void UMT2FishingComponent::Bite()
 	Say(TEXT("A bite! Reel in within six seconds."));
 	// Legacy PredictFish: the fish mind pill reveals what is on the hook, to the angler only.
 	const auto* Player = CastChecked<AMT2PlayerCharacter>(GetOwner());
-	if (Player->GetStatusEffectComponent()->HasEffectFlag(EMT2EffectFlag::FishMind))
+	if (Player->GetStatusEffectComponent()->HasEffectFlag(EMT2EffectFlag::FishMind) || ImprovesFishing(*Player))
 	{
 		const TSubclassOf<UMT2ItemTemplate> FishClass = Catch.ItemTemplate.LoadSynchronous();
 		if (const auto* Fish = FishClass.GetDefaultObject())

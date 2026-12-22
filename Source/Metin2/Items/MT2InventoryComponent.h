@@ -19,6 +19,7 @@ class AMT2Mob;
 class UMT2LootTable;
 struct FMT2LootTableResult;
 class UMT2ItemTemplate;
+class UMT2ItemUniqueTemplate;
 class UMT2ItemAutoRecoveryTemplate;
 class UMT2Item;
 class UMT2ItemUseRecipeTemplate;
@@ -194,6 +195,12 @@ public:
 	// Server/owner: complete instances. Observers: body/weapon identifiers only.
 	const TArray<FMT2ItemSlot>& GetEquipment() const { return Equipment; }
 	FMT2AccessorySocketState GetEffectiveAccessoryState(int32 WearPosition) const;
+	// Wear time left on an equipped item right now; zero for items without a wear limit.
+	double GetEffectiveWearSeconds(int32 WearPosition) const;
+	// Legacy IsEquipUniqueItem/IsEquipUniqueGroup. Two worn items of one effect group count once.
+	TArray<const UMT2ItemUniqueTemplate*> GetWornUniqueItems() const;
+	// Takes what a player loses on a PvP death: the worn items that protect the others, or one at random.
+	TArray<FMT2ItemSlot> ExtractDeathDrops();
 
 	// Server-only restore used after the player's normalized item rows are loaded.
 	void RestoreItems(const TArray<FMT2ItemSlot>& InSlots, const TArray<FMT2ItemSlot>& InEquipment);
@@ -231,6 +238,8 @@ private:
 	TArray<FMT2AccessorySocketState> ReceivedAccessoryStates;
 	TArray<int32> ReceivedAccessoryVnums;
 	TArray<double> ReceivedAccessoryTimes;
+	TArray<double> ReceivedWearSeconds;
+	bool RemoveWornOutItems();
 	EMT2AccessorySocketApplyResult ApplyAccessoryMaterialWithRoll(int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped,
 		FMT2ItemSlot ExpectedSource, FMT2ItemSlot ExpectedTarget, int32 Roll);
 	friend class FMT2OreRefiningTest;

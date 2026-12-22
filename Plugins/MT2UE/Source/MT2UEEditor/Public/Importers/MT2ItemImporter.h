@@ -35,6 +35,9 @@ struct FMT2ItemImportRecord
 	bool bConsumeMountItem = false;
 	FMT2BlendDefinition Blend;
 	FMT2FishDefinition Fish;
+	// Unique items: the special_item_group they belong to, and the effect shown when they are put on.
+	int32 SpecialItemGroup = 0;
+	FString EquipEffect;
 };
 
 struct FMT2ItemImportResult
@@ -71,4 +74,6 @@ public:
 	// USE_SPECIAL items whose legacy handler maps to a dedicated direct-use class; null for all others.
 	static UClass* ResolveLegacyDirectUseClass(const FMT2ItemDefinition& Definition);
 	static TOptional<EMT2AutoRecoveryResource> ResolveLegacyAutoRecoveryResource(const FMT2ItemDefinition& Definition);
+	// Wearable unique items, except the ride seals that belong to the mount system.
+	static bool IsWornUniqueItem(const FMT2ItemDefinition& Definition);
 };

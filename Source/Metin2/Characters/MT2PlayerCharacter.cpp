@@ -15,6 +15,7 @@
 #include "Items/Templates/MT2ItemPickTemplate.h"
 #include "Items/Templates/MT2ItemRodTemplate.h"
 #include "Items/Templates/MT2ItemSkillBookTemplate.h"
+#include "Items/Templates/MT2ItemUniqueTemplate.h"
 #include "Items/Templates/MT2ItemWeaponTemplate.h"
 #include "Items/Use/MT2GrandMasterTrainingItemTemplate.h"
 
@@ -289,6 +290,10 @@ void AMT2PlayerCharacter::BeginPlay()
 	PrimaryStatsComponent->OnPrimaryStatsChanged.AddUniqueDynamic(
 		this, &AMT2PlayerCharacter::HandlePrimaryStatsChanged);
 
+	if (HasAuthority())
+	{
+		GetWorldTimerManager().SetTimer(PlayTimeKarmaTimer, this, &AMT2PlayerCharacter::GrantPlayTimeKarma, 60.0f, true);
+	}
 	RegenerationComponent->StartRegen();
 	HandleEquipmentChanged();
 	SkillVisualEffectComponent->RefreshEffects();
@@ -1240,8 +1245,7 @@ void AMT2PlayerCharacter::HandleDeath()
 			: 0.0f;
 		if (!bDuelDeath && Killer && Killer != this && FMath::FRand() < DropChance)
 		{
-			FMT2ItemSlot DroppedEquipment;
-			if (GetInventoryComponent()->ExtractRandomEquippedItem(DroppedEquipment))
+			for (const FMT2ItemSlot& DroppedEquipment : GetInventoryComponent()->ExtractDeathDrops())
 			{
 				const AMT2PlayerState* KillerState =
 					Killer->GetPlayerState<AMT2PlayerState>();
@@ -2695,6 +2699,40 @@ void AMT2PlayerCharacter::ClientPlayItemVisual_Implementation(
 	MulticastPlayItemVisual_Implementation(ItemClass, Variant, Location);
 }
 
+void AMT2PlayerCharacter::MulticastPlayEquipEffect_Implementation(TSubclassOf<UMT2ItemTemplate> ItemClass)
+{
+	const auto* Item = Cast<UMT2ItemUniqueTemplate>(ItemClass.GetDefaultObject());
+	if (!Item || GetNetMode() == NM_DedicatedServer) { return; }
+	if (UParticleSystem* Particles = Item->EquipEffect.LoadSynchronous())
+	{
+		UGameplayStatics::SpawnEmitterAttached(Particles, GetCapsuleComponent(), NAME_None,
+			FVector(0.0, 0.0, -GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), FRotator::ZeroRotator,
+			EAttachLocation::KeepRelativeOffset, true, EPSCPoolMethod::AutoRelease);
+	}
+}
+
+void AMT2PlayerCharacter::GrantPlayTimeKarma()
+{
+	auto* State = GetPlayerState<AMT2PlayerState>();
+	if (!HasAuthority() || !State || IsInSafeZone()) { return; }
+	const UMT2GameplaySettings& Settings = UMT2GameplaySettings::Get();
+	if (State->GetRawAlignment() >= 0) { State->ChangeLegacyAlignment(Settings.PlayTimeKarma); return; }
+	int32 Bonus = 0;
+	for (const auto* Item : GetInventoryComponent()->GetWornUniqueItems()) { Bonus += Item->KarmaTimeRecoveryPercent; }
+	State->ChangeLegacyAlignment(Settings.PlayTimeKarmaRecovery * (100 + Bonus) / 100);
+}
+
+void AMT2PlayerCharacter::GrantMobKillKarma(int32 MobLevel)
+{
+	auto* State = GetPlayerState<AMT2PlayerState>();
+	if (!HasAuthority() || !State || MobLevel - State->GetCharacterLevel() < -10) { return; }
+	const UMT2GameplaySettings& Settings = UMT2GameplaySettings::Get();
+	if (State->GetRawAlignment() >= 0) { State->ChangeLegacyAlignment(Settings.MobKillKarma); return; }
+	int32 Bonus = 0;
+	for (const auto* Item : GetInventoryComponent()->GetWornUniqueItems()) { Bonus += Item->KarmaKillRecoveryPercent; }
+	State->ChangeLegacyAlignment(Settings.MobKillKarmaRecovery * (100 + Bonus) / 100);
+}
+
 void AMT2PlayerCharacter::RequestPickupWorldItem(AMT2WorldItem* WorldItem)
 {
 	if ((IsLocallyControlled() || HasAuthority()) && IsValid(WorldItem))
@@ -2931,9 +2969,8 @@ void AMT2PlayerCharacter::HandleEquipmentChanged()
 		if (AMT2PlayerState* State = GetPlayerState<AMT2PlayerState>())
 		{
 			// UNIQUE_ITEM_HIDE_ALIGNMENT_TITLE masks presentation, never real alignment.
-			const auto& Worn = GetInventoryComponent()->GetEquipment();
-			State->SetAlignmentHidden(Worn.ContainsByPredicate([](const FMT2ItemSlot& Slot)
-				{ return Slot.Vnum == 70048 && Slot.Count > 0; }));
+			State->SetAlignmentHidden(GetInventoryComponent()->GetWornUniqueItems().ContainsByPredicate(
+				[](const UMT2ItemUniqueTemplate* Item) { return Item->bHidesKarmaTitle; }));
 		}
 	}
 	if (HasPolymorphAppearanceEffect())
@@ -3081,10 +3118,19 @@ void AMT2PlayerCharacter::RefreshDerivedStats()
 		AbilitySystem->SetNumericAttributeBase(CurrentAttribute, NewMaximum * Ratio);
 	};
 
+	// Legacy PointChange: percentages count the character's own maximum only, up to these limits.
+	const auto PercentOf = [this](float Base, EMT2ItemBonusType Type, int32 Limit)
+	{
+		return static_cast<float>(FMath::Min(static_cast<int32>(Base) * GetItemApplyBonus(Type) / 100, Limit));
+	};
+	const float MaximumHealth = CalculatedCombat.MaxHealth +
+		PercentOf(Derived.Combat.MaxHealth, EMT2ItemBonusType::MaxHPPercent, 3500);
+	const float MaximumMana = Derived.MaxMana + GetItemApplyBonus(EMT2ItemBonusType::MaxSP) +
+		PercentOf(Derived.MaxMana, EMT2ItemBonusType::MaxSPPercent, 800);
 	ApplyMaximumPreservingRatio(UMT2CoreAttributeSet::GetHealthAttribute(),
-		UMT2CoreAttributeSet::GetMaxHealthAttribute(), CalculatedCombat.MaxHealth);
+		UMT2CoreAttributeSet::GetMaxHealthAttribute(), MaximumHealth);
 	ApplyMaximumPreservingRatio(UMT2CoreAttributeSet::GetManaAttribute(),
-		UMT2CoreAttributeSet::GetMaxManaAttribute(), Derived.MaxMana);
+		UMT2CoreAttributeSet::GetMaxManaAttribute(), MaximumMana);
 	ApplyMaximumPreservingRatio(UMT2CoreAttributeSet::GetStaminaAttribute(),
 		UMT2CoreAttributeSet::GetMaxStaminaAttribute(), Derived.MaxStamina);
 

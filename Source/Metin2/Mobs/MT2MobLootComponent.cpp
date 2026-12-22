@@ -13,6 +13,9 @@
 #include "Config/MT2GameplaySettings.h"
 #include "Core/MT2ActorUtils.h"
 #include "Mobs/MT2MobTypes.h"
+#include "Mobs/MT2Mob.h"
+#include "Items/MT2InventoryComponent.h"
+#include "Items/Templates/MT2ItemUniqueTemplate.h"
 #include "Mobs/MT2MobRuntimeSettings.h"
 #include "Items/MT2WorldItem.h"
 #include "GameFramework/Controller.h"
@@ -29,6 +32,12 @@ namespace
 		const AMT2PlayerCharacter* Character = State
 			? Cast<AMT2PlayerCharacter>(State->GetPawn()) : nullptr;
 		return Character ? FMath::Max(Character->GetItemApplyBonus(Type), 0) : 0;
+	}
+
+	TArray<const UMT2ItemUniqueTemplate*> GetWornUniqueItems(const AMT2PlayerState* State)
+	{
+		const AMT2PlayerCharacter* Character = State ? Cast<AMT2PlayerCharacter>(State->GetPawn()) : nullptr;
+		return Character ? Character->GetInventoryComponent()->GetWornUniqueItems() : TArray<const UMT2ItemUniqueTemplate*>();
 	}
 
 	int64 ApplyPercentBonus(int64 Amount, int32 Percent)
@@ -223,6 +232,17 @@ namespace
 			return;
 		}
 
+		if (Group.Party && EligibleRecipients.Num() > 1)
+		{
+			// Legacy ComputePartyBonusExpPercent: only the leader's item counts, and only with someone nearby.
+			int32 PartyPercent = 0;
+			for (const AMT2PlayerState* Member : Group.Recipients)
+			{
+				if (!Group.Party->IsLeader(Member)) { continue; }
+				for (const auto* Item : GetWornUniqueItems(Member)) { PartyPercent = FMath::Max(PartyPercent, Item->PartyExperiencePercent); }
+			}
+			Amount = ApplyPercentBonus(Amount, PartyPercent);
+		}
 		const int64 BaseShare = Amount / EligibleRecipients.Num();
 		int64 Remainder = Amount % EligibleRecipients.Num();
 		for (AMT2PlayerState* Recipient : EligibleRecipients)
@@ -236,6 +256,7 @@ namespace
 			{
 				Share = ApplyPercentBonus(Share, 30);
 			}
+			for (const auto* Item : GetWornUniqueItems(Recipient)) { Share = ApplyPercentBonus(Share, Item->ExperiencePercent); }
 			if (Recipient && Share > 0)
 			{
 				const bool bExperienceAdded = Recipient->AddExperience(Share);
@@ -407,8 +428,15 @@ AActor* UMT2MobLootComponent::GenerateRewards(
 	const int32 ItemDropBonus = GetRewardApplyBonus(
 		KillerState, EMT2ItemBonusType::MallItemDropBonus);
 	// Legacy APPLY_MALL_ITEMBONUS uses 50 for the standard 2x Thief's Gloves effect.
-	const float ItemDropChanceMultiplier = GameplaySettings.MobItemDropChanceMultiplier *
+	float ItemDropChanceMultiplier = GameplaySettings.MobItemDropChanceMultiplier *
 		(1.0f + ItemDropBonus / 50.0f);
+	int32 UniqueYangPercent = 0;
+	const AMT2Mob* Mob = Cast<AMT2Mob>(GetOwner());
+	for (const auto* Item : GetWornUniqueItems(KillerState))
+	{
+		ItemDropChanceMultiplier *= 1.0f + Item->ItemDropPercent / 100.0f;
+		if (!Mob || Mob->GetMobRank() != EMT2MobRank::King) { UniqueYangPercent += Item->YangPercent; }
+	}
 
 	FMT2MobRewardBundle Rewards;
 	Rewards.Killer = Killer;
@@ -458,6 +486,7 @@ AActor* UMT2MobLootComponent::GenerateRewards(
 	{
 		Rewards.Gold = ApplyRewardMultiplier(Rewards.Gold, 2.0f, MAX_int64);
 	}
+	Rewards.Gold = ApplyPercentBonus(Rewards.Gold, UniqueYangPercent);
 	Rewards.Gold = ApplyRewardMultiplier(
 		Rewards.Gold, GameplaySettings.MobGoldAmountMultiplier, MAX_int64);
 	Rewards.Experience = ApplyRewardMultiplier(
@@ -539,6 +568,10 @@ AActor* UMT2MobLootComponent::GenerateRewards(
 		}
 		DistributeExperience(
 			RewardGroups, TotalDamage, Rewards.Experience, RewardOrigin);
+	}
+	if (AMT2PlayerCharacter* KillerCharacter = Cast<AMT2PlayerCharacter>(KillerState->GetPawn()); KillerCharacter && Mob)
+	{
+		KillerCharacter->GrantMobKillKarma(Mob->GetMobLevel());
 	}
 	OnRewardsReady.Broadcast(Rewards);
 	return Killer;

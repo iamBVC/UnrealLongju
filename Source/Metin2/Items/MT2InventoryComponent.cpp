@@ -223,6 +223,8 @@ void UMT2InventoryComponent::RestoreItems(
 	{
 		Equipment[Index] = InEquipment.IsValidIndex(Index) ? InEquipment[Index] : FMT2ItemSlot();
 	}
+	for (FMT2ItemSlot& Item : Slots) MT2ItemUtils::StartLifetime(Item, ResolveTemplate(Item.Vnum), false);
+	for (FMT2ItemSlot& Item : Equipment) MT2ItemUtils::StartLifetime(Item, ResolveTemplate(Item.Vnum), true);
 	ProcessItemExpiry();
 	for (auto* Container : {&Slots, &Equipment})
 	{
@@ -411,6 +413,7 @@ int32 UMT2InventoryComponent::AddItemSlotPartialInternal(
 	MT2ItemUtils::NormalizeNumericSockets(GeneratedItem, Template);
 	Template->InitializeGeneratedInstance(GeneratedItem);
 	GeneratedItem.bNewlyAcquired = true;
+	MT2ItemUtils::StartLifetime(GeneratedItem, Template, false);
 	if (GeneratedItem.RealtimeExpiresAt > 0 && GeneratedItem.RealtimeExpiresAt <= FDateTime::UtcNow().ToUnixTimestamp()) return 0;
 	if (Slots.Num() != SlotCount)
 	{
@@ -749,6 +752,10 @@ bool UMT2InventoryComponent::UseItem(int32 InventorySlot)
 		const int32 Shape = Costume ? Costume->HairShapeId : Slots[InventorySlot].Vnum - Offsets[Race];
 		if (Shape <= 0) return false;
 		if (!State->SetHairShape(Shape)) return false;
+		// The look takes over the item's lifetime. A permanent look also ends the previous one's timer.
+		FMT2ItemSlot Look = Slots[InventorySlot];
+		MT2ItemUtils::StartLifetime(Look, ItemTemplate, true);
+		State->SetHairExpiry(Look.RealtimeExpiresAt);
 		return ConsumeItemAtSlot(InventorySlot);
 	}
 
@@ -1028,6 +1035,7 @@ bool UMT2InventoryComponent::CopyAndReplaceQuestItemWithTemplates(
 	Replacement.Template = ResultTemplate->GetClass();
 	Replacement.EditBonuses() = ExpectedSource.GetBonuses();
 	Replacement.bNewlyAcquired = true;
+	MT2ItemUtils::StartLifetime(Replacement, ResultTemplate, false);
 	if (bAccessory)
 	{
 		Replacement.EditAccessorySockets() = ExpectedSource.GetAccessorySockets();
@@ -1076,6 +1084,7 @@ bool UMT2InventoryComponent::CopyAndReplaceQuestItemWithTemplates(
 	Candidate[InventorySlot] = MoveTemp(Replacement);
 	Slots = MoveTemp(Candidate);
 	OnInventoryChanged.Broadcast();
+	ProcessItemExpiry();
 	GetOwner()->ForceNetUpdate();
 	return true;
 }
@@ -1100,6 +1109,7 @@ bool UMT2InventoryComponent::ExchangeItemAtSlot(int32 InventorySlot, int32 Consu
 		Reward = FMT2ItemSlot(ResultVnum, ResultTemplate->MakeInstanceData());
 		Reward.Template = ResultTemplate->GetClass();
 		Reward.bNewlyAcquired = true;
+		MT2ItemUtils::StartLifetime(Reward, ResultTemplate, false);
 		const int32 MaxStack = ResultTemplate->GetMaxStackSize();
 		if (MaxStack < 1) return false;
 		int32 Remaining = ResultCount;
@@ -1142,6 +1152,7 @@ bool UMT2InventoryComponent::ExchangeItemAtSlot(int32 InventorySlot, int32 Consu
 	}
 	Slots = MoveTemp(Candidate);
 	OnInventoryChanged.Broadcast();
+	ProcessItemExpiry();
 	GetOwner()->ForceNetUpdate();
 	if (ResultCount > 0) NotifyItemReceived(Reward, ResultCount);
 	return true;

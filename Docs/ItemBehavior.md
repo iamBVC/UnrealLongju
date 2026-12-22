@@ -17,7 +17,7 @@ generic consume action would break parity.
 
 | Family or subtype group | Current behavior / work required |
 | --- | --- |
-| Weapons, armor, unique equipment, costumes, rings, belts, totems | Equipment/stat/visual foundation exists. Audit family-specific wear restrictions, expiry and belt inventory rules. |
+| Weapons, armor, unique equipment, costumes, rings, belts, totems | Equipment/stat/visual foundation exists. Unique-item effects and item lifetimes are implemented. Audit family-specific wear restrictions and belt inventory rules. |
 | Metin stones, accessory materials | Metin attachment, removal and cleaning are owned by their item classes. Accessory wear systems exist; audit their ownership and remaining drag-to-apply subtypes. |
 | Recovery potions, speed potions, timed affects, auto recovery | Ability-up supports the nine legacy stat applies with refresh semantics. Continuous HP/SP recovery uses fixed per-second amounts for the full duration, including time spent at full resources. Cleansing removes poison, fire, stun, slow and configured skill debuffs. |
 | Quest items and quest-specific special items | Quest item-use/give/socket dispatch exists. Check individual imported scripts rather than implementing a second competing handler. |
@@ -41,7 +41,7 @@ generic consume action would break parity.
 1. Audit recipe and create-stone edge cases against the complete imported proto set; implement remaining targeted-item transactions.
 2. Audit the implemented transformation system; implement recall with its dependent item actions.
 3. Implement Dragon Soul inventory/decks, attributes/timers, refinement, extraction and charging.
-4. Finish the equipment expiry/belt inventory audit and per-item quest/content checks. Keep
+4. Finish the belt inventory audit and per-item quest/content checks. Keep
    unavailable/unused content explicit.
 
 ## Normal bonus-addition items
@@ -251,6 +251,56 @@ Characters saved before this change can hold the 30 affected items that had a po
 that capacity in `socket_2`. The value has no effect on native use, but such an item does not stack
 with a new one.
 Special X reservoir bonuses, arena restrictions and recovery visuals remain tracked under OWN-04B.
+
+## Worn unique items and item lifetimes
+
+Lifetimes are ordinary entries in `Limits`, so any item family can use them:
+
+| Limit | Clock |
+| --- | --- |
+| `RealTime` | Starts when the item enters a bag. 0 means seven days. |
+| `RealTimeFromFirstUse` | Starts when the item is put on. 0 means seven days. |
+| `TimerWhileEquipped` | Runs only while the item is worn and its owner is online. |
+
+The importer turns the legacy unique-item values into these limits: VALUE0 is minutes of wear when
+VALUE2 is 0, and seconds of real time otherwise. `UMT2InventoryComponent` settles wear time together
+with accessory wear and removes the item when it ends. `RemainingWearSeconds` holds the value of the
+last settlement; read a worn item through `GetEffectiveWearSeconds`. Saves keep the legacy layout:
+`socket_2` counts the minutes left and `socket_1` the seconds left of the current minute. Items saved
+before lifetimes existed get a full lifetime the first time they are loaded. A consumed hairstyle
+passes its lifetime to the character's hair (`SetHairExpiry`). Tooltips show the time left.
+Dragon Soul items and ride seals do not wear out yet; they belong to systems that are not ported.
+
+`UMT2ItemUniqueTemplate` owns the effects of worn unique items. The importer fills them in from the
+special item group or the single item:
+
+| Items | Effect while worn |
+| --- | --- |
+| 70004; 70005, 72001-72003, 72049, 72050 | 20%; 50% more experience |
+| 70043, 71016, 72004-72006 | Doubles the chance of every monster drop |
+| 71017, 72022-72024 | Doubles Yang from monsters, except King rank |
+| 70003, 71012, 72043-72045, 76011 | 30% more experience for the party while the leader wears it |
+| 72013-72015 | Better catch table; the fish is named when it bites |
+| 70048 | Hides the karma title |
+| 70049 | Dropped in place of other equipment on a PvP death |
+| 70050; 70051 | Doubles the recovery of negative karma over time; from monsters |
+| 71135, 71136, 71143, 71145, 71148, 71149, 71158 | Bonuses of their ATTR group, and an effect when put on |
+
+71016 and 71017 are not unique items in the installed item data, so their Blueprints do not have these effects.
+Two items of the same group cannot be worn together. In the original, the gold items double the
+*chance* that Yang drops; Unreal always pays Yang, so they double the amount. King monsters always
+drop it there and are excluded here.
+
+Two rules came with these items. Karma now rises by playing outside safe zones and by killing monsters at most
+ten levels below the player (`MobKillKarma*` and `PlayTimeKarma*` in the gameplay settings, in tenths
+of a point). Maximum HP/SP percentages, limited to 3500 HP and 800 SP, and flat maximum SP now
+work from every source.
+
+These items still have no effect because the system they change does not exist here: 70006, 70047 and 71005-71007
+(languages), 70012 (experience lost on death), 70040 (stamina use), 70052 (negative privileges),
+72019-72021 (storage), the marriage items (71069-71074, 72010-72012) and the emotion masks (71011,
+71033, 72028-72030). 72016-72018 (third hand) collect Yang automatically, which Unreal does for everyone.
+The original gives no effect to 39002, 70046, 70053, 70054, 71008-71010, 72302 and 72303.
 
 ## Direct-use special items
 

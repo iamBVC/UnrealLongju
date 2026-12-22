@@ -357,6 +357,17 @@ public:
 	UPROPERTY(EditAnywhere, config, Category = "PvP", meta = (ClampMin = "0"))
 	int32 AggressivePlayerKillKarmaPenalty = 2000;
 
+	// Tenths of a karma point, as in the original. The recovery values apply while karma is negative.
+	UPROPERTY(EditAnywhere, config, Category = "PvP", meta = (ClampMin = "0"))
+	int32 MobKillKarma = 2;
+	UPROPERTY(EditAnywhere, config, Category = "PvP", meta = (ClampMin = "0"))
+	int32 MobKillKarmaRecovery = 7;
+	// Per minute spent outside safe zones.
+	UPROPERTY(EditAnywhere, config, Category = "PvP", meta = (ClampMin = "0"))
+	int32 PlayTimeKarma = 5;
+	UPROPERTY(EditAnywhere, config, Category = "PvP", meta = (ClampMin = "0"))
+	int32 PlayTimeKarmaRecovery = 60;
+
 	UPROPERTY(EditAnywhere, Config, Category = "Party", meta = (ClampMin = "2", ClampMax = "8"))
 	int32 PartyMaximumMembers = 8;
 

@@ -12,8 +12,9 @@ The initial wait is 10–40 seconds. A loot/notification-log message and the cha
 animation indicate a bite. Reel in within six seconds. Timing is probabilistic:
 normal catches peak around three seconds, slow ones around five, quick ones
 around one; rod plus bait power is checked against the catch's difficulty.
-Responding within the window is not a guaranteed catch. With the Fishing Marble (27610) active, the
+Responding within the window is not a guaranteed catch. With the Fishing Marble (27610) active or one of 72013-72015 worn, the
 bite message also names the fish.
+Those three worn items also select the premium catch table.
 
 **Project Settings > Metin2 > Metin2 Fishing** controls the wait, cast distance,
 movement tolerance, dropped-reward ownership time, permitted map/table pairs,

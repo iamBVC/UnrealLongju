@@ -216,6 +216,28 @@ void UMT2ItemTooltipWidget::AddLimits(const UMT2ItemTemplate* Template, const AM
 	}
 }
 
+void UMT2ItemTooltipWidget::AddLifetime(const UMT2ItemTemplate* Template, const FMT2ItemInstanceData* InstanceData)
+{
+	const auto Format = [](int64 Seconds)
+	{
+		const int64 Minutes = (FMath::Max<int64>(Seconds, 0) + 59) / 60;
+		const int64 Days = Minutes / 1440, Hours = Minutes / 60 % 24;
+		return Days > 0 ? FString::Printf(TEXT("%lldd %lldh"), Days, Hours)
+			: Hours > 0 ? FString::Printf(TEXT("%lldh %lldm"), Hours, Minutes % 60)
+			: FString::Printf(TEXT("%lldm"), Minutes);
+	};
+	if (const int32 WearDuration = MT2ItemUtils::GetWearDuration(Template); WearDuration > 0)
+	{
+		const double Remaining = InstanceData && InstanceData->RemainingWearSeconds > 0.0 ? InstanceData->RemainingWearSeconds : WearDuration;
+		AddLine(FString::Printf(TEXT("Time left while worn: %s"), *Format(FMath::CeilToInt64(Remaining))), NormalColor);
+	}
+	if (InstanceData && InstanceData->RealtimeExpiresAt > 0)
+	{
+		AddLine(FString::Printf(TEXT("Expires in: %s"),
+			*Format(InstanceData->RealtimeExpiresAt - FDateTime::UtcNow().ToUnixTimestamp())), NormalColor);
+	}
+}
+
 void UMT2ItemTooltipWidget::AddApplies(const UMT2ItemTemplate* Template)
 {
 	for (const FMT2ItemApply& Apply : Template->Applies)
@@ -448,6 +470,7 @@ void UMT2ItemTooltipWidget::BuildTooltip(
 			AddLine(FString::Printf(TEXT("Duration: %dm %ds"), Seconds / 60, Seconds % 60), NormalColor);
 		}
 	}
+	AddLifetime(Template, InstanceData);
 	const FString MaterialDescription = DescribeAccessoryMaterial(Template);
 	if (!MaterialDescription.IsEmpty())
 	{

@@ -20,16 +20,28 @@ FMT2AccessorySocketState UMT2InventoryComponent::GetEffectiveAccessoryState(int3
 	return MT2AccessorySockets::Advance(Equipment[WearPosition].GetAccessorySockets(), Elapsed);
 }
 
+double UMT2InventoryComponent::GetEffectiveWearSeconds(int32 WearPosition) const
+{
+	if (!Equipment.IsValidIndex(WearPosition) || Equipment[WearPosition].RemainingWearSeconds <= 0.0 ||
+		MT2ItemUtils::GetWearDuration(ResolveTemplate(Equipment[WearPosition].Vnum)) <= 0) { return 0.0; }
+	const double UpdatedAt = GetOwner() && !GetOwner()->HasAuthority() && ReceivedAccessoryTimes.IsValidIndex(WearPosition)
+		? ReceivedAccessoryTimes[WearPosition] : AccessoryWearUpdatedAt;
+	const double Elapsed = GetWorld() ? FMath::Max(0.0, GetWorld()->GetTimeSeconds() - UpdatedAt) : 0.0;
+	// Never zero: that would read as a new item. RemoveWornOutItems takes it away.
+	return FMath::Max(Equipment[WearPosition].RemainingWearSeconds - Elapsed, UE_DOUBLE_SMALL_NUMBER);
+}
+
 void UMT2InventoryComponent::TrackReplicatedAccessoryWear()
 {
-	ReceivedAccessoryStates.SetNum(Equipment.Num()); ReceivedAccessoryVnums.SetNum(Equipment.Num()); ReceivedAccessoryTimes.SetNum(Equipment.Num());
+	ReceivedAccessoryStates.SetNum(Equipment.Num()); ReceivedAccessoryVnums.SetNum(Equipment.Num()); ReceivedAccessoryTimes.SetNum(Equipment.Num()); ReceivedWearSeconds.SetNum(Equipment.Num());
 	for (int32 Index=0; Index<Equipment.Num(); ++Index)
 	{
-		if (ReceivedAccessoryVnums[Index] != Equipment[Index].Vnum || !(ReceivedAccessoryStates[Index] == Equipment[Index].GetAccessorySockets()))
+		if (ReceivedAccessoryVnums[Index] != Equipment[Index].Vnum || ReceivedWearSeconds[Index] != Equipment[Index].RemainingWearSeconds || !(ReceivedAccessoryStates[Index] == Equipment[Index].GetAccessorySockets()))
 		{
 			ReceivedAccessoryTimes[Index] = GetWorld() ? GetWorld()->GetTimeSeconds() : 0;
 			ReceivedAccessoryStates[Index] = Equipment[Index].GetAccessorySockets();
 			ReceivedAccessoryVnums[Index] = Equipment[Index].Vnum;
+			ReceivedWearSeconds[Index] = Equipment[Index].RemainingWearSeconds;
 		}
 	}
 }
@@ -41,6 +53,7 @@ void UMT2InventoryComponent::SettleAccessoryWear()
 	bool bGradeChanged = false;
 	for (int32 Index = 0; Index < Equipment.Num(); ++Index)
 	{
+		if (const double Wear = GetEffectiveWearSeconds(Index); Wear > 0.0) { Equipment[Index].RemainingWearSeconds = Wear; }
 		if (!MT2AccessorySockets::IsAccessory(ResolveTemplate(Equipment[Index].Vnum))) { continue; }
 		const auto Effective = GetEffectiveAccessoryState(Index);
 		bGradeChanged |= Effective.CurrentGrade != Equipment[Index].GetAccessorySockets().CurrentGrade;
@@ -58,6 +71,8 @@ void UMT2InventoryComponent::ScheduleAccessoryWear()
 	double Delay = MAX_dbl;
 	for (const auto& Item : Equipment)
 	{
+		if (Item.RemainingWearSeconds > 0.0 && MT2ItemUtils::GetWearDuration(ResolveTemplate(Item.Vnum)) > 0)
+		{ Delay = FMath::Min(Delay, Item.RemainingWearSeconds); }
 		if (MT2AccessorySockets::IsAccessory(ResolveTemplate(Item.Vnum)) && Item.GetAccessorySockets().CurrentGrade > 0)
 		{ Delay = FMath::Min(Delay, Item.GetAccessorySockets().RemainingSeconds - Item.GetAccessorySockets().WearFraction); }
 	}
@@ -67,8 +82,23 @@ void UMT2InventoryComponent::ScheduleAccessoryWear()
 void UMT2InventoryComponent::ProcessAccessoryWear()
 {
 	SettleAccessoryWear();
+	if (RemoveWornOutItems()) { OnEquipmentChanged.Broadcast(); GetOwner()->ForceNetUpdate(); }
 	ScheduleAccessoryWear();
 }
+
+bool UMT2InventoryComponent::RemoveWornOutItems()
+{
+	bool bRemoved = false;
+	for (FMT2ItemSlot& Item : Equipment)
+	{
+		if (Item.IsEmpty() || Item.RemainingWearSeconds <= 0.0 || Item.RemainingWearSeconds > 0.01 ||
+			MT2ItemUtils::GetWearDuration(ResolveTemplate(Item.Vnum)) <= 0) { continue; }
+		Item = FMT2ItemSlot();
+		bRemoved = true;
+	}
+	return bRemoved;
+}
+
 EMT2AccessorySocketApplyResult UMT2InventoryComponent::ApplyAccessoryMaterial(int32 SourceSlot, int32 TargetSlot, bool bTargetEquipped,
 	const FMT2ItemSlot& ExpectedSource, const FMT2ItemSlot& ExpectedTarget)
 {

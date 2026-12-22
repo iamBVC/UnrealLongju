@@ -138,10 +138,11 @@ int32 UMT2ConfigureItemBehaviorsCommandlet::Main(const FString& Params)
 	const bool bAutoRecoveryResourcesOnly = FParse::Param(*Params, TEXT("AutoRecoveryResourcesOnly"));
 	const bool bMetinSocketItemsOnly = FParse::Param(*Params, TEXT("MetinSocketItemsOnly"));
 	const bool bDirectUseItemsOnly = FParse::Param(*Params, TEXT("DirectUseItemsOnly"));
+	const bool bUniqueItemsOnly = FParse::Param(*Params, TEXT("UniqueItemsOnly"));
 	// Gift and treasure boxes whose reward group can release mobs.
 	const bool bMobCratesOnly = FParse::Param(*Params, TEXT("MobCratesOnly"));
 	const bool bMisclassifiedReservoirsOnly = FParse::Param(*Params, TEXT("MisclassifiedReservoirsOnly"));
-	if (static_cast<int32>(bMobCratesOnly) + static_cast<int32>(bDirectUseItemsOnly) + static_cast<int32>(bMisclassifiedReservoirsOnly) + static_cast<int32>(bMetinSocketItemsOnly) + static_cast<int32>(bBeginnerBonusesOnly) + static_cast<int32>(bInstantPotionsOnly) + static_cast<int32>(bRecoveryPotionsOnly) + static_cast<int32>(bTimedConsumablesOnly) + static_cast<int32>(bAutoRecoveryResourcesOnly) > 1)
+	if (static_cast<int32>(bUniqueItemsOnly) + static_cast<int32>(bMobCratesOnly) + static_cast<int32>(bDirectUseItemsOnly) + static_cast<int32>(bMisclassifiedReservoirsOnly) + static_cast<int32>(bMetinSocketItemsOnly) + static_cast<int32>(bBeginnerBonusesOnly) + static_cast<int32>(bInstantPotionsOnly) + static_cast<int32>(bRecoveryPotionsOnly) + static_cast<int32>(bTimedConsumablesOnly) + static_cast<int32>(bAutoRecoveryResourcesOnly) > 1)
 	{
 		UE_LOG(LogTemp, Error, TEXT("Choose only one item behavior filter."));
 		return 1;
@@ -150,16 +151,17 @@ int32 UMT2ConfigureItemBehaviorsCommandlet::Main(const FString& Params)
 	{
 		return UpdateAutoRecoveryResources(Records, DestinationRoot, Params);
 	}
-	if (bDirectUseItemsOnly)
+	if (bDirectUseItemsOnly || bUniqueItemsOnly)
 	{
-		// Optional -Vnums=50060_50061 limits the refresh to part of the direct-use items.
+		// Optional -Vnums=50060_50061 limits the refresh to part of the selected items.
 		FString VnumText;
 		TArray<FString> Vnums;
 		FParse::Value(*Params, TEXT("Vnums="), VnumText);
 		VnumText.ParseIntoArray(Vnums, TEXT("_"));
-		Records.RemoveAll([&Vnums](const FMT2ItemImportRecord& Record)
+		Records.RemoveAll([&Vnums, bUniqueItemsOnly](const FMT2ItemImportRecord& Record)
 		{
-			return !FMT2ItemImporter::ResolveLegacyDirectUseClass(Record.Definition) ||
+			return (bUniqueItemsOnly ? !FMT2ItemImporter::IsWornUniqueItem(Record.Definition)
+				: !FMT2ItemImporter::ResolveLegacyDirectUseClass(Record.Definition)) ||
 				(!Vnums.IsEmpty() && !Vnums.Contains(FString::FromInt(Record.Definition.Vnum)));
 		});
 	}
@@ -190,7 +192,7 @@ int32 UMT2ConfigureItemBehaviorsCommandlet::Main(const FString& Params)
 	}
 	const UClass* SingleRemovalClass = UMT2GameplaySettings::Get().SingleMetinRemovalItemTemplate.LoadSynchronous();
 	const int32 SingleRemovalVnum = SingleRemovalClass ? SingleRemovalClass->GetDefaultObject<UMT2ItemTemplate>()->Vnum : 0;
-	if (!bMisclassifiedReservoirsOnly && !bDirectUseItemsOnly && !bMobCratesOnly) Records.RemoveAll([bMetinSocketItemsOnly, SingleRemovalVnum, bBeginnerBonusesOnly, bInstantPotionsOnly, bRecoveryPotionsOnly, bTimedConsumablesOnly](const FMT2ItemImportRecord& Record)
+	if (!bMisclassifiedReservoirsOnly && !bDirectUseItemsOnly && !bUniqueItemsOnly && !bMobCratesOnly) Records.RemoveAll([bMetinSocketItemsOnly, SingleRemovalVnum, bBeginnerBonusesOnly, bInstantPotionsOnly, bRecoveryPotionsOnly, bTimedConsumablesOnly](const FMT2ItemImportRecord& Record)
 	{
 		if (bMetinSocketItemsOnly)
 			return Record.Definition.ItemType != EMT2ItemType::Use ||
@@ -264,7 +266,7 @@ int32 UMT2ConfigureItemBehaviorsCommandlet::Main(const FString& Params)
 		UE_LOG(LogTemp, Display, TEXT("Timed consumables migrated: %d; all authored properties preserved."), Migrated);
 		return 0;
 	}
-	if (bRecoveryPotionsOnly || bMetinSocketItemsOnly || bMisclassifiedReservoirsOnly || bDirectUseItemsOnly || bMobCratesOnly)
+	if (bRecoveryPotionsOnly || bMetinSocketItemsOnly || bMisclassifiedReservoirsOnly || bDirectUseItemsOnly || bUniqueItemsOnly || bMobCratesOnly)
 	{
 		// A behavior migration must not replace authored ground visuals with newly discovered meshes.
 		for (FMT2ItemImportRecord& Record : Records)

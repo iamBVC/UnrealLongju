@@ -270,26 +270,152 @@ namespace
 		return Recipes;
 	}
 
-	TMap<int32, FParsedLootCrateGroup> LoadSpecialItemGroups(
-		const FString& SourceRoot, const TMap<FString, int32>& ItemVnumsByName,
-		TArray<FString>& Warnings)
+	bool LoadSpecialItemGroupFile(const FString& SourceRoot, FString& Path, FString& Content)
 	{
 		const TArray<FString> Candidates = {
 			SourceRoot / UMT2PathSettings::Path(TEXT("Part_locale_en_special_item_group")),
 			SourceRoot / UMT2PathSettings::Path(TEXT("Part_special_item_group")),
 			UMT2PathSettings::Path(TEXT("Legacy_special_item_group"))
 		};
-		FString Path;
-		for (const FString& Candidate : Candidates)
+		const FString* Found = Candidates.FindByPredicate(
+			[](const FString& Candidate) { return IFileManager::Get().FileExists(*Candidate); });
+		Path = Found ? *Found : FString();
+		return Found && LoadMT2LegacyTextFile(Content, Path);
+	}
+
+	// Legacy ITEM_UNIQUE rules: exclusive groups, "special" groups that point to ATTR bonus groups, and lifetimes.
+	void ApplyUniqueItemRules(const FString& SourceRoot, TArray<FMT2ItemImportRecord>& Records, TArray<FString>& Warnings)
+	{
+		struct FGroup
 		{
-			if (IFileManager::Get().FileExists(*Candidate))
+			FString Type;
+			FString Effect;
+			TArray<TPair<int32, int32>> Rows;
+		};
+		TArray<TPair<int32, FGroup>> Groups;
+		FString Path;
+		FString Content;
+		if (!LoadSpecialItemGroupFile(SourceRoot, Path, Content))
+		{
+			Warnings.Add(TEXT("special_item_group.txt was not found; unique item groups were not configured."));
+		}
+		TArray<FString> Lines;
+		Content.ParseIntoArrayLines(Lines);
+		for (FString& Line : Lines)
+		{
+			Line.TrimStartAndEndInline();
+			TArray<FString> Tokens;
+			Line.ParseIntoArrayWS(Tokens);
+			if (Tokens.Num() < 2) continue;
+			if (Tokens[0].Equals(TEXT("Vnum"), ESearchCase::IgnoreCase)) { Groups.Emplace(FCString::Atoi(*Tokens[1]), FGroup()); }
+			else if (Groups.IsEmpty()) continue;
+			else if (Tokens[0].Equals(TEXT("Type"), ESearchCase::IgnoreCase)) { Groups.Last().Value.Type = Tokens[1].ToLower(); }
+			else if (Tokens[0].Equals(TEXT("effect"), ESearchCase::IgnoreCase))
 			{
-				Path = Candidate;
-				break;
+				// The path is quoted and holds a space ("d:\\ymir work\\...").
+				Groups.Last().Value.Effect = FPaths::GetBaseFilename(Line.Replace(TEXT("\""), TEXT("")).Replace(TEXT("\\"), TEXT("/")));
+			}
+			else if (Tokens[0].IsNumeric() && Tokens[1].IsNumeric())
+			{
+				Groups.Last().Value.Rows.Emplace(FCString::Atoi(*Tokens[1]), Tokens.IsValidIndex(2) ? FCString::Atoi(*Tokens[2]) : 0);
 			}
 		}
+
+		// The ride seals wear out through the mount system once it supports them.
+		const int32 RideSubType = 2;
+		const int32 MountRideSubType = 3;
+		const int32 FirstRewardGroup = 30000;
+		for (FMT2ItemImportRecord& Record : Records)
+		{
+			FMT2ItemDefinition& Definition = Record.Definition;
+			if (Definition.ItemType != EMT2ItemType::Unique) continue;
+			for (const TPair<int32, FGroup>& Group : Groups)
+			{
+				const TPair<int32, int32>* Row = Group.Value.Type == TEXT("attr") ? nullptr : Group.Value.Rows.FindByPredicate(
+					[&Definition](const TPair<int32, int32>& Entry) { return Entry.Key == Definition.Vnum; });
+				if (!Row) continue;
+				// Higher numbers are reward tables that merely contain the item. The last group wins, as in the original.
+				if (Group.Key < FirstRewardGroup) Record.SpecialItemGroup = Group.Key;
+				if (Group.Value.Type != TEXT("special")) continue;
+				const TPair<int32, FGroup>* Bonuses = Groups.FindByPredicate([Row](const TPair<int32, FGroup>& Entry)
+					{ return Entry.Key == Row->Value && Entry.Value.Type == TEXT("attr"); });
+				if (!Bonuses)
+				{
+					Warnings.Add(FString::Printf(TEXT("%d: bonus group %d was not found."), Definition.Vnum, Row->Value));
+					continue;
+				}
+				Record.EquipEffect = Bonuses->Value.Effect;
+				for (const TPair<int32, int32>& Bonus : Bonuses->Value.Rows)
+				{
+					FMT2ItemApply& Apply = Definition.Applies.AddDefaulted_GetRef();
+					Apply.Type = static_cast<EMT2ItemBonusType>(Bonus.Key);
+					Apply.Value = Bonus.Value;
+				}
+			}
+			const int32 SubType = Definition.SubType.ToLegacy();
+			const int32 Duration = Definition.Values.IsValidIndex(0) ? Definition.Values[0] : 0;
+			if (Duration <= 0 || SubType == RideSubType || SubType == MountRideSubType) continue;
+			// Value2 selects seconds of real time or minutes of wear.
+			const bool bRealTime = Definition.Values.IsValidIndex(2) && Definition.Values[2] != 0;
+			if (!bRealTime && Definition.WearFlags == 0) continue;
+			FMT2ItemLimit& Limit = Definition.Limits.AddDefaulted_GetRef();
+			Limit.Type = bRealTime ? EMT2ItemLimitType::RealTime : EMT2ItemLimitType::TimerWhileEquipped;
+			Limit.Value = bRealTime ? Duration : Duration * 60;
+		}
+	}
+
+	// Effects that the original server ties to special item groups or to single items.
+	void PopulateUniqueItemEffects(const FMT2ItemImportRecord& Record, UMT2ItemUniqueTemplate& Unique)
+	{
+		const UMT2ItemUniqueTemplate* Empty = GetDefault<UMT2ItemUniqueTemplate>();
+		Unique.EffectGroup = Record.SpecialItemGroup > 0 ? FName(*FString::Printf(TEXT("SpecialItems.%d"), Record.SpecialItemGroup)) : NAME_None;
+		Unique.ExperiencePercent = Empty->ExperiencePercent;
+		Unique.PartyExperiencePercent = Empty->PartyExperiencePercent;
+		Unique.ItemDropPercent = Empty->ItemDropPercent;
+		Unique.YangPercent = Empty->YangPercent;
+		Unique.KarmaKillRecoveryPercent = Empty->KarmaKillRecoveryPercent;
+		Unique.KarmaTimeRecoveryPercent = Empty->KarmaTimeRecoveryPercent;
+		Unique.bImprovesFishing = Empty->bImprovesFishing;
+		Unique.bHidesKarmaTitle = Empty->bHidesKarmaTitle;
+		Unique.bLostInsteadOfEquipment = Empty->bLostInsteadOfEquipment;
+		switch (Record.SpecialItemGroup)
+		{
+		case 10000: Unique.ExperiencePercent = 50; break;
+		case 10002: Unique.ItemDropPercent = 100; break;
+		case 10009: Unique.bImprovesFishing = true; break;
+		case 10010: Unique.PartyExperiencePercent = 30; break;
+		case 10024: Unique.YangPercent = 100; break;
+		default: break;
+		}
+		FString Effect = Record.EquipEffect;
+		switch (Record.Definition.Vnum)
+		{
+		case 70004: Unique.ExperiencePercent = 20; break;
+		case 70005: Unique.ExperiencePercent = 50; break;
+		case 70048: Unique.bHidesKarmaTitle = true; break;
+		case 70049: Unique.bLostInsteadOfEquipment = true; break;
+		case 70050: Unique.KarmaTimeRecoveryPercent = 100; break;
+		case 70051: Unique.KarmaKillRecoveryPercent = 100; break;
+		case 76011: Unique.PartyExperiencePercent = 30; break;
+		// The original client owns these four effects.
+		case 71135: Effect = TEXT("buff_item1"); break;
+		case 71136: Effect = TEXT("buff_item2"); break;
+		case 71143: Effect = TEXT("buff_item3"); break;
+		case 71145: Effect = TEXT("buff_item4"); break;
+		default: break;
+		}
+		const FString Asset = TEXT("PS_") + Effect;
+		Unique.EquipEffect = Effect.IsEmpty() ? nullptr : TSoftObjectPtr<UParticleSystem>(FSoftObjectPath(
+			UMT2PathSettings::Format(TEXT("EtcEffectTemplate"), TEXT("%s%s%s"), TEXT("buff"), Asset, Asset)));
+	}
+
+	TMap<int32, FParsedLootCrateGroup> LoadSpecialItemGroups(
+		const FString& SourceRoot, const TMap<FString, int32>& ItemVnumsByName,
+		TArray<FString>& Warnings)
+	{
+		FString Path;
 		FString Content;
-		if (Path.IsEmpty() || !LoadMT2LegacyTextFile(Content, Path))
+		if (!LoadSpecialItemGroupFile(SourceRoot, Path, Content))
 		{
 			Warnings.Add(TEXT("special_item_group.txt was not found; loot-crate rewards were not configured."));
 			return {};
@@ -1647,6 +1773,7 @@ namespace
 			if (UMT2ItemUniqueTemplate* Unique = Cast<UMT2ItemUniqueTemplate>(Defaults))
 			{
 				Unique->UniqueSubType = FMT2ItemUniqueSubtypeSelection::FromLegacy(Definition.SubType.ToLegacy());
+				PopulateUniqueItemEffects(Record, *Unique);
 			}
 			if (UMT2ItemMetinStoneTemplate* MetinStone =
 				Cast<UMT2ItemMetinStoneTemplate>(Defaults))
@@ -2005,6 +2132,7 @@ bool FMT2ItemImporter::Discover(
 			return false;
 		}
 	}
+	ApplyUniqueItemRules(SourceRoot, OutRecords, OutWarnings);
 	int32 ConfiguredLootCrates = 0;
 	int32 ConfiguredMountItems = 0;
 	TMap<int32, FMT2FishDefinition> FishDefinitions;
@@ -2598,6 +2726,12 @@ UClass* FMT2ItemImporter::ResolveLegacyDirectUseClass(const FMT2ItemDefinition& 
 }
 
 // Legacy char_item.cpp identifies reservoirs explicitly inside USE_SPECIAL.
+bool FMT2ItemImporter::IsWornUniqueItem(const FMT2ItemDefinition& Definition)
+{
+	const int32 SubType = Definition.SubType.ToLegacy();
+	return Definition.ItemType == EMT2ItemType::Unique && Definition.WearFlags != 0 && SubType != 2 && SubType != 3;
+}
+
 TOptional<EMT2AutoRecoveryResource> FMT2ItemImporter::ResolveLegacyAutoRecoveryResource(const FMT2ItemDefinition& Definition)
 {
 	if (Definition.ItemType != EMT2ItemType::Use || Definition.SubType.Use != EMT2UseSubType::Special)

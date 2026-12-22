@@ -1150,10 +1150,20 @@ FString AMT2PlayerState::CapturePersistentStateJson_Implementation() const
 						: MT2AccessorySockets::Normalize(Items[SlotIndex].GetAccessorySockets());
 					// Legacy persistence stores whole seconds: never grant a fresh fraction on reload.
 					if (Accessory.WearFraction > 0 && Accessory.RemainingSeconds > 0) { --Accessory.RemainingSeconds; }
+					// Legacy unique items: socket 2 counts the minutes left, socket 1 the seconds left of the first.
+					const bool bWearTimed = MT2ItemUtils::GetWearDuration(Template) > 0;
+					const int32 WearSeconds = !bWearTimed ? 0 : FMath::CeilToInt32(Container == 1
+						? Inventory->GetEffectiveWearSeconds(SlotIndex) : Items[SlotIndex].RemainingWearSeconds);
 					for (int32 SocketIndex = 0; SocketIndex < 3; ++SocketIndex)
 					{
 						int32 StoredSocket = 0;
-						if (bNumericSockets)
+						if (bWearTimed)
+						{
+							const int32 Minutes = (WearSeconds + 59) / 60;
+							StoredSocket = SocketIndex == 2 ? Minutes
+								: SocketIndex == 1 && Minutes > 0 ? WearSeconds - (Minutes - 1) * 60 : 0;
+						}
+						else if (bNumericSockets)
 						{
 							StoredSocket = MT2ItemUtils::GetNumericSocket(Items[SlotIndex], SocketIndex);
 						}
@@ -1607,7 +1617,16 @@ bool AMT2PlayerState::ApplyPersistentStateJson_Implementation(const FString& Pay
 			const UMT2ItemTemplate* ItemTemplate = ItemTemplateClass.GetDefaultObject();
 			Slot.Template = ItemTemplateClass;
 			MT2ItemUtils::NormalizeNumericSockets(Slot, ItemTemplate);
-			if (MT2AccessorySockets::IsAccessory(ItemTemplate))
+			if (MT2ItemUtils::GetWearDuration(ItemTemplate) > 0)
+			{
+				// Zero minutes: saved before items wore out, so RestoreItems starts the full duration.
+				if (const int32 Minutes = ReadInteger(TEXT("socket_2")); Minutes > 0)
+				{
+					const int32 Seconds = ReadInteger(TEXT("socket_1"));
+					Slot.RemainingWearSeconds = (Minutes - 1) * 60.0 + (Seconds > 0 ? FMath::Min(Seconds, 60) : 60);
+				}
+			}
+			else if (MT2AccessorySockets::IsAccessory(ItemTemplate))
 			{
 				Slot.EditAccessorySockets().CurrentGrade = ReadInteger(TEXT("socket_0"));
 				Slot.EditAccessorySockets().MaximumGrade = ReadInteger(TEXT("socket_1"));

@@ -111,6 +111,7 @@ bool UMT2InventoryComponent::ExecuteItemRecipe(int32 RecipeSlot,
 		Reward = FMT2ItemSlot(ResultVnum, ResultTemplate->MakeInstanceData());
 		Reward.Template = Definition.ResultItemTemplate;
 		Reward.bNewlyAcquired = true;
+		MT2ItemUtils::StartLifetime(Reward, ResultTemplate, false);
 		int32 Remaining = 1;
 		for (FMT2ItemSlot& Slot : Candidate)
 		{
@@ -156,6 +157,7 @@ bool UMT2InventoryComponent::ExecuteItemRecipe(int32 RecipeSlot,
 	Slots = MoveTemp(Candidate);
 	for (const FMT2ItemSlot& Item : RecoveryItems) StopAutoRecoveryEffectForSlot(Item);
 	OnInventoryChanged.Broadcast();
+	ProcessItemExpiry();
 	Player->ForceNetUpdate();
 	if (bSucceeded) NotifyItemReceived(Reward, 1);
 	return true;

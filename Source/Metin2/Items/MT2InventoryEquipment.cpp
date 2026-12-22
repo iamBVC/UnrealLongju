@@ -17,8 +17,10 @@
 #include "Fishing/MT2FishingComponent.h"
 #include "Items/MT2InventoryLayout.h"
 #include "Items/MT2ItemTemplate.h"
+#include "Items/Templates/MT2ItemUniqueTemplate.h"
 #include "Items/MT2ItemUtils.h"
 #include "Player/MT2PlayerState.h"
+#include "Player/MT2PlayerController.h"
 #include "Stats/MT2PrimaryStatsComponent.h"
 
 bool UMT2InventoryComponent::EquipItemFromSlot(int32 InventorySlot)
@@ -32,6 +34,16 @@ bool UMT2InventoryComponent::EquipItemFromSlot(int32 InventorySlot)
 	if (MT2ItemUtils::IsConsumableHairLook(Template)) return UseItem(InventorySlot);
 	if (!CanEquipTemplate(Template))
 	{
+		return false;
+	}
+	if (const auto* Unique = Cast<UMT2ItemUniqueTemplate>(Template); Unique && GetWornUniqueItems().ContainsByPredicate(
+		[Unique](const UMT2ItemUniqueTemplate* Worn) { return Worn->IsSameKind(*Unique); }))
+	{
+		const auto* Player = Cast<AMT2PlayerCharacter>(GetOwner());
+		if (auto* Controller = Player ? Cast<AMT2PlayerController>(Player->GetController()) : nullptr)
+		{
+			Controller->SendSystemChatMessage(TEXT("You cannot wear two unique items of the same kind."));
+		}
 		return false;
 	}
 	const int32 WearPosition = GetWearPosition(Slots[InventorySlot].Vnum);
@@ -50,9 +62,15 @@ bool UMT2InventoryComponent::EquipItemFromSlot(int32 InventorySlot)
 	}
 	Equipment[WearPosition] = Slots[InventorySlot];
 	Slots[InventorySlot] = PreviouslyEquipped;
+	MT2ItemUtils::StartLifetime(Equipment[WearPosition], Template, true);
 	ScheduleAccessoryWear();
 	OnInventoryChanged.Broadcast();
 	OnEquipmentChanged.Broadcast();
+	ProcessItemExpiry();
+	if (const auto* Unique = Cast<UMT2ItemUniqueTemplate>(Template); Unique && !Unique->EquipEffect.IsNull())
+	{
+		if (auto* Player = Cast<AMT2PlayerCharacter>(GetOwner())) { Player->MulticastPlayEquipEffect(Unique->GetClass()); }
+	}
 	StartAutoRecoveryTimerIfNeeded();
 	return true;
 }
@@ -224,4 +242,45 @@ bool UMT2InventoryComponent::ExtractRandomEquippedItem(FMT2ItemSlot& OutItem)
 	ScheduleAccessoryWear();
 	OnEquipmentChanged.Broadcast();
 	return true;
+}
+
+TArray<const UMT2ItemUniqueTemplate*> UMT2InventoryComponent::GetWornUniqueItems() const
+{
+	TArray<const UMT2ItemUniqueTemplate*> Result;
+	for (const FMT2ItemSlot& Item : Equipment)
+	{
+		const auto* Unique = Item.IsEmpty() ? nullptr : Cast<UMT2ItemUniqueTemplate>(ResolveTemplate(Item.Vnum));
+		if (Unique && !Result.ContainsByPredicate([Unique](const UMT2ItemUniqueTemplate* Other)
+			{ return Other->IsSameKind(*Unique); }))
+		{
+			Result.Add(Unique);
+		}
+	}
+	return Result;
+}
+
+TArray<FMT2ItemSlot> UMT2InventoryComponent::ExtractDeathDrops()
+{
+	TArray<FMT2ItemSlot> Drops;
+	if (!GetOwner() || !GetOwner()->HasAuthority()) return Drops;
+	SettleAccessoryWear();
+	for (FMT2ItemSlot& Item : Equipment)
+	{
+		const auto* Unique = Item.IsEmpty() ? nullptr : Cast<UMT2ItemUniqueTemplate>(ResolveTemplate(Item.Vnum));
+		if (Unique && Unique->bLostInsteadOfEquipment)
+		{
+			Drops.Add(Item);
+			Item = FMT2ItemSlot();
+		}
+	}
+	if (!Drops.IsEmpty())
+	{
+		ScheduleAccessoryWear();
+		OnEquipmentChanged.Broadcast();
+	}
+	else if (FMT2ItemSlot Random; ExtractRandomEquippedItem(Random))
+	{
+		Drops.Add(Random);
+	}
+	return Drops;
 }

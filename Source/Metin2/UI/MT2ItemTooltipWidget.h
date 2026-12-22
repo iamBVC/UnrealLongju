@@ -66,6 +66,8 @@ protected:
 
 	void AddLine(const FString& Text, const FLinearColor& Color, int32 FontSize = 10);
 	void AddSpace(float Height = 5.0f);
+	// Remaining wear time or time until a timed item disappears.
+	void AddLifetime(const UMT2ItemTemplate* Template, const FMT2ItemInstanceData* InstanceData);
 	void AddLimits(const UMT2ItemTemplate* Template, const AMT2PlayerState* Viewer);
 	void AddApplies(const UMT2ItemTemplate* Template);
 	void AddWearableRaces(const UMT2ItemTemplate* Template);

@@ -239,6 +239,8 @@ void UMT2InventorySlotWidget::NativeOnMouseEnter(
 				DisplayedItem = Item;
 				if (SlotKind == EMT2InventorySlotKind::Equipment)
 				{ DisplayedItem.EditAccessorySockets() = Inventory->GetEffectiveAccessoryState(InteractionSlotIndex); }
+				if (SlotKind == EMT2InventorySlotKind::Equipment && DisplayedItem.RemainingWearSeconds > 0.0)
+				{ DisplayedItem.RemainingWearSeconds = Inventory->GetEffectiveWearSeconds(InteractionSlotIndex); }
 			}
 		}
 	}

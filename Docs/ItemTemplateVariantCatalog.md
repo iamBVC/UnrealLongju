@@ -70,7 +70,7 @@ The classes below establish import and authoring identity; a header TODO marks b
 | UMT2ItemSpecialDragonSoulSlot5Template | SpecialDragonSoul | DS_SLOT5 | 4 | Placeholder; behavior TODO |
 | UMT2ItemSpecialDragonSoulSlot6Template | SpecialDragonSoul | DS_SLOT6 | 5 | Placeholder; behavior TODO |
 | UMT2ItemToolFishingRodTemplate | Tool | TOOL_FISHING_ROD | 0 | Placeholder; behavior TODO |
-| UMT2ItemUniqueNoneTemplate | Unique | UNIQUE_NONE | 0 | Placeholder; behavior TODO |
+| UMT2ItemUniqueNoneTemplate | Unique | UNIQUE_NONE | 0 | Effects and lifetimes owned by UMT2ItemUniqueTemplate |
 | UMT2ItemUniqueBookTemplate | Unique | UNIQUE_BOOK | 1 | Placeholder; behavior TODO |
 | UMT2ItemUniqueSpecialRideTemplate | Unique | UNIQUE_SPECIAL_RIDE | 2 | Placeholder; behavior TODO |
 | UMT2ItemUniqueSpecialMountRideTemplate | Unique | UNIQUE_3 (legacy enum value UNIQUE_SPECIAL_MOUNT_RIDE) | 3 | Placeholder; behavior TODO |
