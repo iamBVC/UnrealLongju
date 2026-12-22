@@ -140,6 +140,11 @@ namespace
 			// penetrating-hit rule without running a second damage calculation.
 			Result.Damage += Defense;
 		}
+		// Old CHARACTER::Damage adds POINT_MALL_ATTBONUS to the finished damage, 300 points at most.
+		if (const int32 AttackBonus = Attacker->GetItemApplyBonus(EMT2ItemBonusType::MallAttackBonus); AttackBonus > 0)
+		{
+			Result.Damage += FMath::Min(300.0f, FMath::FloorToFloat(Result.Damage * AttackBonus / 100.0f));
+		}
 
 		Result.DisplayType = bCritical && bPenetrating ? EMT2DamageDisplayType::CriticalPenetrating
 			: bCritical ? EMT2DamageDisplayType::Critical

@@ -8,12 +8,17 @@
 */
 
 #include "Loot/MT2LootTable.h"
+#include "Mobs/MT2Mob.h"
 #include "Items/MT2ItemUtils.h"
 
 namespace
 {
 	bool IsValidEntry(const FMT2LootTableEntry& Entry)
 	{
+		if (Entry.Kind == EMT2LootCrateRewardKind::Mobs)
+		{
+			return !Entry.Mobs.IsEmpty();
+		}
 		if (Entry.Kind != EMT2LootCrateRewardKind::Item)
 		{
 			return Entry.MaximumAmount > 0;
@@ -44,6 +49,7 @@ namespace
 		FMT2LootTableResult& Result = Results.AddDefaulted_GetRef();
 		Result.Kind = Entry.Kind;
 		Result.Amount = Amount;
+		Result.Mobs = Entry.Mobs;
 		if (Entry.Kind == EMT2LootCrateRewardKind::Item)
 		{
 			const UMT2ItemTemplate* Template = Entry.ItemTemplate.GetDefaultObject();

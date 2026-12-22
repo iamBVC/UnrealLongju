@@ -47,6 +47,7 @@ enum class EMT2LootCrateRewardKind : uint8
 {
 	Item,
 	Yang,
-	Experience
+	Experience,
+	Mobs
 };
 

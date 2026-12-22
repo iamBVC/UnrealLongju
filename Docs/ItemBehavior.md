@@ -263,6 +263,16 @@ These `USE_SPECIAL` items have native classes in `Source/Metin2/Items/Use`:
 | 27987 | `UMT2RandomRewardItemTemplate` | 50% stone piece, 45% nothing, 2% white, 2% blue, 1% blood pearl. |
 | 27996 | `UMT2RandomRewardItemTemplate` | Consumed without any effect; the original effect is commented out. |
 | 71092 | `UMT2PolymorphRemovalItemTemplate` | Ends the polymorph of the selected character, or of the user with no selection. Never consumed. |
+| 50011, 50023, 50024, 50025, 50031, 50032 | `UMT2RewardGroupItemTemplate` | Rolls the item's loot table. 50024 and 50032 are for women, 50025 and 50031 for men; the wrong sex keeps the item. |
+| 70201-70206 | `UMT2HairDyeItemTemplate` | Bleach restores the natural colour. A dye needs three levels since the last one, kept in the legacy quest flag. Refused with a hairstyle (shape 1001 or higher) or a worn hair costume. |
+| 50183, 50216 | `UMT2FestivalBonusItemTemplate` | 30 minutes of +10 movement speed, +5% damage and +10% experience, lost on death. A second 50183 restarts the timer; a second 50216 is refused. |
+
+The damage bonus is added to the finished hit, 300 points at most, for basic attacks and skills.
+
+A loot table row can release mobs as well as give items, Yang or experience. They appear within 5 m of
+the opener and attack. `-run=MT2ConfigureItemBehaviors -MobCratesOnly` refreshes the gift and treasure
+boxes that contain such rows. Slow, HP drain and poison outcomes are not supported; the Italian table
+has none.
 
 Amounts come from the item proto; the clam odds are hardcoded in the original and use its table for
 localized servers. With a full bag the clam stays closed, while the original drops the reward on the

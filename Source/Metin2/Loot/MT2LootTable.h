@@ -15,6 +15,8 @@
 #include "Items/MT2ItemTypes.h"
 #include "MT2LootTable.generated.h"
 
+class AMT2Mob;
+
 UENUM(BlueprintType)
 enum class EMT2LootRollMode : uint8
 {
@@ -42,6 +44,11 @@ struct METIN2_API FMT2LootTableEntry
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Loot")
 	EMT2LootCrateRewardKind Kind = EMT2LootCrateRewardKind::Item;
+
+	// Mobs that appear around the opener when Kind is Mobs, one element per mob. Soft, so that holding
+	// a crate does not load their meshes.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Loot")
+	TArray<TSoftClassPtr<AMT2Mob>> Mobs;
 
 	// Item count, Yang, or experience. Item rewards retain their authored bonuses and sockets.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Loot", meta = (ClampMin = "0"))
@@ -82,6 +89,9 @@ struct METIN2_API FMT2LootTableResult
 
 	UPROPERTY(BlueprintReadOnly, Category = "Loot")
 	int64 Amount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Loot")
+	TArray<TSoftClassPtr<AMT2Mob>> Mobs;
 };
 
 UCLASS(Blueprintable)

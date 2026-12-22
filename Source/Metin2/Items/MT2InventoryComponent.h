@@ -15,6 +15,9 @@
 #include "Items/MT2ItemTypes.h"
 #include "MT2InventoryComponent.generated.h"
 
+class AMT2Mob;
+class UMT2LootTable;
+struct FMT2LootTableResult;
 class UMT2ItemTemplate;
 class UMT2ItemAutoRecoveryTemplate;
 class UMT2Item;
@@ -64,6 +67,10 @@ public:
 	int32 AddItemSlotPartial(const FMT2ItemSlot& Item);
 
 	EMT2LootCrateOpenResult OpenLootCrate(int32 CrateSlot, int32 KeySlot = INDEX_NONE);
+
+	// Server-only. Rolls the table and hands every result to the owner: items that do not fit drop at
+	// their feet, mobs appear around them and attack. Returns what was rolled.
+	TArray<FMT2LootTableResult> GrantLootTable(const UMT2LootTable& LootTable);
 
 	// Server-only. Moves/swaps an item between two inventory slots.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory")
@@ -210,6 +217,7 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	void SpawnLootMobs(const TArray<TSoftClassPtr<AMT2Mob>>& MobClasses) const;
 	friend class FMT2AccessoryAuthorityTest;
 	friend class FMT2AccessoryWearTest;
 	bool bResolvingAccessory = false;

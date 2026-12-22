@@ -44,6 +44,7 @@
 #include "Items/Use/MT2ItemActionTemplate.h"
 #include "Items/MT2WorldItem.h"
 #include "Mobs/MT2Mob.h"
+#include "Mobs/MT2MobAIComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/MT2PlayerState.h"
 #include "Player/MT2PlayerController.h"
@@ -529,15 +530,30 @@ EMT2LootCrateOpenResult UMT2InventoryComponent::OpenLootCrate(int32 CrateSlot, i
 		ConsumeOne(KeySlot);
 	}
 	OnInventoryChanged.Broadcast();
+	GrantLootTable(*LootTable);
+	return EMT2LootCrateOpenResult::Success;
+}
 
+TArray<FMT2LootTableResult> UMT2InventoryComponent::GrantLootTable(const UMT2LootTable& LootTable)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority())
+	{
+		return {};
+	}
 	AMT2PlayerCharacter* MutableCharacter = Cast<AMT2PlayerCharacter>(GetOwner());
 	AMT2PlayerState* PlayerState = MutableCharacter
 		? MutableCharacter->GetPlayerState<AMT2PlayerState>() : nullptr;
 	const FString OwnerId = AMT2WorldItem::ResolvePlayerIdentity(PlayerState);
 	const FString OwnerName = PlayerState ? PlayerState->GetCharacterName() : FString();
 
-	for (const FMT2LootTableResult& Result : LootTable->Roll())
+	TArray<FMT2LootTableResult> Results = LootTable.Roll();
+	for (const FMT2LootTableResult& Result : Results)
 	{
+		if (Result.Kind == EMT2LootCrateRewardKind::Mobs)
+		{
+			SpawnLootMobs(Result.Mobs);
+			continue;
+		}
 		if (Result.Kind == EMT2LootCrateRewardKind::Yang)
 		{
 			if (PlayerState)
@@ -569,7 +585,48 @@ EMT2LootCrateOpenResult UMT2InventoryComponent::OpenLootCrate(int32 CrateSlot, i
 				UMT2GameplaySettings::Get().LootCrateOverflowOwnershipSeconds);
 		}
 	}
-	return EMT2LootCrateOpenResult::Success;
+	return Results;
+}
+
+void UMT2InventoryComponent::SpawnLootMobs(const TArray<TSoftClassPtr<AMT2Mob>>& MobClasses) const
+{
+	UWorld* World = GetWorld();
+	AMT2PlayerCharacter* Opener = Cast<AMT2PlayerCharacter>(GetOwner());
+	if (!World || !Opener)
+	{
+		return;
+	}
+	TArray<AMT2Mob*> Spawned;
+	for (const TSoftClassPtr<AMT2Mob>& SoftClass : MobClasses)
+	{
+		const TSubclassOf<AMT2Mob> MobClass = SoftClass.LoadSynchronous();
+		if (!MobClass)
+		{
+			continue;
+		}
+		// Legacy GiveItemFromSpecialItemGroup spawns within 500 units of the opener.
+		const FVector Location = AMT2Mob::FindGroundSpawnLocation(
+			World, MobClass, Opener->GetActorLocation(), FMath::FRandRange(150.0f, 500.0f), Opener);
+		FActorSpawnParameters Parameters;
+		Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+		if (AMT2Mob* Mob = World->SpawnActor<AMT2Mob>(
+			MobClass, Location, FRotator(0.0, FMath::FRandRange(0.0f, 360.0f), 0.0), Parameters))
+		{
+			Spawned.Add(Mob);
+		}
+	}
+	for (AMT2Mob* Mob : Spawned)
+	{
+		if (Spawned.Num() > 1)
+		{
+			Mob->SetSpawnGroupMembers(Spawned);
+		}
+		if (UMT2MobAIComponent* AI = Mob->GetMobAIComponent())
+		{
+			AI->SetForceAggressive(true);
+			AI->SetTargetActor(Opener);
+		}
+	}
 }
 
 bool UMT2InventoryComponent::MoveItem(int32 FromSlot, int32 ToSlot)

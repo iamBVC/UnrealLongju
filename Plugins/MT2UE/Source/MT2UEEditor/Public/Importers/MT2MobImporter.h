@@ -49,6 +49,8 @@ struct FMT2MobImportResult
 class FMT2MobImporter
 {
 public:
+	// Reads group.txt, keyed by group vnum, from the same places Discover does.
+	static TMap<int32, FMT2MetinSpawnGroup> LoadSpawnGroupTable(const FString& SourceRoot);
 	static bool ConfigureMetinSmoke(AMT2MetinStone* Stone, const FString& ScriptPath,
 		const FString& DestinationRoot, FString& OutError);
 	// bIncludeExisting: also list mobs whose Blueprint already exists (the importer widget's

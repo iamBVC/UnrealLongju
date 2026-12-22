@@ -8,6 +8,7 @@
 */
 
 #include "Importers/MT2MobImporter.h"
+#include "Importers/MT2LegacyTextFile.h"
 #include "Importers/MT2EffectImporter.h"
 #include "API/MT2ImportTypes.h"
 #include "Internationalization/Regex.h"
@@ -108,7 +109,7 @@ namespace
 	bool LoadSpawnGroups(const FString& Path, TMap<int32, FMT2MetinSpawnGroup>& OutGroups)
 	{
 		FString Content;
-		if (!FFileHelper::LoadFileToString(Content, *Path))
+		if (!LoadMT2LegacyTextFile(Content, Path))
 		{
 			return false;
 		}
@@ -1737,6 +1738,24 @@ int32 FMT2MobImporter::ImportNpcShops(
 	return ConfiguredShops;
 }
 
+TMap<int32, FMT2MetinSpawnGroup> FMT2MobImporter::LoadSpawnGroupTable(const FString& SourceRoot)
+{
+	TMap<int32, FMT2MetinSpawnGroup> SpawnGroups;
+	const TArray<FString> GroupCandidates = {
+		SourceRoot / UMT2PathSettings::Path(TEXT("Part_group")),
+		SourceRoot / UMT2PathSettings::Path(TEXT("Part_locale_en_group")),
+		UMT2PathSettings::Path(TEXT("Legacy_group"))
+	};
+	for (const FString& Candidate : GroupCandidates)
+	{
+		if (FPaths::FileExists(Candidate) && LoadSpawnGroups(Candidate, SpawnGroups))
+		{
+			break;
+		}
+	}
+	return SpawnGroups;
+}
+
 bool FMT2MobImporter::Discover(
 	const FString& SourceRoot,
 	const FString& DestinationRoot,
@@ -1748,24 +1767,10 @@ bool FMT2MobImporter::Discover(
 	OutRecords.Reset();
 	// Metin stones summon group.txt groups; load them once so each stone definition can carry its
 	// own candidate waves (see Docs/OldGameResearch/MetinStones.md).
-	TMap<int32, FMT2MetinSpawnGroup> SpawnGroups;
+	const TMap<int32, FMT2MetinSpawnGroup> SpawnGroups = LoadSpawnGroupTable(SourceRoot);
+	if (SpawnGroups.IsEmpty())
 	{
-		const TArray<FString> GroupCandidates = {
-			SourceRoot / UMT2PathSettings::Path(TEXT("Part_group")),
-			SourceRoot / UMT2PathSettings::Path(TEXT("Part_locale_en_group")),
-			UMT2PathSettings::Path(TEXT("Legacy_group"))
-		};
-		for (const FString& Candidate : GroupCandidates)
-		{
-			if (FPaths::FileExists(Candidate) && LoadSpawnGroups(Candidate, SpawnGroups))
-			{
-				break;
-			}
-		}
-		if (SpawnGroups.IsEmpty())
-		{
-			OutWarnings.Add(TEXT("group.txt not found; metin stones will have no spawn waves."));
-		}
+		OutWarnings.Add(TEXT("group.txt not found; metin stones will have no spawn waves."));
 	}
 
 	OutWarnings.Reset();

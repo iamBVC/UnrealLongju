@@ -63,13 +63,16 @@
 #include "Items/Templates/MT2ItemUsePotionContinueTemplate.h"
 #include "Items/Templates/MT2ItemWeaponTemplate.h"
 #include "Items/MT2ItemTemplateResolver.h"
+#include "Items/Use/MT2FestivalBonusItemTemplate.h"
 #include "Items/Use/MT2GrandMasterTrainingItemTemplate.h"
+#include "Items/Use/MT2HairDyeItemTemplate.h"
 #include "Items/Use/MT2HorseTrainingBookItemTemplate.h"
 #include "Items/Use/MT2KarmaIncreaseItemTemplate.h"
 #include "Items/Use/MT2KarmaRecoveryItemTemplate.h"
 #include "Items/Use/MT2PolymorphRemovalItemTemplate.h"
 #include "Items/Use/MT2RandomRewardItemTemplate.h"
 #include "Items/Use/MT2ResourceRefillItemTemplate.h"
+#include "Items/Use/MT2RewardGroupItemTemplate.h"
 #include "Items/Use/MT2SkillTrainingBookItemTemplate.h"
 #include "Skills/MT2SkillDefinition.h"
 #include "Skills/MT2SkillTypes.h"
@@ -110,6 +113,8 @@
 #include "UObject/SavePackage.h"
 #include "UObject/UObjectHash.h"
 #include "Importers/MT2ItemReferenceResolver.h"
+#include "Importers/MT2LegacyTextFile.h"
+#include "Importers/MT2MobImporter.h"
 
 namespace
 {
@@ -278,7 +283,7 @@ namespace
 			}
 		}
 		FString Content;
-		if (Path.IsEmpty() || !FFileHelper::LoadFileToString(Content, *Path))
+		if (Path.IsEmpty() || !LoadMT2LegacyTextFile(Content, Path))
 		{
 			Warnings.Add(TEXT("special_item_group.txt was not found; loot-crate rewards were not configured."));
 			return {};
@@ -305,6 +310,7 @@ namespace
 
 		TArray<FString> Lines;
 		Content.ParseIntoArrayLines(Lines, false);
+		const TMap<int32, FMT2MetinSpawnGroup> MobGroups = FMT2MobImporter::LoadSpawnGroupTable(SourceRoot);
 		int32 UnsupportedSpecialRows = 0;
 		for (FString Line : Lines)
 		{
@@ -346,15 +352,7 @@ namespace
 
 			EMT2LootCrateRewardKind RewardKind = EMT2LootCrateRewardKind::Item;
 			int32 RewardVnum = 0;
-			bool bNonAsciiRewardName = false;
-			for (const TCHAR Character : Tokens[1])
-			{
-				if (Character > 127)
-				{
-					bNonAsciiRewardName = true;
-					break;
-				}
-			}
+			TArray<int32> MobVnums;
 			if (Tokens[1].IsNumeric())
 			{
 				RewardVnum = FCString::Atoi(*Tokens[1]);
@@ -373,31 +371,48 @@ namespace
 			{
 				RewardVnum = *NamedVnum;
 			}
-			else if (bNonAsciiRewardName)
-			{
-				// This legacy table has exactly two localized pseudo-items: money and experience.
-				// Money was handled above, so the remaining localized token is experience.
-				RewardKind = EMT2LootCrateRewardKind::Experience;
-			}
 			else
 			{
 				const FString SpecialName = Tokens[1].ToLower();
-				if (SpecialName == TEXT("mob") || SpecialName == TEXT("group") ||
-					SpecialName == TEXT("slow") || SpecialName == TEXT("drain_hp") ||
+				if (SpecialName == TEXT("mob"))
+				{
+					MobVnums.Add(FCString::Atoi(*Tokens[2]));
+				}
+				else if (SpecialName == TEXT("group"))
+				{
+					if (const FMT2MetinSpawnGroup* MobGroup = MobGroups.Find(FCString::Atoi(*Tokens[2])))
+					{
+						for (const FMT2MetinSpawnEntry& Member : MobGroup->Entries)
+						{
+							for (int32 Copy = 0; Copy < Member.Count; ++Copy) MobVnums.Add(Member.MobVnum);
+						}
+					}
+					else
+					{
+						Warnings.Add(FString::Printf(TEXT("%d: mob group %s was not found."), CurrentVnum, *Tokens[2]));
+						continue;
+					}
+				}
+				else if (SpecialName == TEXT("slow") || SpecialName == TEXT("drain_hp") ||
 					SpecialName == TEXT("poison"))
 				{
 					++UnsupportedSpecialRows;
 					continue;
 				}
-				// The legacy Korean EXP token may arrive as narrow replacement characters,
-				// depending on the host ANSI codepage. All other named entries resolved above.
-				RewardKind = EMT2LootCrateRewardKind::Experience;
+				if (MobVnums.IsEmpty())
+				{
+					Warnings.Add(FString::Printf(TEXT("%d: reward '%s' matches no item; row skipped."), CurrentVnum, *Tokens[1]));
+					continue;
+				}
+				RewardKind = EMT2LootCrateRewardKind::Mobs;
 			}
 
 			FMT2ImportedLootCrateReward& Reward = Current.Rewards.AddDefaulted_GetRef();
 			Reward.Kind = RewardKind;
 			Reward.Vnum = RewardVnum;
-			Reward.Count = FMath::Max<int64>(FCString::Atoi64(*Tokens[2]), 1);
+			Reward.Count = RewardKind == EMT2LootCrateRewardKind::Mobs
+				? 1 : FMath::Max<int64>(FCString::Atoi64(*Tokens[2]), 1);
+			Reward.MobVnums = MoveTemp(MobVnums);
 			Reward.Weight = FMath::Max(FCString::Atoi(*Tokens[3]), 0);
 			Reward.RarePercent = Tokens.Num() > 4
 				? FMath::Clamp(FCString::Atoi(*Tokens[4]), 0, 100) : 0;
@@ -409,7 +424,7 @@ namespace
 		if (UnsupportedSpecialRows > 0)
 		{
 			Warnings.Add(FString::Printf(
-				TEXT("Skipped %d unsupported special_item_group outcomes (mob/group or status effects)."),
+				TEXT("Skipped %d unsupported special_item_group outcomes (status effects)."),
 				UnsupportedSpecialRows));
 		}
 		return Result;
@@ -1511,6 +1526,32 @@ namespace
 			{
 				PopulateTrainingBook(DestinationRoot, Definition, *Training);
 			}
+			if (auto* Gift = Cast<UMT2RewardGroupItemTemplate>(Defaults))
+			{
+				// Legacy char_item.cpp: rose 50024 and candy 50032 refuse men, chocolate 50025 and rose 50031 refuse women.
+				const bool bForWomen = Definition.Vnum == 50024 || Definition.Vnum == 50032;
+				Gift->bRestrictSex = bForWomen || Definition.Vnum == 50025 || Definition.Vnum == 50031;
+				Gift->RequiredSex = bForWomen ? EMT2CharacterSex::Female : EMT2CharacterSex::Male;
+			}
+			if (auto* Dye = Cast<UMT2HairDyeItemTemplate>(Defaults))
+			{
+				Dye->HairShape = Definition.Vnum - 70201;
+			}
+			if (auto* Festival = Cast<UMT2FestivalBonusItemTemplate>(Defaults))
+			{
+				auto Value = [&Definition](int32 Index)
+				{
+					return Definition.Values.IsValidIndex(Index) ? FMath::Max(Definition.Values[Index], 0) : 0;
+				};
+				const bool bNogPouch = Definition.Vnum == 50216;
+				Festival->EffectIdentity = FMT2AffectIdentifier::FromBuiltin(
+					bNogPouch ? EMT2BuiltinAffect::NoGoodAbility : EMT2BuiltinAffect::RamadanAbility);
+				Festival->DurationSeconds = Value(0);
+				Festival->MovementSpeed = Value(1);
+				Festival->AttackPercent = Value(2);
+				Festival->ExperiencePercent = Value(3);
+				Festival->bRejectWhileActive = bNogPouch;
+			}
 			if (auto* Refill = Cast<UMT2ResourceRefillItemTemplate>(Defaults))
 			{
 				Refill->Resource = Definition.Vnum == 50020 ? EMT2RefillResource::Health
@@ -2298,7 +2339,8 @@ bool FMT2ItemImporter::Import(
 
 	for (const FMT2ItemImportRecord& Record : Records)
 	{
-		if (Record.Definition.ItemType != EMT2ItemType::TreasureBox && Record.Definition.ItemType != EMT2ItemType::GiftBox)
+		const bool bRewardGroupItem = ResolveLegacyDirectUseClass(Record.Definition) == UMT2RewardGroupItemTemplate::StaticClass();
+		if (!bRewardGroupItem && Record.Definition.ItemType != EMT2ItemType::TreasureBox && Record.Definition.ItemType != EMT2ItemType::GiftBox)
 		{
 			continue;
 		}
@@ -2307,7 +2349,10 @@ bool FMT2ItemImporter::Import(
 		UMT2ItemLootCrateTemplate* CrateDefaults = CrateBlueprint
 			? Cast<UMT2ItemLootCrateTemplate>(CrateBlueprint->GeneratedClass->GetDefaultObject())
 			: nullptr;
-		if (!CrateDefaults)
+		UMT2RewardGroupItemTemplate* GroupDefaults = bRewardGroupItem && CrateBlueprint
+			? Cast<UMT2RewardGroupItemTemplate>(CrateBlueprint->GeneratedClass->GetDefaultObject())
+			: nullptr;
+		if (!CrateDefaults && !GroupDefaults)
 		{
 			continue;
 		}
@@ -2337,6 +2382,16 @@ bool FMT2ItemImporter::Import(
 			Entry.Weight = ImportedReward.Weight;
 			Entry.KillAverage = 1;
 			Entry.RareAttributeChancePercent = ImportedReward.RarePercent;
+			if (ImportedReward.Kind == EMT2LootCrateRewardKind::Mobs)
+			{
+				for (const int32 MobVnum : ImportedReward.MobVnums)
+				{
+					const TSoftClassPtr<AMT2Mob>* MobClass = VnumRegistry ? VnumRegistry->GetMobClasses().Find(MobVnum) : nullptr;
+					if (MobClass) Entry.Mobs.Add(*MobClass);
+					else OutResult.Errors.Add(FString::Printf(
+						TEXT("%d: reward mob %d has no imported Blueprint."), Record.Definition.Vnum, MobVnum));
+				}
+			}
 			if (ImportedReward.Kind != EMT2LootCrateRewardKind::Item)
 			{
 				LootDefaults->Rewards.Add(MoveTemp(Entry));
@@ -2364,9 +2419,17 @@ bool FMT2ItemImporter::Import(
 		FKismetEditorUtilities::CompileBlueprint(LootBlueprint);
 		LootBlueprint->MarkPackageDirty();
 
-		CrateDefaults->Modify();
-		CrateDefaults->LootTable =
-			TSubclassOf<UMT2LootTable>(LootBlueprint->GeneratedClass.Get());
+		const TSubclassOf<UMT2LootTable> LootClass(LootBlueprint->GeneratedClass.Get());
+		if (GroupDefaults)
+		{
+			GroupDefaults->Modify();
+			GroupDefaults->LootTable = LootClass;
+		}
+		else
+		{
+			CrateDefaults->Modify();
+			CrateDefaults->LootTable = LootClass;
+		}
 		FKismetEditorUtilities::CompileBlueprint(CrateBlueprint);
 		CrateBlueprint->MarkPackageDirty();
 		PackagesToSave.AddUnique(CrateBlueprint->GetOutermost());
@@ -2408,6 +2471,9 @@ UClass* FMT2ItemImporter::ResolveLegacyDirectUseClass(const FMT2ItemDefinition& 
 	case 50020: case 50021: case 50022: return UMT2ResourceRefillItemTemplate::StaticClass();
 	case 27987: case 27996: return UMT2RandomRewardItemTemplate::StaticClass();
 	case 71092: return UMT2PolymorphRemovalItemTemplate::StaticClass();
+	case 50011: case 50023: case 50024: case 50025: case 50031: case 50032: return UMT2RewardGroupItemTemplate::StaticClass();
+	case 50183: case 50216: return UMT2FestivalBonusItemTemplate::StaticClass();
+	case 70201: case 70202: case 70203: case 70204: case 70205: case 70206: return UMT2HairDyeItemTemplate::StaticClass();
 	case 71107: return UMT2KarmaIncreaseItemTemplate::StaticClass();
 	case 50060: return UMT2HorseTrainingBookItemTemplate::StaticClass();
 	case 50061: case 50301: case 50302: case 50303: case 50304: case 50305: case 50306:

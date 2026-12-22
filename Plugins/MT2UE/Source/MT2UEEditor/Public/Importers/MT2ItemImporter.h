@@ -20,6 +20,8 @@ struct FMT2ImportedLootCrateReward
 	int64 Count = 0;
 	int32 Weight = 0;
 	int32 RarePercent = 0;
+	// Mobs rewards: one VNUM per mob, repeats included.
+	TArray<int32> MobVnums;
 };
 
 struct FMT2ItemImportRecord
