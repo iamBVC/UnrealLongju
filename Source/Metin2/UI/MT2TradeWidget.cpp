@@ -152,7 +152,7 @@ void UMT2TradeWidget::HandleOwnSlotClicked(int32 Index, EMT2InventorySlotKind)
 {
 	UMT2TradeComponent* Trade = BoundTrade.Get(); ULocalPlayer* LP = GetOwningLocalPlayer();
 	UMT2CursorCarrySubsystem* Carry = LP ? LP->GetSubsystem<UMT2CursorCarrySubsystem>() : nullptr;
-	if (Trade && Carry && Carry->GetCarryKind() == EMT2CarryKind::InventoryItem)
+	if (Trade && Carry && (Carry->GetCarryKind() == EMT2CarryKind::InventoryItem || Carry->GetCarryKind() == EMT2CarryKind::DragonSoul))
 	{
 		Trade->ServerSetOfferSlot(Index, Carry->GetCarryPayload()); Carry->EndCarry();
 	}

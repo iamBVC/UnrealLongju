@@ -89,10 +89,12 @@ Grand-master learning has gameplay logic, but quests using it can still depend o
 
 Quest flags are signed 32-bit, including stored timestamps; the 2038 limitation remains. `is_test_server()` returns false, so test-only branches are disabled.
 
+`ds.give_qualification`, `ds.is_qualified` (a number, as in Lua) and `ds.open_refine_window` are bound. `drop_gamble_with_flag` follows `questlib.lua`: 10% unless the event flag holds 1 to 100. The quests `dragon_soul` and `dragon_soul_refine` convert completely.
+
 ## Remaining gameplay work
 
 - Remaining dungeon bindings, cross-process entry/continuation and configured room layouts for additional dungeons.
-- Dragon Soul qualification/refinement, pets, marriage, guild wars/buildings, forked-road events and remaining horse APIs.
+- Pets, marriage, guild wars/buildings, forked-road events and remaining horse APIs.
 - Cube, safebox/mall and unresolved quest/UI integration.
 - Placeholder bindings such as polymorph, marriage/engagement and wear/part queries. Review each binding's actual return behavior instead of assuming name registration means parity.
 - Dialogue/broadcast ownership, cross-map entity identity/relevancy and persistence/reconnect behavior.

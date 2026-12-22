@@ -21,6 +21,7 @@
 #include "Player/MT2PlayerTypes.h"
 #include "Stats/MT2StatTypes.h"
 #include "Skills/MT2SkillTypes.h"
+#include "Items/DragonSoul/MT2DragonSoulTypes.h"
 #include "MT2PlayerState.generated.h"
 
 class UAbilitySystemComponent;
@@ -311,6 +312,8 @@ public:
 	bool ConsumePendingStatusEffects(TArray<FMT2StatusEffect>& OutEffects);
 	bool ConsumePendingInventory(
 		TArray<FMT2ItemSlot>& OutSlots, TArray<FMT2ItemSlot>& OutEquipment);
+	// Goes with the inventory: both are staged and taken together.
+	void ConsumePendingDragonSouls(TArray<FMT2DragonSoulStone>& OutBag, TArray<FMT2ItemSlot>& OutSets);
 
 	// Called after the persistent inventory is restored. Grants Project Settings startup items once
 	// and immediately persists both the items and the completion flag in the same player save.
@@ -561,6 +564,8 @@ private:
 	bool bHasPendingRestoredStatusEffects = false;
 	TArray<FMT2ItemSlot> PendingInventorySlots;
 	TArray<FMT2ItemSlot> PendingEquipmentSlots;
+	TArray<FMT2DragonSoulStone> PendingDragonSouls;
+	TArray<FMT2ItemSlot> PendingDragonSoulSets;
 	bool bHasPendingInventory = false;
 	bool bStartingItemsGranted = false;
 	TArray<FDelegateHandle> PersistentAttributeHandles;

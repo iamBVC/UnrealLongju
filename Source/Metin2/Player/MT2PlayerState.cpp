@@ -8,6 +8,8 @@
 */
 
 #include "Player/MT2PlayerState.h"
+#include "Items/DragonSoul/MT2DragonSoulComponent.h"
+#include "Items/Templates/MT2ItemDragonSoulTemplate.h"
 #include "Items/Templates/MT2ItemAutoRecoveryTemplate.h"
 #include "Items/Templates/MT2ItemFishTemplate.h"
 #include "Items/Templates/MT2ItemMetinStoneTemplate.h"
@@ -1131,103 +1133,115 @@ FString AMT2PlayerState::CapturePersistentStateJson_Implementation() const
 		if (const UMT2InventoryComponent* Inventory = Player->GetInventoryComponent())
 		{
 			bInventoryReadable = true;
-			auto AppendItems = [this, Inventory, &ItemValues](const TArray<FMT2ItemSlot>& Items, int32 Container)
+			const UMT2DragonSoulComponent* DragonSouls = Player->GetDragonSoulComponent();
+			// Containers: 0 bag, 1 equipment, 2 Dragon Soul bag cells, 3 Dragon Soul sets.
+			auto AppendItem = [this, Inventory, DragonSouls, &ItemValues](const FMT2ItemSlot& Source, int32 Container, int32 SlotIndex)
 			{
-				for (int32 SlotIndex = 0; SlotIndex < Items.Num(); ++SlotIndex)
+				if (Source.IsEmpty()) return;
+				TSharedRef<FJsonObject> Item = MakeShared<FJsonObject>();
+				Item->SetNumberField(TEXT("container"), Container);
+				Item->SetNumberField(TEXT("slot"), SlotIndex);
+				Item->SetNumberField(TEXT("vnum"), Source.Vnum);
+				Item->SetNumberField(TEXT("count"), Source.Count);
+				Item->SetNumberField(TEXT("realtime_expires_at"), static_cast<double>(Source.RealtimeExpiresAt));
+				const UMT2ItemTemplate* Template = MT2ItemUtils::ResolveTemplate(this, Source.Vnum);
+				const bool bFishingSockets = Template && (Template->IsA<UMT2ItemRodTemplate>() || Template->IsA<UMT2ItemFishTemplate>() || Template->IsA<UMT2ItemPickTemplate>());
+				const bool bNumericSockets = MT2ItemUtils::UsesNumericSockets(Template);
+				const bool bAccessory = MT2AccessorySockets::IsAccessory(Template);
+				auto Accessory = Container == 1 ? Inventory->GetEffectiveAccessoryState(SlotIndex)
+					: MT2AccessorySockets::Normalize(Source.GetAccessorySockets());
+				// Legacy persistence stores whole seconds: never grant a fresh fraction on reload.
+				if (Accessory.WearFraction > 0 && Accessory.RemainingSeconds > 0) { --Accessory.RemainingSeconds; }
+				// Legacy unique items: socket 2 counts the minutes left, socket 1 the seconds left of the first.
+				const bool bWearTimed = MT2ItemUtils::GetWearDuration(Template) > 0;
+				const bool bDragonSoul = Template && Template->IsA<UMT2ItemDragonSoulTemplate>();
+				const int32 WearSeconds = !bWearTimed ? 0 : FMath::CeilToInt32(Container == 1
+					? Inventory->GetEffectiveWearSeconds(SlotIndex) : Source.RemainingWearSeconds);
+				for (int32 SocketIndex = 0; SocketIndex < 3; ++SocketIndex)
 				{
-					if (Items[SlotIndex].IsEmpty()) continue;
-					TSharedRef<FJsonObject> Item = MakeShared<FJsonObject>();
-					Item->SetNumberField(TEXT("container"), Container);
-					Item->SetNumberField(TEXT("slot"), SlotIndex);
-					Item->SetNumberField(TEXT("vnum"), Items[SlotIndex].Vnum);
-					Item->SetNumberField(TEXT("count"), Items[SlotIndex].Count);
-					Item->SetNumberField(TEXT("realtime_expires_at"), static_cast<double>(Items[SlotIndex].RealtimeExpiresAt));
-					const UMT2ItemTemplate* Template = MT2ItemUtils::ResolveTemplate(this, Items[SlotIndex].Vnum);
-					const bool bFishingSockets = Template && (Template->IsA<UMT2ItemRodTemplate>() || Template->IsA<UMT2ItemFishTemplate>() || Template->IsA<UMT2ItemPickTemplate>());
-					const bool bNumericSockets = MT2ItemUtils::UsesNumericSockets(Template);
-					const bool bAccessory = MT2AccessorySockets::IsAccessory(Template);
-					auto Accessory = Container == 1 ? Inventory->GetEffectiveAccessoryState(SlotIndex)
-						: MT2AccessorySockets::Normalize(Items[SlotIndex].GetAccessorySockets());
-					// Legacy persistence stores whole seconds: never grant a fresh fraction on reload.
-					if (Accessory.WearFraction > 0 && Accessory.RemainingSeconds > 0) { --Accessory.RemainingSeconds; }
-					// Legacy unique items: socket 2 counts the minutes left, socket 1 the seconds left of the first.
-					const bool bWearTimed = MT2ItemUtils::GetWearDuration(Template) > 0;
-					const int32 WearSeconds = !bWearTimed ? 0 : FMath::CeilToInt32(Container == 1
-						? Inventory->GetEffectiveWearSeconds(SlotIndex) : Items[SlotIndex].RemainingWearSeconds);
-					for (int32 SocketIndex = 0; SocketIndex < 3; ++SocketIndex)
+					int32 StoredSocket = 0;
+					if (bDragonSoul)
 					{
-						int32 StoredSocket = 0;
-						if (bWearTimed)
-						{
-							const int32 Minutes = (WearSeconds + 59) / 60;
-							StoredSocket = SocketIndex == 2 ? Minutes
-								: SocketIndex == 1 && Minutes > 0 ? WearSeconds - (Minutes - 1) * 60 : 0;
-						}
-						else if (bNumericSockets)
-						{
-							StoredSocket = MT2ItemUtils::GetNumericSocket(Items[SlotIndex], SocketIndex);
-						}
-						else if (bAccessory)
-						{
-							StoredSocket = SocketIndex == 0 ? Accessory.CurrentGrade : SocketIndex == 1 ? Accessory.MaximumGrade : Accessory.RemainingSeconds;
-						}
-						else if (bFishingSockets)
-						{
-							StoredSocket = MT2ItemUtils::GetNumericSocket(Items[SlotIndex], SocketIndex);
-						}
-						else if (Items[SlotIndex].GetAutoRecoveryState().MaximumAmount > 0)
-						{
-							StoredSocket = SocketIndex == 0
-								? (Items[SlotIndex].GetAutoRecoveryState().bActive ? 1 : 0)
-								: SocketIndex == 1
-								? Items[SlotIndex].GetAutoRecoveryState().MaximumAmount -
-									Items[SlotIndex].GetAutoRecoveryState().RemainingAmount
-								: Items[SlotIndex].GetAutoRecoveryState().MaximumAmount;
-						}
-						else if (SocketIndex == 0)
-						{
-							StoredSocket = Items[SlotIndex].GetSkillVnum();
-						}
-						if (!bNumericSockets && !bAccessory && !bFishingSockets && StoredSocket == 0 &&
-							Items[SlotIndex].GetMetinSockets().IsValidIndex(SocketIndex))
-						{
-							const FMT2MetinSocket& Socket =
-								Items[SlotIndex].GetMetinSockets()[SocketIndex];
-							const UMT2ItemMetinStoneTemplate* Stone =
-								Socket.Stone.GetDefaultObject();
-							StoredSocket = Stone ? Stone->Vnum
-								: (Socket.Type == EMT2MetinSocketType::Gold ? 2 : 1);
-							if (Stone && Socket.Type == EMT2MetinSocketType::Gold)
-							{
-								StoredSocket = -StoredSocket;
-							}
-						}
-						Item->SetNumberField(
-							FString::Printf(TEXT("socket_%d"), SocketIndex),
-							StoredSocket);
+						// Zero is a stone without time left. It stays usable for refining and charging.
+						StoredSocket = SocketIndex != 0 ? 0 : FMath::CeilToInt32(Container == 3
+							? DragonSouls->GetRemainingSeconds(UMT2DragonSoulComponent::SetSlotBase + SlotIndex) : Source.RemainingWearSeconds);
 					}
-					int32 NormalIndex = 0;
-					int32 RareIndex = 0;
-					for (const FMT2ItemBonus& Bonus : Items[SlotIndex].GetBonuses())
+					else if (bWearTimed)
 					{
-						// Typed zero bonuses still occupy legacy slots and must survive saves.
-						if (Bonus.Type == EMT2ItemBonusType::None) continue;
-						const bool bRare = Bonus.Kind == EMT2ItemBonusKind::Rare;
-						int32& BonusIndex = bRare ? RareIndex : NormalIndex;
-						const int32 Limit = bRare ? 2 : 5;
-						if (BonusIndex >= Limit) continue;
-						const FString Prefix = bRare ? TEXT("rare_bonus") : TEXT("bonus");
-						Item->SetNumberField(
-							FString::Printf(TEXT("%s_type_%d"), *Prefix, BonusIndex),
-							Bonus.GetTypeId());
-						Item->SetNumberField(FString::Printf(TEXT("%s_value_%d"), *Prefix, BonusIndex), Bonus.Value);
-						++BonusIndex;
+						const int32 Minutes = (WearSeconds + 59) / 60;
+						StoredSocket = SocketIndex == 2 ? Minutes
+							: SocketIndex == 1 && Minutes > 0 ? WearSeconds - (Minutes - 1) * 60 : 0;
 					}
-					ItemValues.Add(MakeShared<FJsonValueObject>(Item));
+					else if (bNumericSockets)
+					{
+						StoredSocket = MT2ItemUtils::GetNumericSocket(Source, SocketIndex);
+					}
+					else if (bAccessory)
+					{
+						StoredSocket = SocketIndex == 0 ? Accessory.CurrentGrade : SocketIndex == 1 ? Accessory.MaximumGrade : Accessory.RemainingSeconds;
+					}
+					else if (bFishingSockets)
+					{
+						StoredSocket = MT2ItemUtils::GetNumericSocket(Source, SocketIndex);
+					}
+					else if (Source.GetAutoRecoveryState().MaximumAmount > 0)
+					{
+						StoredSocket = SocketIndex == 0
+							? (Source.GetAutoRecoveryState().bActive ? 1 : 0)
+							: SocketIndex == 1
+							? Source.GetAutoRecoveryState().MaximumAmount -
+								Source.GetAutoRecoveryState().RemainingAmount
+							: Source.GetAutoRecoveryState().MaximumAmount;
+					}
+					else if (SocketIndex == 0)
+					{
+						StoredSocket = Source.GetSkillVnum();
+					}
+					if (!bNumericSockets && !bAccessory && !bFishingSockets && StoredSocket == 0 &&
+						Source.GetMetinSockets().IsValidIndex(SocketIndex))
+					{
+						const FMT2MetinSocket& Socket =
+							Source.GetMetinSockets()[SocketIndex];
+						const UMT2ItemMetinStoneTemplate* Stone =
+							Socket.Stone.GetDefaultObject();
+						StoredSocket = Stone ? Stone->Vnum
+							: (Socket.Type == EMT2MetinSocketType::Gold ? 2 : 1);
+						if (Stone && Socket.Type == EMT2MetinSocketType::Gold)
+						{
+							StoredSocket = -StoredSocket;
+						}
+					}
+					Item->SetNumberField(
+						FString::Printf(TEXT("socket_%d"), SocketIndex),
+						StoredSocket);
 				}
+				int32 NormalIndex = 0;
+				int32 RareIndex = 0;
+				for (const FMT2ItemBonus& Bonus : Source.GetBonuses())
+				{
+					// Typed zero bonuses still occupy legacy slots and must survive saves.
+					if (Bonus.Type == EMT2ItemBonusType::None) continue;
+					const bool bRare = Bonus.Kind == EMT2ItemBonusKind::Rare;
+					int32& BonusIndex = bRare ? RareIndex : NormalIndex;
+					const int32 Limit = bRare ? 2 : 5;
+					if (BonusIndex >= Limit) continue;
+					const FString Prefix = bRare ? TEXT("rare_bonus") : TEXT("bonus");
+					Item->SetNumberField(
+						FString::Printf(TEXT("%s_type_%d"), *Prefix, BonusIndex),
+						Bonus.GetTypeId());
+					Item->SetNumberField(FString::Printf(TEXT("%s_value_%d"), *Prefix, BonusIndex), Bonus.Value);
+					++BonusIndex;
+				}
+				ItemValues.Add(MakeShared<FJsonValueObject>(Item));
+			};
+			auto AppendItems = [&AppendItem](const TArray<FMT2ItemSlot>& Items, int32 Container)
+			{
+				for (int32 SlotIndex = 0; SlotIndex < Items.Num(); ++SlotIndex) { AppendItem(Items[SlotIndex], Container, SlotIndex); }
 			};
 			AppendItems(Inventory->GetSlots(), 0);
 			AppendItems(Inventory->GetEquipment(), 1);
+			for (const FMT2DragonSoulStone& Stone : DragonSouls->GetBag()) { AppendItem(Stone.Item, 2, Stone.Cell); }
+			AppendItems(DragonSouls->GetSets(), 3);
 		}
 	}
 	if (bInventoryReadable)
@@ -1593,6 +1607,9 @@ bool AMT2PlayerState::ApplyPersistentStateJson_Implementation(const FString& Pay
 	{
 		PendingInventorySlots.SetNum(UMT2InventoryComponent::SlotCount);
 		PendingEquipmentSlots.SetNum(UMT2InventoryComponent::EquipmentCount);
+		PendingDragonSouls.Reset();
+		PendingDragonSoulSets.Reset();
+		PendingDragonSoulSets.SetNum(UMT2DragonSoulComponent::SetCount * UMT2DragonSoulComponent::SlotsPerSet);
 		for (const TSharedPtr<FJsonValue>& ItemValue : *Items)
 		{
 			const TSharedPtr<FJsonObject> Item = ItemValue.IsValid() ? ItemValue->AsObject() : nullptr;
@@ -1617,7 +1634,12 @@ bool AMT2PlayerState::ApplyPersistentStateJson_Implementation(const FString& Pay
 			const UMT2ItemTemplate* ItemTemplate = ItemTemplateClass.GetDefaultObject();
 			Slot.Template = ItemTemplateClass;
 			MT2ItemUtils::NormalizeNumericSockets(Slot, ItemTemplate);
-			if (MT2ItemUtils::GetWearDuration(ItemTemplate) > 0)
+			const bool bDragonSoul = ItemTemplate && ItemTemplate->IsA<UMT2ItemDragonSoulTemplate>();
+			if (bDragonSoul)
+			{
+				Slot.RemainingWearSeconds = FMath::Max(ReadInteger(TEXT("socket_0")), 0);
+			}
+			else if (MT2ItemUtils::GetWearDuration(ItemTemplate) > 0)
 			{
 				// Zero minutes: saved before items wore out, so RestoreItems starts the full duration.
 				if (const int32 Minutes = ReadInteger(TEXT("socket_2")); Minutes > 0)
@@ -1708,7 +1730,18 @@ bool AMT2PlayerState::ApplyPersistentStateJson_Implementation(const FString& Pay
 				Bonus.Kind = EMT2ItemBonusKind::Rare;
 				if (Bonus.Type != EMT2ItemBonusType::None) Slot.EditBonuses().Add(Bonus);
 			}
-			if (Container == 0 && PendingInventorySlots.IsValidIndex(SlotIndex)) PendingInventorySlots[SlotIndex] = Slot;
+			if (bDragonSoul)
+			{
+				if (Container == 3 && PendingDragonSoulSets.IsValidIndex(SlotIndex)) { PendingDragonSoulSets[SlotIndex] = Slot; }
+				else
+				{
+					// Stones that were saved in the normal bag or equipment get a cell when they are restored.
+					FMT2DragonSoulStone& Stone = PendingDragonSouls.AddDefaulted_GetRef();
+					Stone.Cell = Container == 2 ? SlotIndex : INDEX_NONE;
+					Stone.Item = Slot;
+				}
+			}
+			else if (Container == 0 && PendingInventorySlots.IsValidIndex(SlotIndex)) PendingInventorySlots[SlotIndex] = Slot;
 			else if (Container == 1 && PendingEquipmentSlots.IsValidIndex(SlotIndex)) PendingEquipmentSlots[SlotIndex] = Slot;
 		}
 		bHasPendingInventory = true;
@@ -1831,6 +1864,12 @@ bool AMT2PlayerState::ConsumePendingInventory(
 	OutEquipment = MoveTemp(PendingEquipmentSlots);
 	bHasPendingInventory = false;
 	return true;
+}
+
+void AMT2PlayerState::ConsumePendingDragonSouls(TArray<FMT2DragonSoulStone>& OutBag, TArray<FMT2ItemSlot>& OutSets)
+{
+	OutBag = MoveTemp(PendingDragonSouls);
+	OutSets = MoveTemp(PendingDragonSoulSets);
 }
 
 bool AMT2PlayerState::GrantStartingItemsIfNeeded(AMT2PlayerCharacter* Character)

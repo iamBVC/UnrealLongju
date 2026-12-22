@@ -47,6 +47,7 @@
 #include "UI/MT2EquipmentPanelWidget.h"
 #include "UI/MT2InventoryGridWidget.h"
 #include "UI/MT2ItemDropDialogWidget.h"
+#include "UI/MT2DragonSoulRefineWidget.h"
 #include "UI/MT2TitleBarWidget.h"
 
 namespace
@@ -115,6 +116,7 @@ void UMT2InventoryWidget::NativeConstruct()
 	EquipmentPanelWidget->OnSlotRightClicked.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleEquipSlotRightClicked);
 	EquipmentPanelWidget->OnSlotDragStarted.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleSlotDragStarted);
 	EquipmentPanelWidget->OnSlotDropped.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleSlotDropped);
+	EquipmentPanelWidget->OnDragonSoulClicked.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleDragonSoulClicked);
 	InventoryGridWidget->InitializeGrid(5, 9, 0);
 	InventoryGridWidget->OnSlotClicked.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleSlotClicked);
 	InventoryGridWidget->OnSlotRightClicked.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleGridSlotRightClicked);
@@ -247,6 +249,10 @@ void UMT2InventoryWidget::HandleYangChanged(int64 OldYang, int64 NewYang)
 void UMT2InventoryWidget::HandleCloseClicked() { SetVisibility(ESlateVisibility::Collapsed); }
 void UMT2InventoryWidget::HandlePageOneClicked() { SetInventoryPage(0); }
 void UMT2InventoryWidget::HandlePageTwoClicked() { SetInventoryPage(1); }
+void UMT2InventoryWidget::HandleDragonSoulClicked()
+{
+	if (AMT2PlayerCharacter* Player = GetOwningMT2Character()) { Player->ToggleDragonSoulWindow(); }
+}
 void UMT2InventoryWidget::HandlePageThreeClicked() { SetInventoryPage(2); }
 void UMT2InventoryWidget::HandlePageFourClicked() { SetInventoryPage(3); }
 void UMT2InventoryWidget::HandleSlotClicked(int32 SlotIndex, EMT2InventorySlotKind SlotKind)
@@ -408,6 +414,9 @@ void UMT2InventoryWidget::HandleGridSlotRightClicked(int32 SlotIndex, EMT2Invent
 			return;
 		}
 
+		if (UMT2DragonSoulRefineWidget* Refinement = Player->GetDragonSoulRefineWidget();
+			Refinement && Refinement->IsOpen() && Refinement->AddBean(SlotIndex)) { return; }
+
 		const UMT2ItemTemplate* Template = ResolveItemTemplate(SlotIndex, SlotKind);
 		if (Cast<UMT2ItemLootCrateTemplate>(Template))
 		{
@@ -554,15 +563,11 @@ void UMT2InventoryWidget::OpenDropDialogForSlot(int32 SlotIndex)
 {
 	UMT2InventoryComponent* Inventory = ResolveInventoryComponent();
 	APlayerController* PlayerController = GetOwningPlayer();
-	if (!Inventory || !PlayerController || !Inventory->GetSlots().IsValidIndex(SlotIndex))
+	if (!Inventory || !PlayerController || !Inventory->FindItem(SlotIndex))
 	{
 		return;
 	}
-	const FMT2ItemSlot& ItemSlotData = Inventory->GetSlots()[SlotIndex];
-	if (ItemSlotData.IsEmpty())
-	{
-		return;
-	}
+	const FMT2ItemSlot& ItemSlotData = *Inventory->FindItem(SlotIndex);
 
 	if (!DropDialogWidget)
 	{

@@ -53,6 +53,7 @@ private:
 	UFUNCTION() void HandlePageOneClicked();
 	UFUNCTION() void HandlePageTwoClicked();
 	UFUNCTION() void HandlePageThreeClicked();
+	UFUNCTION() void HandleDragonSoulClicked();
 	UFUNCTION() void HandlePageFourClicked();
 	UFUNCTION() void HandleSlotClicked(int32 SlotIndex, EMT2InventorySlotKind SlotKind);
 	UFUNCTION() void HandleGridSlotRightClicked(int32 SlotIndex, EMT2InventorySlotKind SlotKind);

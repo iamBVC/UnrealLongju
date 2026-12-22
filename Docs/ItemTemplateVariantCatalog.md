@@ -25,14 +25,14 @@ The classes below establish import and authoring identity; a header TODO marks b
 | UMT2ItemAutoUseTreasureBoxTemplate | AutoUse | AUTOUSE_TREASURE_BOX | 5 | Placeholder; behavior TODO |
 | UMT2ItemCostumeBodyTemplate | Costume | COSTUME_BODY | 0 | Placeholder; behavior TODO |
 | UMT2ItemCostumeHairTemplate | Costume | COSTUME_HAIR | 1 | Placeholder; behavior TODO |
-| UMT2ItemDragonSoulSlot1Template | DragonSoul | DS_SLOT1 | 0 | Placeholder; behavior TODO |
-| UMT2ItemDragonSoulSlot2Template | DragonSoul | DS_SLOT2 | 1 | Placeholder; behavior TODO |
-| UMT2ItemDragonSoulSlot3Template | DragonSoul | DS_SLOT3 | 2 | Placeholder; behavior TODO |
-| UMT2ItemDragonSoulSlot4Template | DragonSoul | DS_SLOT4 | 3 | Placeholder; behavior TODO |
-| UMT2ItemDragonSoulSlot5Template | DragonSoul | DS_SLOT5 | 4 | Placeholder; behavior TODO |
-| UMT2ItemDragonSoulSlot6Template | DragonSoul | DS_SLOT6 | 5 | Placeholder; behavior TODO |
-| UMT2ItemExtractDragonSoulTemplate | Extract | EXTRACT_DRAGON_SOUL | 0 | Placeholder; behavior TODO |
-| UMT2ItemExtractDragonHeartTemplate | Extract | EXTRACT_DRAGON_HEART | 1 | Placeholder; behavior TODO |
+| UMT2ItemDragonSoulSlot1Template | DragonSoul | DS_SLOT1 | 0 | Not used: the 25 stones of this type are `UMT2ItemDragonSoulTemplate`; `UMT2DragonSoulComponent` reads the type from the vnum. |
+| UMT2ItemDragonSoulSlot2Template | DragonSoul | DS_SLOT2 | 1 | Not used: the 25 stones of this type are `UMT2ItemDragonSoulTemplate`; `UMT2DragonSoulComponent` reads the type from the vnum. |
+| UMT2ItemDragonSoulSlot3Template | DragonSoul | DS_SLOT3 | 2 | Not used: the 25 stones of this type are `UMT2ItemDragonSoulTemplate`; `UMT2DragonSoulComponent` reads the type from the vnum. |
+| UMT2ItemDragonSoulSlot4Template | DragonSoul | DS_SLOT4 | 3 | Not used: the 25 stones of this type are `UMT2ItemDragonSoulTemplate`; `UMT2DragonSoulComponent` reads the type from the vnum. |
+| UMT2ItemDragonSoulSlot5Template | DragonSoul | DS_SLOT5 | 4 | Not used: the 25 stones of this type are `UMT2ItemDragonSoulTemplate`; `UMT2DragonSoulComponent` reads the type from the vnum. |
+| UMT2ItemDragonSoulSlot6Template | DragonSoul | DS_SLOT6 | 5 | Not used: the 25 stones of this type are `UMT2ItemDragonSoulTemplate`; `UMT2DragonSoulComponent` reads the type from the vnum. |
+| UMT2ItemExtractDragonSoulTemplate | Extract | EXTRACT_DRAGON_SOUL | 0 | 100100. Owns the bonus to the chance of taking a stone out of a set. |
+| UMT2ItemExtractDragonHeartTemplate | Extract | EXTRACT_DRAGON_HEART | 1 | 100200. Turns a stone into a Dragon Heart. |
 | UMT2ItemFishAliveTemplate | Fish | FISH_ALIVE | 0 | Placeholder; behavior TODO |
 | UMT2ItemFishDeadTemplate | Fish | FISH_DEAD | 1 | Placeholder; behavior TODO |
 | UMT2ItemLotteryTicketTemplate | Lottery | LOTTERY_TICKET | 0 | Placeholder; behavior TODO |
@@ -42,9 +42,9 @@ The classes below establish import and authoring identity; a header TODO marks b
 | UMT2ItemMaterialRootTemplate | Material | MATERIAL_ROOT | 2 | Placeholder; behavior TODO |
 | UMT2ItemMaterialNeedleTemplate | Material | MATERIAL_NEEDLE | 3 | Placeholder; behavior TODO |
 | UMT2ItemMaterialJewelTemplate | Material | MATERIAL_JEWEL | 4 | Placeholder; behavior TODO |
-| UMT2ItemMaterialDragonSoulRefineNormalTemplate | Material | MATERIAL_DS_REFINE_NORMAL | 5 | Placeholder; behavior TODO |
-| UMT2ItemMaterialDragonSoulRefineBlessedTemplate | Material | MATERIAL_DS_REFINE_BLESSED | 6 | Placeholder; behavior TODO |
-| UMT2ItemMaterialDragonSoulRefineHolyTemplate | Material | MATERIAL_DS_REFINE_HOLLY | 7 | Placeholder; behavior TODO |
+| UMT2ItemMaterialDragonSoulRefineNormalTemplate | Material | MATERIAL_DS_REFINE_NORMAL | 5 | 100300. Raises the level of a stone. |
+| UMT2ItemMaterialDragonSoulRefineBlessedTemplate | Material | MATERIAL_DS_REFINE_BLESSED | 6 | 100400. As 100300, with better chances and a higher fee. |
+| UMT2ItemMaterialDragonSoulRefineHolyTemplate | Material | MATERIAL_DS_REFINE_HOLLY | 7 | 100500. As 100300, with the best chances and the highest fee. |
 | UMT2ItemMetinNormalTemplate | Metin | METIN_NORMAL | 0 | Shared family behavior. `UMT2ItemMetinStoneTemplate` owns attachment eligibility, conflicts, chance and result. Required socket grade comes from VALUE2. |
 | UMT2ItemMetinGoldTemplate | Metin | METIN_GOLD | 1 | Shared family behavior, as METIN_NORMAL. |
 | UMT2ItemResourceFishboneTemplate | Resource | RESOURCE_FISHBONE | 0 | Placeholder; behavior TODO |
@@ -63,16 +63,16 @@ The classes below establish import and authoring identity; a header TODO marks b
 | UMT2ItemSpecialKeyTemplate | Special | SPECIAL_KEY | 1 | Placeholder; behavior TODO |
 | UMT2ItemSpecialDocumentTemplate | Special | SPECIAL_DOC | 2 | Placeholder; behavior TODO |
 | UMT2ItemSpecialSpiritTemplate | Special | SPECIAL_SPIRIT | 3 | Placeholder; behavior TODO |
-| UMT2ItemSpecialDragonSoulSlot1Template | SpecialDragonSoul | DS_SLOT1 | 0 | Placeholder; behavior TODO |
-| UMT2ItemSpecialDragonSoulSlot2Template | SpecialDragonSoul | DS_SLOT2 | 1 | Placeholder; behavior TODO |
-| UMT2ItemSpecialDragonSoulSlot3Template | SpecialDragonSoul | DS_SLOT3 | 2 | Placeholder; behavior TODO |
-| UMT2ItemSpecialDragonSoulSlot4Template | SpecialDragonSoul | DS_SLOT4 | 3 | Placeholder; behavior TODO |
-| UMT2ItemSpecialDragonSoulSlot5Template | SpecialDragonSoul | DS_SLOT5 | 4 | Placeholder; behavior TODO |
-| UMT2ItemSpecialDragonSoulSlot6Template | SpecialDragonSoul | DS_SLOT6 | 5 | Placeholder; behavior TODO |
+| UMT2ItemSpecialDragonSoulSlot1Template | SpecialDragonSoul | DS_SLOT1 | 0 | No item uses this type. |
+| UMT2ItemSpecialDragonSoulSlot2Template | SpecialDragonSoul | DS_SLOT2 | 1 | No item uses this type. |
+| UMT2ItemSpecialDragonSoulSlot3Template | SpecialDragonSoul | DS_SLOT3 | 2 | No item uses this type. |
+| UMT2ItemSpecialDragonSoulSlot4Template | SpecialDragonSoul | DS_SLOT4 | 3 | No item uses this type. |
+| UMT2ItemSpecialDragonSoulSlot5Template | SpecialDragonSoul | DS_SLOT5 | 4 | No item uses this type. |
+| UMT2ItemSpecialDragonSoulSlot6Template | SpecialDragonSoul | DS_SLOT6 | 5 | No item uses this type. |
 | UMT2ItemToolFishingRodTemplate | Tool | TOOL_FISHING_ROD | 0 | Placeholder; behavior TODO |
 | UMT2ItemUniqueNoneTemplate | Unique | UNIQUE_NONE | 0 | Effects and lifetimes owned by UMT2ItemUniqueTemplate |
 | UMT2ItemUniqueBookTemplate | Unique | UNIQUE_BOOK | 1 | Placeholder; behavior TODO |
-| UMT2ItemUniqueSpecialRideTemplate | Unique | UNIQUE_SPECIAL_RIDE | 2 | Placeholder; behavior TODO |
+| UMT2ItemUniqueSpecialRideTemplate | Unique | UNIQUE_SPECIAL_RIDE | 2 | Implemented: ride seals |
 | UMT2ItemUniqueSpecialMountRideTemplate | Unique | UNIQUE_3 (legacy enum value UNIQUE_SPECIAL_MOUNT_RIDE) | 3 | Placeholder; behavior TODO |
 | UMT2ItemUniqueLegacySubtype4Template | Unique | UNIQUE_4 | 4 | Placeholder; behavior TODO |
 | UMT2ItemUniqueLegacySubtype5Template | Unique | UNIQUE_5 | 5 | Placeholder; behavior TODO |
@@ -82,7 +82,7 @@ The classes below establish import and authoring identity; a header TODO marks b
 | UMT2ItemUniqueLegacySubtype9Template | Unique | UNIQUE_9 | 9 | Placeholder; behavior TODO |
 | UMT2ItemUniqueSpecialUseTemplate | Unique | USE_SPECIAL accepted in ITEM_UNIQUE table | 10 | Placeholder; behavior TODO |
 | UMT2ItemUsePotionTemplate | Use | USE_POTION | 0 | Owns queued recovery eligibility, full pool addition, configurable capped Potion Effect Bonus, integer scaling, pool merging and consumption decision. Shared flat fields are recovery-family-owned. The shared one-second processor drains integer chunks from whole-point maxima; defaults are 7% HP/MP, with 9% HP for YMIR. Config-loaded rates are bounded to 1–100%. Contextual arena/dungeon/war hooks remain OWN-02S. |
-| UMT2ItemUseTalismanTemplate | Use | USE_TALISMAN | 1 | Placeholder; behavior TODO |
+| UMT2ItemUseTalismanTemplate | Use | USE_TALISMAN | 1 | Implemented |
 | UMT2ItemUseTuningTemplate | Use | USE_TUNING | 2 | Implemented by UMT2ItemRefinementScrollTemplate |
 | UMT2ItemUseMoveTemplate | Use | USE_MOVE | 3 | Verified legacy no-op: `UseItemEx` breaks without an action. |
 | UMT2ItemUseTreasureBoxTemplate | Use | USE_TREASURE_BOX | 4 | Verified legacy no-op: `UseItemEx` breaks without an action. Openable boxes use other item types. |
@@ -108,8 +108,8 @@ The classes below establish import and authoring identity; a header TODO marks b
 | UMT2ItemUseChangeAttribute2Template | Use | USE_CHANGE_ATTRIBUTE2 | 24 | Placeholder; behavior TODO |
 | UMT2ItemUseBindTemplate | Use | USE_BIND | 25 | Verified legacy no-op: enum and parser name only. The reference server has no item binding. |
 | UMT2ItemUseUnbindTemplate | Use | USE_UNBIND | 26 | Verified legacy no-op: enum and parser name only. The reference server has no item binding. |
-| UMT2ItemUseTimeChargePercentTemplate | Use | USE_TIME_CHARGE_PER | 27 | Placeholder; behavior TODO |
-| UMT2ItemUseTimeChargeFixedTemplate | Use | USE_TIME_CHARGE_FIX | 28 | Placeholder; behavior TODO |
+| UMT2ItemUseTimeChargePercentTemplate | Use | USE_TIME_CHARGE_PER | 27 | 100000 and 100001. Restore a percentage of the full duration of a Dragon Soul. |
+| UMT2ItemUseTimeChargeFixedTemplate | Use | USE_TIME_CHARGE_FIX | 28 | 100002. Restores 30000 seconds of a Dragon Soul. |
 | UMT2ItemUsePutIntoBeltSocketTemplate | Use | USE_PUT_INTO_BELT_SOCKET | 29 | Placeholder; behavior TODO |
 | UMT2ItemUsePutIntoRingSocketTemplate | Use | USE_PUT_INTO_RING_SOCKET | 30 | Verified legacy no-op: listed in the item-on-target group, with no inner branch. |
 | UMT2ItemWeaponSwordTemplate | Weapon | WEAPON_SWORD | 0 | Placeholder; behavior TODO |

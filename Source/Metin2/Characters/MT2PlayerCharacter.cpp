@@ -8,6 +8,9 @@
 */
 
 #include "Characters/MT2PlayerCharacter.h"
+#include "Items/DragonSoul/MT2DragonSoulComponent.h"
+#include "UI/MT2DragonSoulRefineWidget.h"
+#include "UI/MT2DragonSoulWidget.h"
 #include "Items/Templates/MT2ItemArmorTemplate.h"
 #include "Items/Templates/MT2ItemBonusConsumableTemplate.h"
 #include "Items/Templates/MT2ItemCostumeTemplate.h"
@@ -186,6 +189,7 @@ AMT2PlayerCharacter::AMT2PlayerCharacter()
 	MiningComponent = CreateDefaultSubobject<UMT2MiningComponent>(TEXT("MiningComponent"));
 	PrimaryStatsComponent = CreateDefaultSubobject<UMT2PrimaryStatsComponent>(TEXT("PrimaryStatsComponent"));
 	MountComponent = CreateDefaultSubobject<UMT2MountComponent>(TEXT("MountComponent"));
+	DragonSoulComponent = CreateDefaultSubobject<UMT2DragonSoulComponent>(TEXT("DragonSoulComponent"));
 
 	GMMarkComponent = CreateDefaultSubobject<UMT2GMMarkComponent>(TEXT("GMMarkComponent"));
 	GMMarkComponent->SetupAttachment(RootComponent);
@@ -284,6 +288,7 @@ void AMT2PlayerCharacter::BeginPlay()
 	GetHealthComponent()->OnValueChanged.AddUniqueDynamic(this, &AMT2PlayerCharacter::HandleHealthChanged);
 	InventoryComponent->OnEquipmentChanged.AddUniqueDynamic(this, &AMT2PlayerCharacter::HandleEquipmentChanged);
 	InventoryComponent->OnInventoryChanged.AddUniqueDynamic(this, &AMT2PlayerCharacter::HandleInventoryChanged);
+	DragonSoulComponent->OnDragonSoulsChanged.AddUniqueDynamic(this, &AMT2PlayerCharacter::HandleDragonSoulsChanged);
 	GetStatusEffectComponent()->OnStatusEffectsChanged.AddUniqueDynamic(
 		this, &AMT2PlayerCharacter::HandleStatusEffectsChanged);
 	GetAppearanceComponent()->OnAppearanceApplied.AddUniqueDynamic(
@@ -649,7 +654,8 @@ void AMT2PlayerCharacter::RequestClickMove()
 				CarryState->ServerSetQuickSlot(Carry->GetSourceQuickSlot(), EMT2QuickSlotType::None, 0);
 			}
 		}
-		else if (Carry->GetCarryKind() == EMT2CarryKind::InventoryItem)
+		else if (Carry->GetCarryKind() == EMT2CarryKind::InventoryItem ||
+			(Carry->GetCarryKind() == EMT2CarryKind::DragonSoul && UMT2DragonSoulComponent::IsBagSlot(Carry->GetCarryPayload())))
 		{
 			AActor* HitActor = Hit.GetActor();
 			const bool bValidActorTarget =
@@ -1202,8 +1208,9 @@ void AMT2PlayerCharacter::HandleDeath()
 	if (FishingComponent && HasAuthority()) { FishingComponent->CancelFishing(); }
 	if (MiningComponent && HasAuthority()) { MiningComponent->CancelMining(); }
 	DeathLocation = GetActorLocation();
-	if (HasAuthority() && MountComponent)
+	if (HasAuthority() && MountComponent && !MountComponent->Dismount())
 	{
+		// No room for the worn seal: the ride ends anyway.
 		MountComponent->ForceDismount();
 	}
 
@@ -1462,6 +1469,10 @@ void AMT2PlayerCharacter::InitializePlayerState()
 		if (bRestoredInventory)
 		{
 			InventoryComponent->RestoreItems(RestoredInventory, RestoredEquipment);
+			TArray<FMT2DragonSoulStone> RestoredStones;
+			TArray<FMT2ItemSlot> RestoredStoneSets;
+			MT2PlayerState->ConsumePendingDragonSouls(RestoredStones, RestoredStoneSets);
+			DragonSoulComponent->RestoreStones(RestoredStones, RestoredStoneSets);
 			MT2PlayerState->GrantStartingItemsIfNeeded(this);
 		}
 		else if (HasAuthority() && GetWorld() && GetWorld()->WorldType == EWorldType::PIE)
@@ -1966,8 +1977,9 @@ void AMT2PlayerCharacter::ServerUseInventoryItemOnActor_Implementation(
 		return;
 	}
 
+	// Dragon Souls can be offered to a player, but no NPC takes them.
 	const TArray<FMT2ItemSlot>& Slots = InventoryComponent->GetSlots();
-	if (!Slots.IsValidIndex(InventorySlot) || Slots[InventorySlot].IsEmpty())
+	if (!InventoryComponent->FindItem(InventorySlot) || (!Slots.IsValidIndex(InventorySlot) && !Cast<AMT2PlayerCharacter>(TargetActor)))
 	{
 		return;
 	}
@@ -2576,6 +2588,8 @@ void AMT2PlayerCharacter::ClientNotifyLootCrateResult_Implementation(EMT2LootCra
 	case EMT2LootCrateOpenResult::KeyRequired: Message = TEXT("This loot crate requires a key."); break;
 	case EMT2LootCrateOpenResult::WrongKey: Message = TEXT("This key does not fit the loot crate."); break;
 	case EMT2LootCrateOpenResult::NoRewards: Message = TEXT("This loot crate has no rewards configured."); break;
+	case EMT2LootCrateOpenResult::DragonSoulQualificationRequired:
+		Message = TEXT("You must complete the Dragon Stone Alchemy quest before you can open this."); break;
 	default: Message = TEXT("The loot crate could not be opened."); break;
 	}
 	if (AMT2PlayerController* PlayerController = Cast<AMT2PlayerController>(Controller))
@@ -2636,8 +2650,7 @@ void AMT2PlayerCharacter::ServerDropInventoryItem_Implementation(int32 Inventory
 		return;
 	}
 
-	if (!Inventory->GetSlots().IsValidIndex(InventorySlot) ||
-		Inventory->GetSlots()[InventorySlot].IsEmpty())
+	if (!Inventory->FindItem(InventorySlot))
 	{
 		return;
 	}
@@ -2984,6 +2997,10 @@ void AMT2PlayerCharacter::HandleEquipmentChanged()
 			State->SetAlignmentHidden(GetInventoryComponent()->GetWornUniqueItems().ContainsByPredicate(
 				[](const UMT2ItemUniqueTemplate* Item) { return Item->bHidesKarmaTitle; }));
 		}
+		if (MountComponent)
+		{
+			MountComponent->SyncWornSeal();
+		}
 	}
 	if (HasPolymorphAppearanceEffect())
 	{
@@ -3086,6 +3103,47 @@ void AMT2PlayerCharacter::HandleInventoryChanged()
 			Persistence->MarkDirty();
 		}
 	}
+}
+
+void AMT2PlayerCharacter::HandleDragonSoulsChanged()
+{
+	RecalculateEquipmentStats();
+	HandleInventoryChanged();
+}
+
+UMT2DragonSoulWidget* AMT2PlayerCharacter::GetOrCreateDragonSoulWidget()
+{
+	if (!DragonSoulWidget && IsLocallyControlled())
+	{
+		DragonSoulWidget = CreateWidget<UMT2DragonSoulWidget>(GetController<APlayerController>(), UMT2DragonSoulWidget::StaticClass());
+		if (DragonSoulWidget) { DragonSoulWidget->AddToViewport(60); }
+	}
+	return DragonSoulWidget;
+}
+
+void AMT2PlayerCharacter::ToggleDragonSoulWindow()
+{
+	if (UMT2DragonSoulWidget* Widget = GetOrCreateDragonSoulWidget())
+	{
+		if (Widget->IsOpen()) { Widget->Close(); }
+		else { Widget->Open(); }
+	}
+}
+
+void AMT2PlayerCharacter::OpenDragonSoulRefinement(AActor* Npc)
+{
+	if (!Npc || !IsLocallyControlled()) { return; }
+	if (!DragonSoulRefineWidget)
+	{
+		DragonSoulRefineWidget = CreateWidget<UMT2DragonSoulRefineWidget>(
+			GetController<APlayerController>(), UMT2DragonSoulRefineWidget::StaticClass());
+		if (DragonSoulRefineWidget) { DragonSoulRefineWidget->AddToViewport(61); }
+	}
+	UMT2DragonSoulWidget* Bag = GetOrCreateDragonSoulWidget();
+	if (!DragonSoulRefineWidget || !Bag) { return; }
+	Bag->SetRefineWidget(DragonSoulRefineWidget);
+	Bag->Open();
+	DragonSoulRefineWidget->OpenFor(Npc);
 }
 
 void AMT2PlayerCharacter::HandleStatusEffectsChanged()
@@ -3277,6 +3335,18 @@ void AMT2PlayerCharacter::RecalculateEquipmentStats()
 		{
 			ApplyBonus(static_cast<int32>(Effect.ApplyType), Effect.ApplyValue);
 		}
+	}
+
+	if (MountComponent)
+	{
+		for (const FMT2ItemApply& Bonus : MountComponent->GetRiderBonuses())
+		{
+			ApplyBonus(static_cast<int32>(Bonus.Type), Bonus.Value);
+		}
+	}
+	for (const FMT2ItemBonus& Bonus : DragonSoulComponent->GetActiveBonuses())
+	{
+		ApplyBonus(Bonus.GetTypeId(), Bonus.Value);
 	}
 
 	// These affect rates amplify random equipment attributes, not proto applies or socket stones.

@@ -502,6 +502,26 @@ public:
 	EMT2QuestHorseOperation Operation = EMT2QuestHorseOperation::Ride;
 };
 
+UENUM(BlueprintType)
+enum class EMT2QuestDragonSoulOperation : uint8
+{
+	GiveQualification,
+	OpenRefinement
+};
+
+// ds.give_qualification / ds.open_refine_window.
+UCLASS(DisplayName = "Dragon Soul")
+class METIN2_API UMT2QuestNode_DragonSoul : public UMT2QuestNode
+{
+	GENERATED_BODY()
+
+public:
+	virtual EMT2QuestNodeResult Execute(const FMT2QuestContext& Context) override;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dragon Soul")
+	EMT2QuestDragonSoulOperation Operation = EMT2QuestDragonSoulOperation::GiveQualification;
+};
+
 // pc.setqf / pc.set_quest_flag.
 UCLASS(DisplayName = "Set Flag")
 class METIN2_API UMT2QuestNode_SetFlag : public UMT2QuestNode

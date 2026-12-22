@@ -8,6 +8,7 @@
 */
 
 #include "Quests/MT2QuestNode.h"
+#include "Items/DragonSoul/MT2DragonSoulComponent.h"
 #include "Dungeons/MT2DungeonSubsystem.h"
 #include "Dungeons/MT2DungeonRoom.h"
 #include "Config/MT2GameplaySettings.h"
@@ -25,7 +26,6 @@
 #include "Game/MT2GameStateBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameModeBase.h"
-#include "HAL/IConsoleManager.h"
 #include "Items/MT2InventoryComponent.h"
 #include "Items/MT2WorldItem.h"
 #include "Items/Use/MT2HorseBookItemTemplate.h"
@@ -47,11 +47,7 @@
 #include "Quests/MT2QuestTableAsset.h"
 #include "Skills/MT2SkillComponent.h"
 #include "World/MT2MapPresentationActor.h"
-#include "World/MT2MapUtils.h"
-#include "Components/CapsuleComponent.h"
-#include "Misc/FileHelper.h"
-#include "Misc/PackageName.h"
-#include "Misc/Paths.h"
+#include "World/MT2PlayerTravel.h"
 
 namespace
 {
@@ -91,138 +87,6 @@ namespace
 		}
 		return true;
 	}
-
-	FString ResolveCurrentMapId(const AMT2PlayerCharacter* Player)
-	{
-		if (!Player || !Player->GetWorld())
-		{
-			return FString();
-		}
-		if (const AMT2GameStateBase* GameState =
-			Player->GetWorld()->GetGameState<AMT2GameStateBase>())
-		{
-			if (!GameState->GetMapId().IsEmpty())
-			{
-				return FPackageName::GetShortName(GameState->GetMapId());
-			}
-		}
-		for (TActorIterator<AMT2MapPresentationActor> It(Player->GetWorld()); It; ++It)
-		{
-			if (!It->MapId.IsEmpty())
-			{
-				return FPackageName::GetShortName(It->MapId);
-			}
-		}
-		return FPackageName::GetShortName(Player->GetWorld()->GetOutermost()->GetName());
-	}
-
-	bool TeleportQuestPlayerOnCurrentMap(AMT2PlayerCharacter* Player, const FVector2D& Position)
-	{
-		if (!Player || !Player->GetWorld())
-		{
-			return false;
-		}
-		FHitResult GroundHit;
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(MT2QuestWarpGround), false, Player);
-		const FVector Start(Position.X, Position.Y, 1000000.0);
-		const FVector End(Position.X, Position.Y, -1000000.0);
-		if (!Player->GetWorld()->LineTraceSingleByObjectType(
-			GroundHit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
-		{
-			return false;
-		}
-		const UCapsuleComponent* Capsule = Player->GetCapsuleComponent();
-		const float HalfHeight = Capsule ? Capsule->GetScaledCapsuleHalfHeight() : 90.0f;
-		Player->GetCharacterMovement()->StopMovementImmediately();
-		return Player->SetActorLocation(
-			GroundHit.ImpactPoint + FVector(0.0, 0.0, HalfHeight + 2.0), false, nullptr,
-			ETeleportType::ResetPhysics);
-	}
-
-#if WITH_EDITOR
-	FString ResolvePIEWorldPackage(const FMT2QuestMapDefinition& Map)
-	{
-		TArray<FString> Candidates;
-		if (!Map.WorldPackagePath.IsEmpty())
-		{
-			Candidates.Add(Map.WorldPackagePath);
-		}
-		Candidates.AddUnique(UMT2PathSettings::Format(TEXT("GameMapTemplate"), TEXT("%s"), *FPaths::GetCleanFilename(Map.MapId)));
-
-		// Old server and client identifiers sometimes differ. atlasinfo.txt and server Setting.txt
-		// share the authoritative global origin and dimensions, so use those instead of aliases.
-		TArray<FString> AtlasLines;
-		const FString AtlasPath =
-			UMT2PathSettings::Path(TEXT("Legacy_atlasinfo"));
-		if (FFileHelper::LoadFileToStringArray(AtlasLines, *AtlasPath))
-		{
-			for (FString Line : AtlasLines)
-			{
-				int32 CommentIndex = Line.Find(TEXT("#"));
-				if (CommentIndex != INDEX_NONE)
-				{
-					Line.LeftInline(CommentIndex);
-				}
-				TArray<FString> Parts;
-				Line.ParseIntoArrayWS(Parts);
-				if (Parts.Num() < 5)
-				{
-					continue;
-				}
-				Parts[0].RemoveFromStart(FString::Chr(static_cast<TCHAR>(0xFEFF)));
-
-				const FVector2D Origin(FCString::Atod(*Parts[1]), FCString::Atod(*Parts[2]));
-				const FVector2D Size(FCString::Atod(*Parts[3]) * 128.0 * 200.0,
-					FCString::Atod(*Parts[4]) * 128.0 * 200.0);
-				if (Origin.Equals(Map.GlobalOrigin, 1.0) && Size.Equals(Map.WorldSize, 1.0))
-				{
-					Candidates.AddUnique(UMT2PathSettings::Format(TEXT("GameMapTemplate"), TEXT("%s"), *FPaths::GetCleanFilename(Parts[0])));
-				}
-			}
-		}
-
-		return MT2MapUtils::ResolvePIEWorldPackage(Candidates);
-	}
-
-	bool TravelQuestPlayerInPIE(
-		AMT2PlayerCharacter* Player, const FMT2QuestMapDefinition& Map,
-		const FVector2D& Position)
-	{
-		UWorld* World = Player ? Player->GetWorld() : nullptr;
-		if (!World || World->WorldType != EWorldType::PIE)
-		{
-			return false;
-		}
-		if (MT2MapUtils::HasPendingPIETravel(*World))
-		{
-			UE_LOG(LogMT2QuestRuntime, Display, TEXT("[Quest] PIE travel already pending; keeping the first warp request."));
-			return true;
-		}
-		const FString TargetPackage = ResolvePIEWorldPackage(Map);
-		if (TargetPackage.IsEmpty())
-		{
-			UE_LOG(LogMT2QuestRuntime, Error,
-				TEXT("[Quest] PIE map %s has no imported world package."), *Map.MapId);
-			return false;
-		}
-		if (IConsoleVariable* AllowPIESeamlessTravel =
-			IConsoleManager::Get().FindConsoleVariable(TEXT("net.AllowPIESeamlessTravel")))
-		{
-			AllowPIESeamlessTravel->Set(1, ECVF_SetByCode);
-		}
-		if (AGameModeBase* GameMode = World->GetAuthGameMode())
-		{
-			GameMode->bUseSeamlessTravel = true;
-		}
-		const FString TravelUrl = FString::Printf(
-			TEXT("%s?pie_portal_x=%.9g?pie_portal_y=%.9g?SeamlessTravel"),
-			*TargetPackage, Position.X, Position.Y);
-		UE_LOG(LogMT2QuestRuntime, Display,
-			TEXT("[Quest] PIE traveling from server map id %s to world %s at %.0f, %.0f."),
-			*Map.MapId, *TargetPackage, Position.X, Position.Y);
-		return World->ServerTravel(TravelUrl, true);
-	}
-#endif
 }
 
 bool UMT2QuestNode::PassesConditions(const FMT2QuestContext& Context) const
@@ -618,6 +482,15 @@ EMT2QuestNodeResult UMT2QuestNode_ModifyHorse::Execute(const FMT2QuestContext& C
 	default:
 		break;
 	}
+	return EMT2QuestNodeResult::Continue;
+}
+
+EMT2QuestNodeResult UMT2QuestNode_DragonSoul::Execute(const FMT2QuestContext& Context)
+{
+	UMT2DragonSoulComponent* DragonSouls = Context.Player && Context.Player->HasAuthority() ? Context.Player->GetDragonSoulComponent() : nullptr;
+	if (!DragonSouls) { return EMT2QuestNodeResult::Continue; }
+	if (Operation == EMT2QuestDragonSoulOperation::GiveQualification) { DragonSouls->GiveQualification(); }
+	else { DragonSouls->OpenRefinement(Context.TargetActor); }
 	return EMT2QuestNodeResult::Continue;
 }
 
@@ -1215,7 +1088,7 @@ EMT2QuestNodeResult UMT2QuestNode_Warp::Execute(const FMT2QuestContext& Context)
 	{
 		const double X = ResolveAmount(PositionXExpression, FMath::RoundToInt(Position.X), Context);
 		const double Y = ResolveAmount(PositionYExpression, FMath::RoundToInt(Position.Y), Context);
-		TeleportQuestPlayerOnCurrentMap(Context.Player, FVector2D(X * 100.0, -Y * 100.0));
+		MT2PlayerTravel::TeleportOnCurrentMap(*Context.Player, FVector2D(X * 100.0, -Y * 100.0));
 		return EMT2QuestNodeResult::Continue;
 	}
 
@@ -1231,44 +1104,7 @@ EMT2QuestNodeResult UMT2QuestNode_Warp::Execute(const FMT2QuestContext& Context)
 		return EMT2QuestNodeResult::Stop;
 	}
 
-	if (ResolveCurrentMapId(Context.Player).Equals(DestinationMap->MapId, ESearchCase::IgnoreCase))
-	{
-		TeleportQuestPlayerOnCurrentMap(Context.Player, Destination);
-		return EMT2QuestNodeResult::Continue;
-	}
-
-#if WITH_EDITOR
-	if (Context.Player->GetWorld() && Context.Player->GetWorld()->WorldType == EWorldType::PIE)
-	{
-		if (!TravelQuestPlayerInPIE(Context.Player, *DestinationMap, Destination))
-		{
-			UE_LOG(LogMT2QuestRuntime, Error,
-				TEXT("[Quest] PIE pc.warp failed to travel to %s."), *DestinationMap->MapId);
-			if (AMT2PlayerController* Controller =
-				Cast<AMT2PlayerController>(Context.Player->GetController()))
-			{
-				Controller->ClientSystemChatMessage(
-					TEXT("That destination map is not imported in this PIE project."));
-			}
-		}
-		return EMT2QuestNodeResult::Continue;
-	}
-#endif
-
-	AMT2PlayerController* Controller = Cast<AMT2PlayerController>(Context.Player->GetController());
-	AMT2PlayerState* State = Context.PlayerState;
-	if (!Controller || !State)
-	{
-		return EMT2QuestNodeResult::Continue;
-	}
-	State->SetPendingSpawnLocation(Destination);
-	const AMT2GameStateBase* GameState =
-		Context.Player->GetWorld()->GetGameState<AMT2GameStateBase>();
-	const int32 Channel = GameState ? GameState->GetServerChannel() : 0;
-	if (!Controller->RequestMapTransferFromServer(DestinationMap->MapId, Channel, false, true))
-	{
-		State->ClearPendingSpawnLocation();
-	}
+	MT2PlayerTravel::TravelTo(*Context.Player, *DestinationMap, Destination);
 	return EMT2QuestNodeResult::Continue;
 }
 

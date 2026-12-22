@@ -22,6 +22,9 @@ class METIN2_API UMT2MountItemTemplate : public UMT2ItemActionTemplate
 	GENERATED_BODY()
 
 public:
+	// The imported ride quests only repeat what this class does, and cannot mount the player.
+	virtual bool ExecuteBeforeQuestItemUse() const override { return true; }
+
 	virtual EMT2ItemUseExecution ExecuteUse(
 		AMT2PlayerCharacter& Character, UMT2InventoryComponent& Inventory,
 		int32 InventorySlot) const override;
@@ -37,4 +40,8 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Mount")
 	bool bConsumeOnMount = false;
+
+	// Granted while riding.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Mount")
+	FMT2ItemApply MountBonus;
 };

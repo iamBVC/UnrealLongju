@@ -35,6 +35,7 @@ enum class EMT2StatusEffectKind : uint8
 	AutoManaRecovery,  // active USE_SPECIAL MP reservoir; inventory owns the actual regeneration
 	ContinuousHealthRecovery,
 	ContinuousManaRecovery,
+	DragonSoulSet,     // the active Dragon Soul set; the stones themselves grant the bonuses
 };
 
 // One buff/debuff, mirroring the old game's CAffect (affect.h): an affect id, one stat apply

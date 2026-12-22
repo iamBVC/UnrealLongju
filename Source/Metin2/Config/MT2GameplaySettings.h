@@ -368,6 +368,19 @@ public:
 	UPROPERTY(EditAnywhere, config, Category = "PvP", meta = (ClampMin = "0"))
 	int32 PlayTimeKarmaRecovery = 60;
 
+	// Server map indices where ride seals do not work.
+	UPROPERTY(EditAnywhere, config, Category = "Mounts")
+	TArray<int32> SpecialMountBlockedMaps = {112};
+
+	// Server map indices where teleport scrolls do not work: dungeons, castles, arenas and event maps.
+	UPROPERTY(EditAnywhere, config, Category = "Teleport Scrolls")
+	TArray<int32> TeleportScrollBlockedMaps = {5, 25, 45, 66, 71, 72, 73, 108, 109, 112, 113, 181, 182, 183,
+		190, 191, 192, 193, 200, 208, 216, 217};
+
+	// Character level needed to return to a position remembered on these server map indices.
+	UPROPERTY(EditAnywhere, config, Category = "Teleport Scrolls")
+	TMap<int32, int32> TeleportScrollMapLevels = {{301, 90}, {302, 90}, {303, 90}, {304, 90}};
+
 	UPROPERTY(EditAnywhere, Config, Category = "Party", meta = (ClampMin = "2", ClampMax = "8"))
 	int32 PartyMaximumMembers = 8;
 

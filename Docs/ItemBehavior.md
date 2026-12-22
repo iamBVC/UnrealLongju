@@ -27,10 +27,11 @@ generic consume action would break parity.
 | Blend items | `blend.txt` supplies independent weighted magnitude/duration rolls. Instance sockets persist and appear in tooltips. Duplicate APPLY affects are rejected. Energy amplifies random equipment attributes, with separate eligible slots for energy and costume-attribute effects. |
 | Polymorph balls and practice books | Dedicated item handlers and a transformation system exist, including mob presentation and configured combat scaling. Balls and books retain separate use policies. Complete eligibility, consumption, persistence and network parity audits remain tracked in the item implementation plan. |
 | Skill-forget items | Legacy skill-level downgrade is implemented with per-item selected skills, eligibility rules and separate combat/sub-skill/horse refund pools. |
-| Talisman/recall items | Need persistent destination sockets, delayed/cancellable travel and existing map-server transfer validation. |
+| Talisman/recall items | Implemented; see "Teleport scrolls". |
+| Ride seals and quest mount items | Implemented; see "Ride seals". |
 | Binding/unbinding items | Declared by the original server but never implemented there, and no such item is imported. Intentionally inert. |
-| Dragon Soul and special Dragon Soul | Need qualified character state, dedicated inventory and two equipment decks, activation/wear timers, generated attributes, table-driven refinement and UI. |
-| Extract / time-charge items and Dragon Soul refining materials | Depend on the Dragon Soul system; implement after its inventory/state/transaction layer. |
+| Dragon Soul and special Dragon Soul | Implemented; see "Dragon Souls". No item uses the special Dragon Soul type. |
+| Extract / time-charge items and Dragon Soul refining materials | Implemented; see "Dragon Souls". |
 | Recipe items | Implemented from the legacy `USE_RECIPE` values: ingredient and bottle requirements, result, and success chance are imported as named fields with typed item-class references. The server atomically validates and consumes required inputs; failed rolls still consume ingredients and one bottle, successful rolls grant one result, and the recipe item itself is retained. Missing inputs or no result capacity leave inventory unchanged. |
 | Create-stone / remaining special-use items | `USE_CREATE_STONE` now grants one uniformly selected item from the legacy result range using typed item-class references, and consumes the source only when the server can atomically place the result. Other special-use variants still need explicit parameters and complete transactions where legacy behavior exists; retain legacy no-op entries where the original server has no behavior. |
 | Yang, secondary coins | Currency acquisition and shop/payment behavior; no arbitrary right-click conversion. |
@@ -39,9 +40,8 @@ generic consume action would break parity.
 ## Implementation order
 
 1. Audit recipe and create-stone edge cases against the complete imported proto set; implement remaining targeted-item transactions.
-2. Audit the implemented transformation system; implement recall with its dependent item actions.
-3. Implement Dragon Soul inventory/decks, attributes/timers, refinement, extraction and charging.
-4. Finish the belt inventory audit and per-item quest/content checks. Keep
+2. Audit the implemented transformation system.
+3. Finish the belt inventory audit and per-item quest/content checks. Keep
    unavailable/unused content explicit.
 
 ## Normal bonus-addition items
@@ -173,6 +173,102 @@ Refining, at the blacksmith too, removes broken stones when the item changes lev
 while dead or trading. The original's BDRAGON scroll (`Value0` 6) has no item in the source data.
 `-run=MT2ConfigureItemBehaviors -RefinementScrollsOnly` refreshes these 19 Blueprints.
 
+## Teleport scrolls
+
+`UMT2ItemUseTalismanTemplate` covers every imported `USE_TALISMAN` item. `Kind` comes from `Value0`.
+
+| Items | Kind | First use | Second use |
+| --- | --- | --- | --- |
+| 22000, 22001 | Town | Remembers the position and goes to the current map's town point | Goes back and is used up, at no HP cost |
+| 22010, 22011, 22020, 22030, 39043 | Location | Remembers the position, without travelling | Goes there, on any map, and is used up |
+| 22040, 22050 | None | Nothing, as in the original server | |
+
+- Every use needs 30% of maximum HP. A teleport spends that amount, but never below 10% of the maximum.
+- One scroll of a stack is marked and moved to a slot of its own; without room the use is refused.
+- Positions on another empire's maps cannot be remembered, and such a mark is erased when used.
+- Inside a dungeon a town scroll still goes to town, unmarked and not used up; a location scroll is refused.
+- Destinations closer than 50 metres are refused, as are uses while stunned, dead, trading or changing map.
+- `TeleportScrollBlockedMaps` and `TeleportScrollMapLevels` in the gameplay settings hold the maps where
+  scrolls do not work and the level 90 requirement of maps 301 to 304.
+
+The mark is kept in sockets 0 and 1 as legacy global coordinates, so it is saved with the item. The tooltip
+shows the map and position. Quest warps and scrolls share `MT2PlayerTravel`. A transfer to another map server
+saves the character at once, so the scroll and the HP are spent first and given back if it is refused.
+
+Differences from the original: the blocked maps apply to all scrolls, not only to 22000, 22010, 22011 and
+22020; 22011 and 22020 work, while the original always finds them too close to the destination; the
+ten-second wait after storage, shops, trades and refining is not ported.
+`-run=MT2ConfigureItemBehaviors -TeleportScrollsOnly` refreshes these 9 Blueprints.
+
+## Ride seals
+
+`UMT2ItemUniqueSpecialRideTemplate` covers the 21 `UNIQUE_SPECIAL_RIDE` seals. Wearing one means riding:
+the mount comes when the seal is put on, or when a character that wears it logs in, and goes when it is
+taken off or wears out.
+
+| Items | Mount | While riding | Wear time |
+| --- | --- | --- | --- |
+| 71124 | 20114 | 30% more experience | 40 hours |
+| 71125 | 20115 | 20% against monsters | 20 days |
+| 71126, 71127 | 20116, 20117 | 10% critical hits | 20 days |
+| 71128 | 20118 | 10 `MALL_DEFBONUS` | 20 days |
+| 71131 to 71134 | 20119 | 60 movement speed | 7.5, 15, 30, 60 days |
+| 71137 to 71142 | 20120 to 20125 | 30% more experience | 20 days |
+| 71161, 71164, 71165, 71166, 71171, 71172 | 20219 to 20222, 20227, 20226 | 60 movement speed | 3 hours |
+
+- A seal is refused while riding, transformed, stunned or dead, and on `SpecialMountBlockedMaps` (112).
+- Getting off puts the seal back in the bag. Without room the player keeps riding.
+- Death ends the ride and takes the seal off; with a full bag it stays worn, on foot.
+- Ctrl+G gets off any mount. On foot it rides, in order: a seal already worn, the called horse, the first
+  usable seal or mount item in the bag.
+
+`UMT2MountItemTemplate` covers the 113 mounts that are used instead of worn: 71114 to 71121 and 52001 to
+52105. They now grant the bonus of their quest table. `UMT2MountDefinition` holds what belongs to the
+mount: extra movement speed, extra experience, attacks and horse skills. The mounts that grow come in three
+grades: the first cannot attack, and only the third allows horse skills, for riders with a military horse.
+
+Differences from the original: its item data lacks the flag that starts the seals' quest, so by the letter
+the server would never mount the player; the intended behavior is ported. The wait of 1.5 seconds after an
+attack before changing equipment is not ported. The imported ride quests no longer run for these items.
+`-run=MT2ConfigureItemBehaviors -RideSealsOnly` refreshes these 134 Blueprints and their mounts.
+
+## Dragon Souls
+
+`UMT2DragonSoulComponent` on the player owns the stones: a bag of 6 types x 5 grades x 32 cells, two
+sets of six slots, refinement and extraction. The code is in `Source/Metin2/Items/DragonSoul`. Every
+number of the original `dragon_soul_table.txt` is in Project Settings > Metin2 > Dragon Souls.
+
+A stone's vnum is `(11 + type) * 10000 + grade * 1000 + step * 100 + strength * 10`. Only strength 0
+has a Blueprint; the other strengths resolve to it, so read type, grade, step and strength from the
+slot's vnum with `FMT2DragonSoulKey`, never from the template.
+
+| Rule | Behavior |
+| --- | --- |
+| Qualification | Effect 540, given by the quest `dragon_soul`. Without it stones cannot be received and crates 50255-50260 and 51501-51999 do not open. |
+| New stone | Gets its attributes and full time when it enters a bag. The grade decides how many attributes, the grade, step and strength how large they are. |
+| Sets | A slot takes one type. Only one set is active (effect 541 or 542, saved with the others). Its stones add their attributes and lose time; all other stones rest. |
+| No time left | The stone stays in its slot without effect. When no stone of the active set has time, the set is switched off. |
+| Taking a stone out | Succeeds with the grade's chance; 100100 raises it by a tenth. A broken stone leaves 30270. |
+| Heart (100200) | Destroys a stone in the bag and gives 100000 with a random share of a full duration, or nothing. |
+| Charging | 100000 and 100001 add a percentage of the full duration, 100002 adds 30000 seconds, up to the full duration. |
+| Class / clarity | Several equal stones and Yang give one new stone, which can also be worse. Class ignores the clarity of the stones and gives the lowest one. |
+| Level | One bean (100300, 100400 or 100500) and Yang. Failing costs one level. The attributes keep their kind and the time starts again. |
+
+Bag slots are numbered from 1000 and set slots from 2000, so drops and trades use the same calls as
+inventory slots (`UMT2InventoryComponent::FindItem`). Saves use container 2 for the bag and 3 for the
+sets. Stones saved in the inventory by earlier versions move to the bag when they are loaded.
+
+The windows are `UMT2DragonSoulWidget`, opened from the equipment panel, and
+`UMT2DragonSoulRefineWidget`, opened by NPC 20001. Both derive from `UMT2NativeWindow`, which can serve
+other windows made of original artwork. The first set shows the character for sky but is called
+"Earth", and the second the reverse: the original English client does the same.
+
+Not ported: the original blocks attaching stones for 1.5 seconds after an attack or a skill. Normal
+equipment has no such delay in this project either.
+
+To refresh the eight tools: `-run=MT2ConfigureItemBehaviors -DragonSoulToolsOnly`. To refresh the quests:
+`-run=MT2ImportQuests -Quests=dragon_soul+dragon_soul_refine`.
+
 ## Queued recovery potions and shared recovery data
 
 `UMT2ItemRecoveryTemplate` owns the flat HP/MP quantities shared by queued, instant and
@@ -294,7 +390,7 @@ last settlement; read a worn item through `GetEffectiveWearSeconds`. Saves keep 
 `socket_2` counts the minutes left and `socket_1` the seconds left of the current minute. Items saved
 before lifetimes existed get a full lifetime the first time they are loaded. A consumed hairstyle
 passes its lifetime to the character's hair (`SetHairExpiry`). Tooltips show the time left.
-Dragon Soul items and ride seals do not wear out yet; they belong to systems that are not ported.
+Ride seals wear out in the same way. Dragon Souls keep their own time; see "Dragon Souls".
 
 `UMT2ItemUniqueTemplate` owns the effects of worn unique items. The importer fills them in from the
 special item group or the single item:

@@ -8,6 +8,9 @@
 */
 
 #include "Items/MT2InventoryComponent.h"
+#include "Items/DragonSoul/MT2DragonSoulComponent.h"
+#include "Items/DragonSoul/MT2DragonSoulSettings.h"
+#include "Items/Templates/MT2ItemDragonSoulTemplate.h"
 #include "Items/Templates/MT2ItemArmorTemplate.h"
 #include "Items/Templates/MT2ItemAutoRecoveryTemplate.h"
 #include "Items/Templates/MT2ItemBeltTemplate.h"
@@ -125,10 +128,26 @@ int32 UMT2InventoryComponent::GetItemSize(int32 Vnum) const
 	return Template ? FMath::Clamp(Template->InventorySize, 1, 3) : 1;
 }
 
+UMT2DragonSoulComponent* UMT2InventoryComponent::GetDragonSouls() const
+{
+	const auto* Player = Cast<AMT2PlayerCharacter>(GetOwner());
+	return Player ? Player->GetDragonSoulComponent() : nullptr;
+}
+
+const FMT2ItemSlot* UMT2InventoryComponent::FindItem(int32 InventorySlot) const
+{
+	if (UMT2DragonSoulComponent::IsBagSlot(InventorySlot))
+	{
+		return GetDragonSouls() ? GetDragonSouls()->FindStone(InventorySlot) : nullptr;
+	}
+	return Slots.IsValidIndex(InventorySlot) && !Slots[InventorySlot].IsEmpty() ? &Slots[InventorySlot] : nullptr;
+}
+
 bool UMT2InventoryComponent::HasEmptySpaceForItem(int32 Vnum) const
 {
 	const UMT2ItemTemplate* Template = ResolveTemplate(Vnum);
 	if (!Template) { return false; }
+	if (Template->IsA<UMT2ItemDragonSoulTemplate>()) { return GetDragonSouls() && GetDragonSouls()->HasSpaceForStone(Vnum); }
 	const int32 Size = FMath::Clamp(Template->InventorySize, 1, 3);
 	for (int32 TopSlot = 0; TopSlot < Slots.Num(); ++TopSlot)
 	{
@@ -410,6 +429,13 @@ int32 UMT2InventoryComponent::AddItemSlotPartialInternal(
 	}
 	FMT2ItemSlot GeneratedItem = Item;
 	GeneratedItem.Template = Template->GetClass();
+	if (Template->IsA<UMT2ItemDragonSoulTemplate>())
+	{
+		GeneratedItem.bNewlyAcquired = true;
+		int32 AddedStones = 0;
+		while (AddedStones < Item.Count && GetDragonSouls() && GetDragonSouls()->AddStone(GeneratedItem) != INDEX_NONE) { ++AddedStones; }
+		return AddedStones;
+	}
 	MT2ItemUtils::NormalizeNumericSockets(GeneratedItem, Template);
 	Template->InitializeGeneratedInstance(GeneratedItem);
 	GeneratedItem.bNewlyAcquired = true;
@@ -495,6 +521,11 @@ EMT2LootCrateOpenResult UMT2InventoryComponent::OpenLootCrate(int32 CrateSlot, i
 		(!OpeningPlayerState || OpeningPlayerState->GetCharacterLevel() < LevelLimit->Value))
 	{
 		return EMT2LootCrateOpenResult::LevelTooLow;
+	}
+	if (UMT2DragonSoulSettings::Get().NeedsQualification(Slots[CrateSlot].Vnum) &&
+		(!GetDragonSouls() || !GetDragonSouls()->IsQualified()))
+	{
+		return EMT2LootCrateOpenResult::DragonSoulQualificationRequired;
 	}
 
 	const UMT2ItemTemplate* RequiredKey = Crate->RequiredKeyTemplate.GetDefaultObject();
@@ -1183,6 +1214,13 @@ bool UMT2InventoryComponent::ExtractItemForDrop(
 	int32 InventorySlot, int32 Count, FMT2ItemSlot& OutDroppedItem)
 {
 	OutDroppedItem = FMT2ItemSlot();
+	if (UMT2DragonSoulComponent::IsBagSlot(InventorySlot))
+	{
+		if (!CanTradeItemAtSlot(InventorySlot) || (ResolveTemplate(FindItem(InventorySlot)->Vnum)->AntiFlags & (1 << 7)) != 0) { return false; }
+		OutDroppedItem = GetDragonSouls()->TakeStone(InventorySlot);
+		OutDroppedItem.bNewlyAcquired = false;
+		return !OutDroppedItem.IsEmpty();
+	}
 	if (!GetOwner() || !GetOwner()->HasAuthority() ||
 		!Slots.IsValidIndex(InventorySlot) || Slots[InventorySlot].IsEmpty())
 	{
@@ -1247,11 +1285,9 @@ bool UMT2InventoryComponent::ExecuteAtomicTrade(
 		for (int32 Index = 0; Index < Indices.Num(); ++Index)
 		{
 			const int32 SlotIndex = Indices[Index];
-			if (!Inventory.Slots.IsValidIndex(SlotIndex) || Unique.Contains(SlotIndex) ||
-				Inventory.Slots[SlotIndex].IsEmpty() ||
-				Inventory.Slots[SlotIndex].Vnum != Expected[Index].Vnum ||
-				Inventory.Slots[SlotIndex].Count != Expected[Index].Count ||
-				!MT2ItemUtils::HaveSameInstanceData(Inventory.Slots[SlotIndex], Expected[Index]))
+			const FMT2ItemSlot* Item = Inventory.FindItem(SlotIndex);
+			if (!Item || Unique.Contains(SlotIndex) || Item->Vnum != Expected[Index].Vnum || Item->Count != Expected[Index].Count ||
+				!MT2ItemUtils::HaveSameInstanceData(*Item, Expected[Index]))
 			{
 				return false;
 			}
@@ -1262,7 +1298,7 @@ bool UMT2InventoryComponent::ExecuteAtomicTrade(
 			{
 				return false;
 			}
-			if (Inventory.Slots[SlotIndex].GetAutoRecoveryState().bActive)
+			if (Item->GetAutoRecoveryState().bActive)
 			{
 				return false;
 			}
@@ -1276,8 +1312,18 @@ bool UMT2InventoryComponent::ExecuteAtomicTrade(
 
 	const TArray<FMT2ItemSlot> OwnBackup = Slots;
 	const TArray<FMT2ItemSlot> OtherBackup = Other.Slots;
-	for (const int32 SlotIndex : OwnSlots) Slots[SlotIndex] = FMT2ItemSlot();
-	for (const int32 SlotIndex : OtherSlots) Other.Slots[SlotIndex] = FMT2ItemSlot();
+	const TArray<FMT2DragonSoulStone> OwnStones = GetDragonSouls() ? GetDragonSouls()->GetBag() : TArray<FMT2DragonSoulStone>();
+	const TArray<FMT2DragonSoulStone> OtherStones = Other.GetDragonSouls() ? Other.GetDragonSouls()->GetBag() : TArray<FMT2DragonSoulStone>();
+	auto Take = [](UMT2InventoryComponent& Inventory, const TArray<int32>& Indices)
+	{
+		for (const int32 SlotIndex : Indices)
+		{
+			if (UMT2DragonSoulComponent::IsBagSlot(SlotIndex)) { Inventory.GetDragonSouls()->TakeStone(SlotIndex); }
+			else { Inventory.Slots[SlotIndex] = FMT2ItemSlot(); }
+		}
+	};
+	Take(*this, OwnSlots);
+	Take(Other, OtherSlots);
 
 	bool bComplete = true;
 	for (const FMT2ItemSlot& Item : OtherExpected)
@@ -1292,6 +1338,8 @@ bool UMT2InventoryComponent::ExecuteAtomicTrade(
 	{
 		Slots = OwnBackup;
 		Other.Slots = OtherBackup;
+		if (GetDragonSouls()) { GetDragonSouls()->RestoreBag(OwnStones); }
+		if (Other.GetDragonSouls()) { Other.GetDragonSouls()->RestoreBag(OtherStones); }
 	}
 	else
 	{
@@ -1305,10 +1353,11 @@ bool UMT2InventoryComponent::ExecuteAtomicTrade(
 
 bool UMT2InventoryComponent::CanTradeItemAtSlot(int32 InventorySlot) const
 {
-	if (!Slots.IsValidIndex(InventorySlot) || Slots[InventorySlot].IsEmpty()) return false;
-	const UMT2ItemTemplate* Template = ResolveTemplate(Slots[InventorySlot].Vnum);
+	const FMT2ItemSlot* Item = FindItem(InventorySlot);
+	if (!Item) return false;
+	const UMT2ItemTemplate* Template = ResolveTemplate(Item->Vnum);
 	constexpr int32 AntiGive = 1 << 13;
-	return Template && !Slots[InventorySlot].GetAutoRecoveryState().bActive &&
+	return Template && !Item->GetAutoRecoveryState().bActive &&
 		(Template->AntiFlags & AntiGive) == 0;
 }
 

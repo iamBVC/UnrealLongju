@@ -404,7 +404,7 @@ void UMT2AdminCommandComponent::CmdPolymorph(const TArray<FString>& Args)
 		return;
 	}
 
-	if (UMT2MountComponent* Mount = Player->GetMountComponent(); Mount && Mount->IsMounted())
+	if (UMT2MountComponent* Mount = Player->GetMountComponent(); Mount && !Mount->Dismount())
 	{
 		Mount->ForceDismount();
 	}

@@ -219,7 +219,7 @@ void UMT2InventorySlotWidget::RefreshInstanceTooltip()
 	if (DisplayedItem.IsEmpty() || SlotKind == EMT2InventorySlotKind::Quick) { return; }
 	const auto* Viewer = GetOwningPlayer() ? GetOwningPlayer()->GetPlayerState<AMT2PlayerState>() : nullptr;
 	SetToolTip(UMT2ItemTooltipWidget::Create(GetOwningPlayer(),MT2ItemUtils::ResolveTemplate(this,DisplayedItem.Vnum),DisplayedItem.Count,Viewer,
-		-1,&DisplayedItem.GetBonuses(),&DisplayedItem.GetMetinSockets(),DisplayedItem.GetSkillVnum(),DisplayedItem.GetAutoRecoveryState().RemainingAmount,&DisplayedItem.GetAccessorySockets(),&DisplayedItem));
+		-1,&DisplayedItem.GetBonuses(),&DisplayedItem.GetMetinSockets(),DisplayedItem.GetSkillVnum(),DisplayedItem.GetAutoRecoveryState().RemainingAmount,&DisplayedItem.GetAccessorySockets(),&DisplayedItem,DisplayedItem.Vnum));
 }
 
 void UMT2InventorySlotWidget::NativeOnMouseEnter(

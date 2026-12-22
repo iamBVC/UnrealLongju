@@ -56,6 +56,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.01"))
 	float MovementSpeedMultiplier = 1.5f;
 
+	// Movement speed points added on top while riding.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Movement")
+	int32 MovementSpeedBonus = 0;
+
+	// Extra experience from monsters while riding.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0", Units = "Percent"))
+	int32 ExperiencePercent = 0;
+
 	// Original basic horses could move but not attack; armed horses could attack.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat")
 	bool bCanAttack = true;

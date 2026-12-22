@@ -71,6 +71,8 @@ public:
 
 	// Full player-facing effect description used by tooltips. Generic stat affects resolve their
 	// EApplyTypes value (for example "+50% EXP") instead of displaying the generic "Buff" label.
+	// Shown when the effect itself brings no icon, which is always so after loading.
+	virtual TSoftObjectPtr<UTexture2D> GetIcon(const FMT2StatusEffect& Effect) const { return nullptr; }
 	virtual FText GetDescription(const FMT2StatusEffect& Effect) const;
 
 	// Short magnitude badge drawn on the status-bar icon (e.g. "+30%", "+600"). Empty for no badge.
@@ -149,6 +151,16 @@ public:
 	virtual FText GetDisplayName() const override;
 	virtual FText GetDescription(const FMT2StatusEffect& Effect) const override;
 	virtual FText GetMagnitudeLabel(const FMT2StatusEffect& Effect) const override;
+};
+
+// Marks which Dragon Soul set is active. UMT2DragonSoulComponent adds and removes it.
+UCLASS()
+class METIN2_API UMT2StatusEffect_DragonSoulSet : public UMT2StatusEffectDefinition
+{
+	GENERATED_BODY()
+public:
+	virtual TSoftObjectPtr<UTexture2D> GetIcon(const FMT2StatusEffect& Effect) const override;
+	virtual FText GetDescription(const FMT2StatusEffect& Effect) const override;
 };
 
 // Timed +% attack-speed buff. The magnitude rides on ApplyType=APPLY_ATT_SPEED/ApplyValue and is applied

@@ -15,4 +15,9 @@ UCLASS(Blueprintable)
 class METIN2_API UMT2ItemExtractTemplate : public UMT2ItemTemplate
 {
 	GENERATED_BODY()
+
+public:
+	// Multiplies the chance or the yield of the extraction: 10 turns 50% into 55%.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dragon Soul", meta = (ClampMin = "0", Units = "Percent"))
+	int32 BonusPercent = 0;
 };

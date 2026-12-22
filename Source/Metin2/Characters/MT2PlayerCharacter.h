@@ -37,6 +37,9 @@ class UMT2RegenerationComponent;
 class UMT2SkillCastComponent;
 class UMT2SkillVisualEffectComponent;
 class UMT2TargetIndicatorComponent;
+class UMT2DragonSoulComponent;
+class UMT2DragonSoulRefineWidget;
+class UMT2DragonSoulWidget;
 class UMT2InventoryComponent;
 class UMT2FishingComponent;
 class UMT2MiningComponent;
@@ -139,9 +142,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Mount")
 	UMT2MountComponent* GetMountComponent() const { return MountComponent; }
 
+	UFUNCTION(BlueprintPure, Category = "Dragon Soul")
+	UMT2DragonSoulComponent* GetDragonSoulComponent() const { return DragonSoulComponent; }
+	// Local windows of the owning player.
+	void ToggleDragonSoulWindow();
+	UMT2DragonSoulRefineWidget* GetDragonSoulRefineWidget() const { return DragonSoulRefineWidget; }
+	void OpenDragonSoulRefinement(AActor* Npc);
+
 	UFUNCTION(BlueprintPure, Category = "Stats|Primary")
 	FMT2PrimaryStats GetCalculatedPrimaryStats() const;
-	void RefreshDerivedStatsForMount() { RefreshDerivedStats(); }
+	// Mounts grant bonuses, so the server rebuilds them as well.
+	void RefreshDerivedStatsForMount() { if (HasAuthority()) { RecalculateEquipmentStats(); } else { RefreshDerivedStats(); } }
+	bool IsPolymorphed() const { return HasPolymorphAppearanceEffect(); }
 
 	// Sum of every currently equipped item apply, including the seven random bonus slots.
 	UFUNCTION(BlueprintPure, Category = "Stats|Item Bonuses")
@@ -417,6 +429,8 @@ private:
 
 	UFUNCTION()
 	void HandleInventoryChanged();
+	UFUNCTION()
+	void HandleDragonSoulsChanged();
 
 	// Fires when buffs/debuffs are added, expire, or are removed; recomputes the same bonus set since
 	// affects ride the identical apply pipeline as item bonuses.
@@ -505,6 +519,9 @@ private:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mount", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UMT2MountComponent> MountComponent;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon Soul", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UMT2DragonSoulComponent> DragonSoulComponent;
+
 	// Old-game GM mark (the red YMIR logo) floating over admin heads; hides itself for non-admins.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Admin", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UMT2GMMarkComponent> GMMarkComponent;
@@ -585,6 +602,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMT2ShopWidget> ShopWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMT2DragonSoulWidget> DragonSoulWidget;
+	UPROPERTY(Transient)
+	TObjectPtr<UMT2DragonSoulRefineWidget> DragonSoulRefineWidget;
+	UMT2DragonSoulWidget* GetOrCreateDragonSoulWidget();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMT2RefinementDialogWidget> RefinementDialogWidget;

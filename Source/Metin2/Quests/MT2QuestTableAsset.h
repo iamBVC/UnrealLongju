@@ -120,6 +120,13 @@ struct METIN2_API FMT2QuestMapDefinition
 			WorldSize.X - (GlobalPosition.X - GlobalOrigin.X),
 			-(GlobalPosition.Y - GlobalOrigin.Y));
 	}
+
+	FVector2D ToGlobalPosition(const FVector2D& UnrealPosition) const
+	{
+		return FVector2D(
+			GlobalOrigin.X + WorldSize.X - UnrealPosition.X,
+			GlobalOrigin.Y - UnrealPosition.Y);
+	}
 };
 
 // The constant tables the old quest scripts read (questlib.lua / locale.lua `special.*` definitions),

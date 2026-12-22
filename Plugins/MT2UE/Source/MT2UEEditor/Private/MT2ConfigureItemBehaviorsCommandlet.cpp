@@ -139,11 +139,14 @@ int32 UMT2ConfigureItemBehaviorsCommandlet::Main(const FString& Params)
 	const bool bMetinSocketItemsOnly = FParse::Param(*Params, TEXT("MetinSocketItemsOnly"));
 	const bool bDirectUseItemsOnly = FParse::Param(*Params, TEXT("DirectUseItemsOnly"));
 	const bool bUniqueItemsOnly = FParse::Param(*Params, TEXT("UniqueItemsOnly"));
+	const bool bRideSealsOnly = FParse::Param(*Params, TEXT("RideSealsOnly"));
+	const bool bDragonSoulToolsOnly = FParse::Param(*Params, TEXT("DragonSoulToolsOnly"));
+	const bool bTeleportScrollsOnly = FParse::Param(*Params, TEXT("TeleportScrollsOnly"));
 	const bool bRefinementScrollsOnly = FParse::Param(*Params, TEXT("RefinementScrollsOnly"));
 	// Gift and treasure boxes whose reward group can release mobs.
 	const bool bMobCratesOnly = FParse::Param(*Params, TEXT("MobCratesOnly"));
 	const bool bMisclassifiedReservoirsOnly = FParse::Param(*Params, TEXT("MisclassifiedReservoirsOnly"));
-	if (static_cast<int32>(bRefinementScrollsOnly) + static_cast<int32>(bUniqueItemsOnly) + static_cast<int32>(bMobCratesOnly) + static_cast<int32>(bDirectUseItemsOnly) + static_cast<int32>(bMisclassifiedReservoirsOnly) + static_cast<int32>(bMetinSocketItemsOnly) + static_cast<int32>(bBeginnerBonusesOnly) + static_cast<int32>(bInstantPotionsOnly) + static_cast<int32>(bRecoveryPotionsOnly) + static_cast<int32>(bTimedConsumablesOnly) + static_cast<int32>(bAutoRecoveryResourcesOnly) > 1)
+	if (static_cast<int32>(bDragonSoulToolsOnly) + static_cast<int32>(bRideSealsOnly) + static_cast<int32>(bTeleportScrollsOnly) + static_cast<int32>(bRefinementScrollsOnly) + static_cast<int32>(bUniqueItemsOnly) + static_cast<int32>(bMobCratesOnly) + static_cast<int32>(bDirectUseItemsOnly) + static_cast<int32>(bMisclassifiedReservoirsOnly) + static_cast<int32>(bMetinSocketItemsOnly) + static_cast<int32>(bBeginnerBonusesOnly) + static_cast<int32>(bInstantPotionsOnly) + static_cast<int32>(bRecoveryPotionsOnly) + static_cast<int32>(bTimedConsumablesOnly) + static_cast<int32>(bAutoRecoveryResourcesOnly) > 1)
 	{
 		UE_LOG(LogTemp, Error, TEXT("Choose only one item behavior filter."));
 		return 1;
@@ -166,11 +169,32 @@ int32 UMT2ConfigureItemBehaviorsCommandlet::Main(const FString& Params)
 				(!Vnums.IsEmpty() && !Vnums.Contains(FString::FromInt(Record.Definition.Vnum)));
 		});
 	}
-	if (bRefinementScrollsOnly)
+	if (bRideSealsOnly)
+	{
+		// The horse licences ride as well, but belong to the horse.
+		Records.RemoveAll([](const FMT2ItemImportRecord& Record)
+		{
+			return Record.MountVnum <= 0 || (Record.Definition.Vnum >= 50051 && Record.Definition.Vnum <= 50053);
+		});
+	}
+	if (bDragonSoulToolsOnly)
 	{
 		Records.RemoveAll([](const FMT2ItemImportRecord& Record)
 		{
-			return Record.Definition.ItemType != EMT2ItemType::Use || Record.Definition.SubType.Use != EMT2UseSubType::Tuning;
+			const auto Use = Record.Definition.SubType.Use;
+			const auto Material = Record.Definition.SubType.Material;
+			if (Record.Definition.ItemType == EMT2ItemType::Material && Material >= EMT2MaterialSubType::DragonSoulRefineNormal &&
+				Material <= EMT2MaterialSubType::DragonSoulRefineHoly) { return false; }
+			return Record.Definition.ItemType != EMT2ItemType::Extract && (Record.Definition.ItemType != EMT2ItemType::Use ||
+				(Use != EMT2UseSubType::TimeChargePercent && Use != EMT2UseSubType::TimeChargeFixed));
+		});
+	}
+	if (bRefinementScrollsOnly || bTeleportScrollsOnly)
+	{
+		const EMT2UseSubType Wanted = bTeleportScrollsOnly ? EMT2UseSubType::Talisman : EMT2UseSubType::Tuning;
+		Records.RemoveAll([Wanted](const FMT2ItemImportRecord& Record)
+		{
+			return Record.Definition.ItemType != EMT2ItemType::Use || Record.Definition.SubType.Use != Wanted;
 		});
 	}
 	if (bMobCratesOnly)
@@ -200,7 +224,7 @@ int32 UMT2ConfigureItemBehaviorsCommandlet::Main(const FString& Params)
 	}
 	const UClass* SingleRemovalClass = UMT2GameplaySettings::Get().SingleMetinRemovalItemTemplate.LoadSynchronous();
 	const int32 SingleRemovalVnum = SingleRemovalClass ? SingleRemovalClass->GetDefaultObject<UMT2ItemTemplate>()->Vnum : 0;
-	if (!bMisclassifiedReservoirsOnly && !bDirectUseItemsOnly && !bUniqueItemsOnly && !bRefinementScrollsOnly && !bMobCratesOnly) Records.RemoveAll([bMetinSocketItemsOnly, SingleRemovalVnum, bBeginnerBonusesOnly, bInstantPotionsOnly, bRecoveryPotionsOnly, bTimedConsumablesOnly](const FMT2ItemImportRecord& Record)
+	if (!bMisclassifiedReservoirsOnly && !bDirectUseItemsOnly && !bUniqueItemsOnly && !bRefinementScrollsOnly && !bTeleportScrollsOnly && !bRideSealsOnly && !bDragonSoulToolsOnly && !bMobCratesOnly) Records.RemoveAll([bMetinSocketItemsOnly, SingleRemovalVnum, bBeginnerBonusesOnly, bInstantPotionsOnly, bRecoveryPotionsOnly, bTimedConsumablesOnly](const FMT2ItemImportRecord& Record)
 	{
 		if (bMetinSocketItemsOnly)
 			return Record.Definition.ItemType != EMT2ItemType::Use ||
@@ -274,7 +298,7 @@ int32 UMT2ConfigureItemBehaviorsCommandlet::Main(const FString& Params)
 		UE_LOG(LogTemp, Display, TEXT("Timed consumables migrated: %d; all authored properties preserved."), Migrated);
 		return 0;
 	}
-	if (bRecoveryPotionsOnly || bMetinSocketItemsOnly || bMisclassifiedReservoirsOnly || bDirectUseItemsOnly || bUniqueItemsOnly || bRefinementScrollsOnly || bMobCratesOnly)
+	if (bRecoveryPotionsOnly || bMetinSocketItemsOnly || bMisclassifiedReservoirsOnly || bDirectUseItemsOnly || bUniqueItemsOnly || bRefinementScrollsOnly || bTeleportScrollsOnly || bRideSealsOnly || bDragonSoulToolsOnly || bMobCratesOnly)
 	{
 		// A behavior migration must not replace authored ground visuals with newly discovered meshes.
 		for (FMT2ItemImportRecord& Record : Records)

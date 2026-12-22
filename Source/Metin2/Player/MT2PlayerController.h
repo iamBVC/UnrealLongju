@@ -21,7 +21,6 @@ class UMT2InputConfig;
 class AMT2Party;
 class AMT2PlayerCharacter;
 class AMT2PlayerState;
-class UMT2QuestNode_Warp;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 	FMT2GatewayOperationSignature, bool, bSucceeded, const FString&, Error);
@@ -34,8 +33,6 @@ class METIN2_API AMT2PlayerController : public APlayerController
 	GENERATED_BODY()
 
 public:
-	friend class UMT2QuestNode_Warp;
-
 #if WITH_EDITOR
 	friend class FMT2PIEVisibilityQueueTest;
 	virtual void PreClientTravel(const FString& PendingURL, ETravelType TravelType, bool bIsSeamlessTravel) override;
@@ -64,9 +61,13 @@ public:
 
 	// Server-authoritative entry point used by administrative and gameplay travel systems. The
 	// coordinator still resolves the destination process and issues the admission ticket.
+	// OnFailed runs only when a started transfer is refused later, before the corrective save.
 	bool RequestMapTransferFromServer(
 		const FString& DestinationMapId, int32 PreferredChannel = 0,
-		bool bForceTownSpawn = false, bool bClearPendingSpawnOnFailure = false);
+		bool bForceTownSpawn = false, bool bClearPendingSpawnOnFailure = false,
+		TFunction<void()> OnFailed = nullptr);
+
+	bool IsMapTransferPending() const { return bMigrationPending; }
 
 	UPROPERTY(BlueprintAssignable, Category = "Gateway")
 	FMT2GatewayOperationSignature OnRegistrationCompleted;
@@ -228,7 +229,8 @@ private:
 	friend class AMT2GameModeBase;
 	TArray<FMT2FullMapNpcMarker> FullMapNpcMarkers;
 	bool BeginMapTransfer(const FString& DestinationMapId, int32 PreferredChannel,
-		bool bForceTownSpawn = false, bool bClearPendingSpawnOnFailure = false);
+		bool bForceTownSpawn = false, bool bClearPendingSpawnOnFailure = false,
+		TFunction<void()> OnFailed = nullptr);
 	void ClearMigrationSaveDelegate();
 	void AbortMapTransfer(const FString& Error);
 
@@ -287,6 +289,7 @@ private:
 	int32 PendingMigrationChannel = 0;
 	bool bPendingMigrationForceTownSpawn = false;
 	bool bClearPendingSpawnOnMigrationFailure = false;
+	TFunction<void()> MigrationFailedCallback;
 	FDelegateHandle MigrationSaveHandle;
 	TArray<FMT2CharacterSummary> CachedCharacters;
 	double LastGlobalChatSubmitTime = -1000.0;

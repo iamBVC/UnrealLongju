@@ -8,6 +8,7 @@
 */
 
 #include "Mobs/MT2MobLootComponent.h"
+#include "Mounts/MT2MountComponent.h"
 
 #include "Loot/MT2LootTable.h"
 #include "Config/MT2GameplaySettings.h"
@@ -257,6 +258,12 @@ namespace
 				Share = ApplyPercentBonus(Share, 30);
 			}
 			for (const auto* Item : GetWornUniqueItems(Recipient)) { Share = ApplyPercentBonus(Share, Item->ExperiencePercent); }
+			if (const auto* Rider = Recipient ? Cast<AMT2PlayerCharacter>(Recipient->GetPawn()) : nullptr;
+				Rider && Rider->GetMountComponent() && Rider->GetMountComponent()->IsMounted())
+			{
+				const UMT2MountDefinition* Mount = Rider->GetMountComponent()->GetMountDefinition();
+				Share = ApplyPercentBonus(Share, Mount ? Mount->ExperiencePercent : 0);
+			}
 			if (Recipient && Share > 0)
 			{
 				const bool bExperienceAdded = Recipient->AddExperience(Share);

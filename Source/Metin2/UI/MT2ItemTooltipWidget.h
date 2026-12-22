@@ -37,7 +37,7 @@ public:
 		int64 ShopPrice = -1, const TArray<FMT2ItemBonus>* Bonuses = nullptr,
 		const TArray<FMT2MetinSocket>* MetinSockets = nullptr, int32 SkillVnum = 0,
 		int32 AutoRecoveryRemainingAmount = INDEX_NONE, const FMT2AccessorySocketState* AccessorySockets = nullptr,
-		const FMT2ItemInstanceData* InstanceData = nullptr);
+		const FMT2ItemInstanceData* InstanceData = nullptr, int32 ExactVnum = 0);
 
 	// Instantiates the right tooltip subclass for the item (Template->ResolveTooltipClass) and fills
 	// it. Returns null for an invalid template. ShopPrice >= 0 appends the affordability price line.
@@ -47,7 +47,7 @@ public:
 		const TArray<FMT2ItemBonus>* Bonuses = nullptr,
 		const TArray<FMT2MetinSocket>* MetinSockets = nullptr, int32 SkillVnum = 0,
 		int32 AutoRecoveryRemainingAmount = INDEX_NONE, const FMT2AccessorySocketState* AccessorySockets = nullptr,
-		const FMT2ItemInstanceData* InstanceData = nullptr);
+		const FMT2ItemInstanceData* InstanceData = nullptr, int32 ExactVnum = 0);
 
 	// Old client colors.
 	static const FLinearColor NormalColor;
@@ -68,6 +68,7 @@ protected:
 	void AddSpace(float Height = 5.0f);
 	// Remaining wear time or time until a timed item disappears.
 	void AddLifetime(const UMT2ItemTemplate* Template, const FMT2ItemInstanceData* InstanceData);
+	void AddDragonSoul(int32 Vnum, const FMT2ItemInstanceData* InstanceData);
 	void AddLimits(const UMT2ItemTemplate* Template, const AMT2PlayerState* Viewer);
 	void AddApplies(const UMT2ItemTemplate* Template);
 	void AddWearableRaces(const UMT2ItemTemplate* Template);

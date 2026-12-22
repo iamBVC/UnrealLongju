@@ -82,8 +82,12 @@ Mounting, dismounting, and death are server-authoritative and replicated to all 
 - Ordinary horse grade controls combat: basic cannot attack, armed can attack, and military can
   use horse skills. Horse-level primary-stat minimums apply only while mounted and are recalculated
   on mount state changes.
-- Item importer parses `ride.quest` and `ride_upgradable.quest`, reparents matching item Blueprints,
-  and imports ride duration, minimum level, consume policy, and mount VNUM.
+- Item importer parses `ride.quest`, `ride_upgradable.quest`, `ride_mystery_boxes.quest`,
+  `ride_ramadan.quest`, `ride_halloween.quest` and `ride_xmas.quest`, reparents matching item Blueprints,
+  and imports mount VNUM, bonus, ride duration, minimum level and consume policy.
+- Worn ride seals mount the player for as long as they are worn; see "Ride seals" in `Docs/ItemBehavior.md`.
+- Mount definitions also hold movement speed and experience bonuses. Special mounts allow horse skills only
+  for the military grade and a rider with a military horse.
 - Item import creates reusable `/Game/Logic/Mounts/DA_Mount_<VNUM>` assets from the matching mob
   Blueprint registered in `/Game/Logic/DA_MT2VnumRegistry`.
 
@@ -95,7 +99,8 @@ Mounting, dismounting, and death are server-authoritative and replicated to all 
    currently represented by a validated mount definition, not a separate authoritative actor).
 3. Synchronize one-shot mount actions with rider attack, damage, skill, and death actions.
 4. Add dust, summon, mount, and dismount effects/sounds.
-5. Add capsule/camera/nameplate adjustments and restricted-map policies.
+5. Add capsule/camera/nameplate adjustments. Maps that forbid ride seals are configurable; horses have no
+   such restriction yet.
 6. Expand multiplayer regression coverage for replication, death, travel, and equipment changes.
 
 ## Original source references

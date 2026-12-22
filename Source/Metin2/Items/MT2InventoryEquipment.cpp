@@ -18,7 +18,9 @@
 #include "Items/MT2InventoryLayout.h"
 #include "Items/MT2ItemTemplate.h"
 #include "Items/Templates/MT2ItemUniqueTemplate.h"
+#include "Items/Templates/MT2ItemUniqueSpecialRideTemplate.h"
 #include "Items/MT2ItemUtils.h"
+#include "Mounts/MT2MountComponent.h"
 #include "Player/MT2PlayerState.h"
 #include "Player/MT2PlayerController.h"
 #include "Stats/MT2PrimaryStatsComponent.h"
@@ -45,6 +47,11 @@ bool UMT2InventoryComponent::EquipItemFromSlot(int32 InventorySlot)
 			Controller->SendSystemChatMessage(TEXT("You cannot wear two unique items of the same kind."));
 		}
 		return false;
+	}
+	if (Cast<UMT2ItemUniqueSpecialRideTemplate>(Template))
+	{
+		const auto* Player = Cast<AMT2PlayerCharacter>(GetOwner());
+		if (!Player || !Player->GetMountComponent() || !Player->GetMountComponent()->CanUseSeal()) return false;
 	}
 	const int32 WearPosition = GetWearPosition(Slots[InventorySlot].Vnum);
 	if (!Equipment.IsValidIndex(WearPosition))

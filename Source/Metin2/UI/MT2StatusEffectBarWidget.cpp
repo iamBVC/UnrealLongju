@@ -150,6 +150,7 @@ void UMT2StatusEffectBarWidget::RefreshEffects()
 			// slot in the status-effect bar.
 			TSoftObjectPtr<UTexture2D> EffectIcon = Effect.Icon;
 			FVector4 EffectIconRegion = Effect.IconRegion;
+			if (EffectIcon.IsNull()) { EffectIcon = UMT2StatusEffectDefinition::Get(Effect.Kind)->GetIcon(Effect); }
 			if (EffectIcon.IsNull() && Effect.SourceItemVnum > 0)
 			{
 				if (const UMT2ItemTemplate* Item =

@@ -8,6 +8,8 @@
 */
 
 #include "Components/MT2StatusEffectDefinition.h"
+#include "Config/MT2PathSettings.h"
+#include "Engine/Texture2D.h"
 
 #include "Characters/MT2CharacterBase.h"
 #include "Config/MT2GameplaySettings.h"
@@ -122,9 +124,23 @@ const UMT2StatusEffectDefinition* UMT2StatusEffectDefinition::Get(EMT2StatusEffe
 	case EMT2StatusEffectKind::AutoManaRecovery: return GetDefault<UMT2StatusEffect_AutoManaRecovery>();
 	case EMT2StatusEffectKind::ContinuousHealthRecovery: return GetDefault<UMT2StatusEffect_ContinuousHealthRecovery>();
 	case EMT2StatusEffectKind::ContinuousManaRecovery: return GetDefault<UMT2StatusEffect_ContinuousManaRecovery>();
+	case EMT2StatusEffectKind::DragonSoulSet: return GetDefault<UMT2StatusEffect_DragonSoulSet>();
 	case EMT2StatusEffectKind::StatBonus:
 	default:                                   return GetDefault<UMT2StatusEffectDefinition>();
 	}
+}
+
+TSoftObjectPtr<UTexture2D> UMT2StatusEffect_DragonSoulSet::GetIcon(const FMT2StatusEffect& Effect) const
+{
+	return TSoftObjectPtr<UTexture2D>(FSoftObjectPath(UMT2PathSettings::Path(
+		Effect.Type == FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::DragonSoulDeck0) ? TEXT("UI_DragonSoulEarth") : TEXT("UI_DragonSoulSky"))));
+}
+
+FText UMT2StatusEffect_DragonSoulSet::GetDescription(const FMT2StatusEffect& Effect) const
+{
+	return Effect.Type == FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::DragonSoulDeck0)
+		? NSLOCTEXT("MT2StatusEffects", "DragonSoulEarth", "Dragon Stones: Earth")
+		: NSLOCTEXT("MT2StatusEffects", "DragonSoulSky", "Dragon Stones: Sky");
 }
 
 FText UMT2StatusEffect_AutoHealthRecovery::GetDisplayName() const

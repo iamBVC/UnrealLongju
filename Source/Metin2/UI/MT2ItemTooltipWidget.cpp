@@ -8,6 +8,15 @@
 */
 
 #include "UI/MT2ItemTooltipWidget.h"
+#include "Items/DragonSoul/MT2DragonSoulTypes.h"
+#include "Items/Templates/MT2ItemDragonSoulTemplate.h"
+#include "Items/Templates/MT2ItemUseTimeChargePercentTemplate.h"
+#include "EngineUtils.h"
+#include "Items/Templates/MT2ItemUseTalismanTemplate.h"
+#include "Items/Templates/MT2ItemUniqueSpecialRideTemplate.h"
+#include "Items/Use/MT2MountItemTemplate.h"
+#include "Quests/MT2QuestTableAsset.h"
+#include "World/MT2MapPresentationActor.h"
 #include "Items/Templates/MT2ItemArmorTemplate.h"
 #include "Items/Templates/MT2ItemAutoRecoveryTemplate.h"
 #include "Items/Templates/MT2ItemBlendTemplate.h"
@@ -130,7 +139,7 @@ UMT2ItemTooltipWidget* UMT2ItemTooltipWidget::Create(
 	APlayerController* Owner, const UMT2ItemTemplate* Template, int32 Count,
 	const AMT2PlayerState* Viewer, int64 ShopPrice, const TArray<FMT2ItemBonus>* Bonuses,
 	const TArray<FMT2MetinSocket>* MetinSockets, int32 SkillVnum,
-	int32 AutoRecoveryRemainingAmount, const FMT2AccessorySocketState* AccessorySockets, const FMT2ItemInstanceData* InstanceData)
+	int32 AutoRecoveryRemainingAmount, const FMT2AccessorySocketState* AccessorySockets, const FMT2ItemInstanceData* InstanceData, int32 ExactVnum)
 {
 	if (!Owner || !Template)
 	{
@@ -146,7 +155,7 @@ UMT2ItemTooltipWidget* UMT2ItemTooltipWidget::Create(
 	{
 		Tooltip->BuildTooltip(
 			Template, Count, Viewer, ShopPrice, Bonuses, MetinSockets, SkillVnum,
-			AutoRecoveryRemainingAmount, AccessorySockets, InstanceData);
+			AutoRecoveryRemainingAmount, AccessorySockets, InstanceData, ExactVnum);
 	}
 	return Tooltip;
 }
@@ -236,6 +245,22 @@ void UMT2ItemTooltipWidget::AddLifetime(const UMT2ItemTemplate* Template, const 
 		AddLine(FString::Printf(TEXT("Expires in: %s"),
 			*Format(InstanceData->RealtimeExpiresAt - FDateTime::UtcNow().ToUnixTimestamp())), NormalColor);
 	}
+}
+
+void UMT2ItemTooltipWidget::AddDragonSoul(int32 Vnum, const FMT2ItemInstanceData* InstanceData)
+{
+	static const TCHAR* Steps[] = {TEXT("matt"), TEXT("clear"), TEXT("flawless"), TEXT("brilliant"), TEXT("excellent")};
+	const FMT2DragonSoulKey Key = FMT2DragonSoulKey::FromVnum(Vnum);
+	if (!Key.IsValid()) { return; }
+	AddLine(FString::Printf(TEXT("Clarity: %s, Level: +%d"), Steps[Key.Step], Key.Strength), NormalColor);
+	// A stone that nobody has picked up yet has no attributes and no running time.
+	if (!InstanceData || InstanceData->GetBonuses().IsEmpty()) { return; }
+	const int32 Seconds = FMath::CeilToInt32(InstanceData->RemainingWearSeconds);
+	if (Seconds > 0)
+	{
+		AddLine(FString::Printf(TEXT("Time left while active: %dh %dm"), Seconds / 3600, (Seconds % 3600 + 59) / 60), NormalColor);
+	}
+	else { AddLine(TEXT("Expired Dragon Stone"), NegativeColor); }
 }
 
 void UMT2ItemTooltipWidget::AddApplies(const UMT2ItemTemplate* Template)
@@ -411,7 +436,7 @@ void UMT2ItemTooltipWidget::AddSocketRow(EMT2MetinSocketType Type, const UMT2Ite
 void UMT2ItemTooltipWidget::BuildTooltip(
 	const UMT2ItemTemplate* Template, int32 Count, const AMT2PlayerState* Viewer, int64 ShopPrice,
 	const TArray<FMT2ItemBonus>* Bonuses, const TArray<FMT2MetinSocket>* MetinSockets,
-	int32 SkillVnum, int32 AutoRecoveryRemainingAmount, const FMT2AccessorySocketState* AccessorySockets, const FMT2ItemInstanceData* InstanceData)
+	int32 SkillVnum, int32 AutoRecoveryRemainingAmount, const FMT2AccessorySocketState* AccessorySockets, const FMT2ItemInstanceData* InstanceData, int32 ExactVnum)
 {
 	TakeWidget();
 	if (!LinesBox || !Template)
@@ -437,7 +462,7 @@ void UMT2ItemTooltipWidget::BuildTooltip(
 	AddLine(Name, TitleColor, 11);
 
 	const bool bEquippable = Cast<UMT2ItemEquipmentTemplate>(Template) != nullptr;
-	if (bEquippable)
+	if (bEquippable && !Template->IsA<UMT2ItemDragonSoulTemplate>())
 	{
 		const FMT2ItemLimit* LevelLimit = Template->Limits.FindByPredicate(
 			[](const FMT2ItemLimit& Limit)
@@ -470,7 +495,34 @@ void UMT2ItemTooltipWidget::BuildTooltip(
 			AddLine(FString::Printf(TEXT("Duration: %dm %ds"), Seconds / 60, Seconds % 60), NormalColor);
 		}
 	}
+	{
+		const auto* Seal = Cast<UMT2ItemUniqueSpecialRideTemplate>(Template);
+		const auto* MountItem = Cast<UMT2MountItemTemplate>(Template);
+		if (const FMT2ItemApply Bonus = Seal ? Seal->MountBonus : MountItem ? MountItem->MountBonus : FMT2ItemApply(); Bonus.Value != 0)
+		{
+			AddLine(FString::Printf(TEXT("While riding: %s"), *FormatApply(static_cast<int32>(Bonus.Type), Bonus.Value)), PositiveColor);
+		}
+	}
+	if (FVector2D Position; InstanceData && Template->IsA<UMT2ItemUseTalismanTemplate>())
+	{
+		if (const FMT2QuestMapDefinition* Map = UMT2ItemUseTalismanTemplate::FindRememberedMap(*InstanceData, Position))
+		{
+			// Metres from the map's corner, as the original client shows them.
+			const FVector2D Local = (Map->ToGlobalPosition(Position) - Map->GlobalOrigin) / 100.0;
+			FString MapName = Map->MapId;
+			for (TActorIterator<AMT2MapPresentationActor> It(GetWorld()); It; ++It)
+			{
+				if (It->MapIndex == Map->MapIndex && !It->MapName.IsEmpty()) { MapName = It->MapName; }
+			}
+			AddLine(FString::Printf(TEXT("%s (%d, %d)"), *MapName, FMath::FloorToInt32(Local.X), FMath::FloorToInt32(Local.Y)), NormalColor);
+		}
+	}
 	AddLifetime(Template, InstanceData);
+	if (Template->IsA<UMT2ItemDragonSoulTemplate>()) { AddDragonSoul(ExactVnum > 0 ? ExactVnum : Template->Vnum, InstanceData); }
+	if (const auto* Elixir = Cast<UMT2ItemUseTimeChargePercentTemplate>(Template); Elixir && InstanceData)
+	{
+		AddLine(FString::Printf(TEXT("Charge: %d%%"), Elixir->GetCharge(*InstanceData)), PositiveColor);
+	}
 	const FString MaterialDescription = DescribeAccessoryMaterial(Template);
 	if (!MaterialDescription.IsEmpty())
 	{

@@ -8,6 +8,7 @@
 */
 
 #include "Quests/MT2QuestExpression.h"
+#include "Items/DragonSoul/MT2DragonSoulComponent.h"
 #include "Items/Templates/MT2ItemArmorTemplate.h"
 #include "Items/Templates/MT2ItemAutoUseTemplate.h"
 #include "Items/Templates/MT2ItemCostumeTemplate.h"
@@ -389,6 +390,7 @@ namespace
 			TEXT("horse.get_health_pct"), TEXT("horse.get_stamina"), TEXT("horse.get_stamina_pct"),
 			TEXT("horse.is_summon"), TEXT("horse.feed"), TEXT("horse.revive"),
 			TEXT("horse.advance"), TEXT("horse.set_level"),
+			TEXT("ds.is_qualified"), TEXT("drop_gamble_with_flag"),
 			// string
 			TEXT("string.format"), TEXT("string.len"), TEXT("string.lower"), TEXT("string.upper"), TEXT("string.gsub"), TEXT("string.find"), TEXT("tostring"),
 			TEXT("get_quest_state"), TEXT("type"),
@@ -1005,6 +1007,13 @@ namespace
 			return FMT2QuestValue(Context.Manager
 				? Context.Manager->GetQuestFlag(FName(*(FString(TEXT("game.")) + Argument(0).Text)), nullptr) : 0);
 		}
+		if (Name == TEXT("drop_gamble_with_flag"))
+		{
+			// questlib.lua: the event flag is a percentage, 10 when it is unset or out of range.
+			const int32 Flag = Context.Manager
+				? Context.Manager->GetQuestFlag(FName(*(FString(TEXT("game.")) + Argument(0).Text)), nullptr) : 0;
+			return FMT2QuestValue(FMath::RandRange(1, 100) <= (Flag >= 1 && Flag <= 100 ? Flag : 10) ? 1.0 : 0.0);
+		}
 		if (Name == TEXT("game.get_time"))
 		{
 			return FMT2QuestValue(Player && Player->GetWorld()
@@ -1096,6 +1105,12 @@ namespace
 		if (Name == TEXT("time_min_to_sec"))  { return FMT2QuestValue(Argument(0).Number * 60.0); }
 		if (Name == TEXT("time_hour_to_sec")) { return FMT2QuestValue(Argument(0).Number * 3600.0); }
 		if (Name == TEXT("time_day_to_sec"))  { return FMT2QuestValue(Argument(0).Number * 86400.0); }
+
+		// A number, not a boolean: scripts compare it with 0.
+		if (Name == TEXT("ds.is_qualified"))
+		{
+			return FMT2QuestValue(Player && Player->GetDragonSoulComponent() && Player->GetDragonSoulComponent()->IsQualified() ? 1.0 : 0.0);
+		}
 
 		// ---- horse ----
 		if (Name == TEXT("horse.get_level") || Name == TEXT("horse.get_grade") ||
@@ -1656,7 +1671,8 @@ namespace
 			TEXT("pc.is_riding"), TEXT("pc.is_mount"), TEXT("party.is_party"), TEXT("party.is_leader"),
 			TEXT("pc.is_polymorphed"), TEXT("pc.is_engaged"), TEXT("pc.is_married"),
 			TEXT("npc.lock"), TEXT("npc.is_pc"), TEXT("npc.is_near"), TEXT("guild.is_guild_master"),
-			TEXT("horse.is_summon"), TEXT("horse.is_dead"), TEXT("horse.is_ride")
+			TEXT("horse.is_summon"), TEXT("horse.is_dead"), TEXT("horse.is_ride"),
+			TEXT("drop_gamble_with_flag")
 		};
 		return bOutOk && BooleanFunctions.Contains(Name) ? FMT2QuestValue::Boolean(Value.Number != 0.0) : Value;
 	}

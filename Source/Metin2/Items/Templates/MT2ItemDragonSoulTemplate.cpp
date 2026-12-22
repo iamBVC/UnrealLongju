@@ -9,4 +9,9 @@
 
 #include "Items/Templates/MT2ItemDragonSoulTemplate.h"
 
-
+int32 UMT2ItemDragonSoulTemplate::GetDuration() const
+{
+	const FMT2ItemLimit* Limit = Limits.FindByPredicate(
+		[](const FMT2ItemLimit& Entry) { return Entry.Type == EMT2ItemLimitType::TimerWhileEquipped; });
+	return Limit ? FMath::Max(Limit->Value, 0) : 0;
+}

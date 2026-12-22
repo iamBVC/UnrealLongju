@@ -3427,6 +3427,18 @@ namespace
 					continue;
 				}
 			}
+			{
+				const bool bQualification = ExtractCallArguments(Line, TEXT("ds.give_qualification"), Arguments);
+				if (bQualification || ExtractCallArguments(Line, TEXT("ds.open_refine_window"), Arguments))
+				{
+					FlushSay();
+					UMT2QuestNode_DragonSoul* Node = NewObject<UMT2QuestNode_DragonSoul>(State.Outer);
+					Node->Operation = bQualification ? EMT2QuestDragonSoulOperation::GiveQualification : EMT2QuestDragonSoulOperation::OpenRefinement;
+					Nodes.Add(Node);
+					++State.Result->NodesCreated;
+					continue;
+				}
+			}
 			// pc.give_exp_perc(name, level, percent): the reward the hunting missions promise ("you get
 			// 10% of a level"). Level and percent both matter, so it is handled apart from the flat forms.
 			if (ExtractCallArguments(Line, TEXT("pc.give_exp_perc"), Arguments))
@@ -4620,7 +4632,7 @@ namespace
 
 bool FMT2QuestImporter::Import(
 	const FString& QuestSourceRoot, const FString& DestinationRoot, FMT2QuestImportResult& OutResult,
-	const FString& ClientSourceRoot, bool bSavePackages, bool bAlchemistsOnly)
+	const FString& ClientSourceRoot, bool bSavePackages, const TArray<FString>& OnlyQuestFiles)
 {
 	const FString SourceRoot = QuestSourceRoot.TrimStartAndEnd();
 	if (!IFileManager::Get().DirectoryExists(*SourceRoot))
@@ -4701,9 +4713,9 @@ bool FMT2QuestImporter::Import(
 		IFileManager::Get().FindFilesRecursive(ScriptFiles, *SourceRoot, TEXT("*.quest"), true, false);
 		OutResult.Warnings.Add(TEXT("locale_list not found; importing every .quest file as a fallback."));
 	}
-	if (bAlchemistsOnly)
+	if (!OnlyQuestFiles.IsEmpty())
 	{
-		ScriptFiles.RemoveAll([](const FString& File) { return FPaths::GetBaseFilename(File) != TEXT("guild_building_melt"); });
+		ScriptFiles.RemoveAll([&OnlyQuestFiles](const FString& File) { return !OnlyQuestFiles.Contains(FPaths::GetBaseFilename(File)); });
 	}
 	if (ScriptFiles.IsEmpty())
 	{
@@ -4721,7 +4733,7 @@ bool FMT2QuestImporter::Import(
 	// The constant tables the scripts index (special.levelup_quest, special.questscroll, ...) are
 	// converted first: the expression validator consults them to decide whether a table read can be
 	// converted, so they have to exist before any quest is translated.
-	if (!bAlchemistsOnly)
+	if (OnlyQuestFiles.IsEmpty())
 	{
 		TArray<FMT2QuestTable> Tables;
 		TArray<FMT2QuestMapDefinition> Maps;

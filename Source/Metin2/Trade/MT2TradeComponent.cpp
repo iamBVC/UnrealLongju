@@ -71,8 +71,7 @@ void UMT2TradeComponent::ServerRequestTradeWithItem_Implementation(
 	UMT2TradeComponent* Other = TargetState ? TargetState->GetTradeComponent() : nullptr;
 	UMT2InventoryComponent* Inventory = OwnerCharacter ? OwnerCharacter->GetInventoryComponent() : nullptr;
 	if (!OwnerCharacter || !Target || !Other || Other == this || bTrading || Other->bTrading ||
-		!Inventory || !Inventory->GetSlots().IsValidIndex(InventorySlot) ||
-		Inventory->GetSlots()[InventorySlot].IsEmpty() ||
+		!Inventory || !Inventory->FindItem(InventorySlot) ||
 		FVector::DistSquared(OwnerCharacter->GetActorLocation(), Target->GetActorLocation()) > FMath::Square(1000.0f))
 	{
 		return;
@@ -126,13 +125,13 @@ bool UMT2TradeComponent::SetOfferSlot(int32 OfferIndex, int32 InventorySlot)
 	AMT2PlayerCharacter* Character = GetCharacter();
 	UMT2InventoryComponent* Inventory = Character ? Character->GetInventoryComponent() : nullptr;
 	if (!bTrading || bLocked || !Partner || !OwnOffer.IsValidIndex(OfferIndex) || !Inventory) return false;
-	const TArray<FMT2ItemSlot>& Slots = Inventory->GetSlots();
-	if (!Slots.IsValidIndex(InventorySlot) || Slots[InventorySlot].IsEmpty()) return false;
+	const FMT2ItemSlot* Offered = Inventory->FindItem(InventorySlot);
+	if (!Offered) return false;
 	if (!Inventory->CanTradeItemAtSlot(InventorySlot)) return false;
 	for (const FMT2TradeOfferEntry& Entry : OwnOffer)
 		if (Entry.InventorySlot == InventorySlot) return false;
 
-	const int32 ItemSize = Inventory->GetItemSize(Slots[InventorySlot].Vnum);
+	const int32 ItemSize = Inventory->GetItemSize(Offered->Vnum);
 	const int32 OfferRow = OfferIndex / OfferColumns;
 	if (!OwnOffer[OfferIndex].Item.IsEmpty() || OfferRow + ItemSize > OfferRows) return false;
 
@@ -155,7 +154,7 @@ bool UMT2TradeComponent::SetOfferSlot(int32 OfferIndex, int32 InventorySlot)
 		if (!Occupied.IsValidIndex(Cell) || Occupied[Cell]) return false;
 	}
 	OwnOffer[OfferIndex].InventorySlot = InventorySlot;
-	OwnOffer[OfferIndex].Item = Slots[InventorySlot];
+	OwnOffer[OfferIndex].Item = *Offered;
 	ResetAcceptances(); SyncPartnerView();
 	return true;
 }

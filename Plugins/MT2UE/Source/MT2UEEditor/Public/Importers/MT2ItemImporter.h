@@ -31,6 +31,7 @@ struct FMT2ItemImportRecord
 	bool bLootCrateIndependentRolls = false;
 	int32 MountVnum = 0;
 	int32 MountDurationSeconds = 0;
+	FMT2ItemApply MountBonus;
 	int32 MountMinimumPlayerLevel = 0;
 	bool bConsumeMountItem = false;
 	FMT2BlendDefinition Blend;

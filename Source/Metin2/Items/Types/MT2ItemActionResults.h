@@ -39,6 +39,7 @@ enum class EMT2LootCrateOpenResult : uint8
 	KeyRequired,
 	WrongKey,
 	NoRewards,
+	DragonSoulQualificationRequired,
 	Success
 };
 

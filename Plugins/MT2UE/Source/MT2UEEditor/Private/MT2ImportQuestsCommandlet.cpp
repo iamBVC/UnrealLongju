@@ -254,6 +254,13 @@ int32 UMT2ImportQuestsCommandlet::Main(const FString& Params)
 	FParse::Value(*Params, TEXT("Destination="), DestinationRoot);
 	FParse::Value(*Params, TEXT("ClientSource="), ClientSourceRoot);
 
+	// -Quests=dragon_soul+dragon_soul_refine converts only these files and leaves the shared tables alone.
+	FString QuestNames;
+	TArray<FString> OnlyQuestFiles;
+	FParse::Value(*Params, TEXT("Quests="), QuestNames);
+	QuestNames.ParseIntoArray(OnlyQuestFiles, TEXT("+"));
+	if (FParse::Param(*Params, TEXT("AlchemistsOnly"))) { OnlyQuestFiles.Add(TEXT("guild_building_melt")); }
+
 	FMT2QuestImportResult Result;
 	if (FParse::Param(*Params, TEXT("ReportOnly")))
 	{
@@ -261,7 +268,7 @@ int32 UMT2ImportQuestsCommandlet::Main(const FString& Params)
 	}
 	const bool bSucceeded = FMT2QuestImporter::Import(
 		SourceRoot, DestinationRoot, Result, ClientSourceRoot, !FParse::Param(*Params, TEXT("ReportOnly")),
-		FParse::Param(*Params, TEXT("AlchemistsOnly")));
+		OnlyQuestFiles);
 
 	for (const FString& Warning : Result.Warnings)
 	{

@@ -12,6 +12,7 @@
 #include "Characters/MT2PlayerCharacter.h"
 #include "Mounts/MT2MountComponent.h"
 #include "Mounts/MT2MountDefinition.h"
+#include "Player/MT2PlayerController.h"
 #include "Player/MT2PlayerState.h"
 
 EMT2ItemUseExecution UMT2MountItemTemplate::ExecuteUse(
@@ -21,18 +22,23 @@ EMT2ItemUseExecution UMT2MountItemTemplate::ExecuteUse(
 	UMT2MountComponent* Mounts = Character.GetMountComponent();
 	UMT2MountDefinition* Definition = MountDefinition.LoadSynchronous();
 	const AMT2PlayerState* PlayerState = Character.GetPlayerState<AMT2PlayerState>();
-	if (!Character.HasAuthority() || !Mounts || !Definition ||
-		(MinimumPlayerLevel > 0 &&
-			(!PlayerState || PlayerState->GetCharacterLevel() < MinimumPlayerLevel)))
+	if (!Character.HasAuthority() || !Mounts || !Definition || !PlayerState)
 	{
 		return EMT2ItemUseExecution::Rejected;
 	}
 	if (Mounts->IsMounted())
 	{
-		Mounts->ForceDismount();
-		return EMT2ItemUseExecution::Accepted;
+		return Mounts->Dismount() ? EMT2ItemUseExecution::Accepted : EMT2ItemUseExecution::Rejected;
 	}
-	if (!Mounts->CallSpecialMount(Definition, RideDurationSeconds))
+	if (PlayerState->GetCharacterLevel() < MinimumPlayerLevel)
+	{
+		if (auto* Controller = Cast<AMT2PlayerController>(Character.GetController()))
+		{
+			Controller->SendSystemChatMessage(FString::Printf(TEXT("You need level %d to ride this."), MinimumPlayerLevel));
+		}
+		return EMT2ItemUseExecution::Rejected;
+	}
+	if (!Mounts->CanUseSeal() || !Mounts->CallSpecialMount(Definition, RideDurationSeconds, MountBonus))
 	{
 		return EMT2ItemUseExecution::Rejected;
 	}

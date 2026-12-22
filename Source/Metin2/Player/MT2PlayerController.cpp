@@ -651,15 +651,15 @@ void AMT2PlayerController::ServerRequestMapTransfer_Implementation(
 
 bool AMT2PlayerController::RequestMapTransferFromServer(
 	const FString& DestinationMapId, int32 PreferredChannel, bool bForceTownSpawn,
-	bool bClearPendingSpawnOnFailure)
+	bool bClearPendingSpawnOnFailure, TFunction<void()> OnFailed)
 {
 	return HasAuthority() && BeginMapTransfer(
-		DestinationMapId, PreferredChannel, bForceTownSpawn, bClearPendingSpawnOnFailure);
+		DestinationMapId, PreferredChannel, bForceTownSpawn, bClearPendingSpawnOnFailure, MoveTemp(OnFailed));
 }
 
 bool AMT2PlayerController::BeginMapTransfer(
 	const FString& DestinationMapId, int32 PreferredChannel, bool bForceTownSpawn,
-	bool bClearPendingSpawnOnFailure)
+	bool bClearPendingSpawnOnFailure, TFunction<void()> OnFailed)
 {
 	const FString RequestedMapId = DestinationMapId.TrimStartAndEnd();
 	UMT2ServerRuntimeSubsystem* Runtime = GetGameInstance()
@@ -714,6 +714,7 @@ bool AMT2PlayerController::BeginMapTransfer(
 	PendingMigrationChannel = FMath::Max(PreferredChannel, 0);
 	bPendingMigrationForceTownSpawn = bForceTownSpawn;
 	bClearPendingSpawnOnMigrationFailure = bClearPendingSpawnOnFailure;
+	MigrationFailedCallback = MoveTemp(OnFailed);
 	if (AMT2PlayerCharacter* PlayerCharacter = Cast<AMT2PlayerCharacter>(GetPawn()))
 	{
 		if (UCharacterMovementComponent* Movement = PlayerCharacter->GetCharacterMovement()) Movement->DisableMovement();
@@ -762,6 +763,7 @@ bool AMT2PlayerController::BeginMapTransfer(
 					ActiveController->PendingMigrationChannel = 0;
 					ActiveController->bPendingMigrationForceTownSpawn = false;
 					ActiveController->bClearPendingSpawnOnMigrationFailure = false;
+					ActiveController->MigrationFailedCallback = nullptr;
 					const FString Endpoint = FString::Printf(
 						TEXT("%s:%d"), *Result.Server.PublicIp, Result.Server.GamePort);
 					UE_LOG(LogMT2MapTravel, Display,
@@ -819,6 +821,11 @@ void AMT2PlayerController::AbortMapTransfer(const FString& Error)
 	bPendingMigrationForceTownSpawn = false;
 	const bool bClearSpawnOverride = bClearPendingSpawnOnMigrationFailure;
 	bClearPendingSpawnOnMigrationFailure = false;
+	if (const TFunction<void()> FailedCallback = MoveTemp(MigrationFailedCallback))
+	{
+		MigrationFailedCallback = nullptr;
+		FailedCallback();
+	}
 
 	if (AMT2PlayerState* State = GetPlayerState<AMT2PlayerState>())
 	{

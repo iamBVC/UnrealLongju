@@ -11,10 +11,12 @@
 
 #include "Components/ActorComponent.h"
 #include "CoreMinimal.h"
+#include "Items/MT2ItemTemplate.h"
 #include "Mounts/MT2MountDefinition.h"
 #include "MT2MountComponent.generated.h"
 
 class AMT2PlayerCharacter;
+class UMT2ItemUniqueSpecialRideTemplate;
 class USkeletalMeshComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FMT2MountedStateChangedSignature, bool, bMounted);
@@ -44,8 +46,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Mount")
 	EMT2MountKind GetMountedKind() const { return MountedKind; }
 
-	// Compatibility reads used by imported legacy quests. A called special mount remains selected
-	// while dismounted, matching the equipped special-ride item queried by the old server.
+	// Compatibility reads used by imported legacy quests. Zero unless a special mount is being ridden.
 	UFUNCTION(BlueprintPure, Category = "Mount")
 	int32 GetCalledSpecialMountVnum() const;
 
@@ -62,20 +63,33 @@ public:
 	UFUNCTION(Server, Reliable, BlueprintCallable, BlueprintAuthorityOnly, Category = "Mount")
 	void ServerDismount();
 
-	// Old-client Ctrl+G/Ctrl+H actions carry no asset reference. The server toggles only a mount
-	// previously registered by validated gameplay (item use or horse progression).
+	// Old-client Ctrl+G/Ctrl+H actions carry no asset reference. Ctrl+G gets off any mount, or rides the
+	// called horse or else the first ride seal in the bag; Ctrl+H only concerns the horse.
 	UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Mount")
 	void ServerToggleSpecialMount();
 
 	UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Mount")
 	void ServerToggleHorse();
 
+	// Server-only. Gets off at the player's request. A worn seal goes back to the bag; without room for
+	// it the player keeps riding and the result is false.
+	bool Dismount();
+
 	// Server-only transition used by death, travel and future restricted-map policies.
 	void ForceDismount();
 
 	// Server-only validated transition used by inventory items and future horse progression.
 	bool Mount(UMT2MountDefinition* Definition, int32 DurationSeconds = 0);
-	bool CallSpecialMount(UMT2MountDefinition* Definition, int32 DurationSeconds = 0);
+	// Bonus applies to the rider until the dismount.
+	bool CallSpecialMount(UMT2MountDefinition* Definition, int32 DurationSeconds, const FMT2ItemApply& Bonus);
+
+	// Server-only. Whether a ride seal can be used now; tells the player why not.
+	bool CanUseSeal() const;
+	// Server-only. Rides the worn seal, or gets off when it is no longer worn.
+	void SyncWornSeal();
+
+	// Everything the current mount grants to its rider.
+	TArray<FMT2ItemApply> GetRiderBonuses() const;
 
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Mount")
 	void SetCalledHorse(UMT2MountDefinition* Definition);
@@ -103,10 +117,16 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Mount|Horse")
 	TSoftObjectPtr<UMT2MountDefinition> CalledHorseDefinition;
 
-	UPROPERTY(Transient)
-	TSoftObjectPtr<UMT2MountDefinition> CalledSpecialMountDefinition;
+	const UMT2ItemUniqueSpecialRideTemplate* FindWornSeal(int32* OutWearPosition = nullptr) const;
+	bool IsMapBlocked() const;
+	bool Notify(const TCHAR* Message) const;
 
-	int32 CalledSpecialMountDurationSeconds = 0;
+	UPROPERTY(Transient)
+	FMT2ItemApply SpecialMountBonus;
+
+	// The worn seal that provides the current mount.
+	UPROPERTY(Transient)
+	TObjectPtr<const UMT2ItemUniqueSpecialRideTemplate> RiddenSeal;
 
 	UPROPERTY(Transient)
 	TObjectPtr<USkeletalMeshComponent> MountMeshComponent;

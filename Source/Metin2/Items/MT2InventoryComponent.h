@@ -40,6 +40,8 @@ struct METIN2_API FMT2EquipmentAppearance
 // inventory model. Inventory slots (four 45-cell pages) and equipment slots (indexed by EWearPositions
 // from the old client's enums.h: BODY=0, HEAD=1, FOOTS=2, WRIST=3, WEAPON=4, NECK=5, EAR=6, SHIELD=10, ...)
 // live in this one component; the character reacts to OnEquipmentChanged to apply meshes and stat bonuses.
+class UMT2DragonSoulComponent;
+
 UCLASS(BlueprintType, ClassGroup = "MT2", meta = (BlueprintSpawnableComponent))
 class METIN2_API UMT2InventoryComponent : public UActorComponent
 {
@@ -213,6 +215,9 @@ public:
 	// Legacy enough_inventory requires empty grid cells, not room in an existing stack.
 	bool HasEmptySpaceForItem(int32 Vnum) const;
 	bool CanTradeItemAtSlot(int32 InventorySlot) const;
+	// Also finds bag stones, whose slot numbers start at UMT2DragonSoulComponent::BagSlotBase.
+	// Null when the slot is empty.
+	const FMT2ItemSlot* FindItem(int32 InventorySlot) const;
 
 	UPROPERTY(BlueprintAssignable, Category = "Inventory")
 	FMT2InventoryChangedSignature OnInventoryChanged;
@@ -260,6 +265,7 @@ private:
 	void OnRep_Equipment();
 
 	const UMT2ItemTemplate* ResolveTemplate(int32 Vnum) const;
+	UMT2DragonSoulComponent* GetDragonSouls() const;
 	void NotifyItemReceived(const FMT2ItemSlot& Item, int32 AddedCount) const;
 	int32 AddItemSlotPartialInternal(const FMT2ItemSlot& Item, bool bGenerateIntrinsicBonuses);
 

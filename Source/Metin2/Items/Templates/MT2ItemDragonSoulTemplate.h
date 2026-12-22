@@ -15,4 +15,8 @@ UCLASS(Blueprintable)
 class METIN2_API UMT2ItemDragonSoulTemplate : public UMT2ItemEquipmentTemplate
 {
 	GENERATED_BODY()
+
+public:
+	// Seconds a full stone lasts in an active set.
+	int32 GetDuration() const;
 };

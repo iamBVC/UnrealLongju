@@ -35,6 +35,11 @@
 #include "Items/Templates/MT2ItemPickTemplate.h"
 #include "Items/Templates/MT2ItemPolymorphTemplate.h"
 #include "Items/Templates/MT2ItemQuestTemplate.h"
+#include "Items/Templates/MT2ItemUniqueSpecialRideTemplate.h"
+#include "Items/Templates/MT2ItemUseTalismanTemplate.h"
+#include "Items/Templates/MT2ItemExtractTemplate.h"
+#include "Items/Templates/MT2ItemUseTimeChargeFixedTemplate.h"
+#include "Items/Templates/MT2ItemUseTimeChargePercentTemplate.h"
 #include "Items/Templates/MT2ItemRefinementScrollTemplate.h"
 #include "Items/Templates/MT2ItemResourceTemplate.h"
 #include "Items/Templates/MT2ItemRingTemplate.h"
@@ -136,6 +141,7 @@ namespace
 		int32 DurationSeconds = 0;
 		int32 MinimumPlayerLevel = 0;
 		bool bConsumeItem = false;
+		FMT2ItemApply Bonus;
 	};
 
 	int32 ParseIntegerProduct(const FString& Expression)
@@ -169,10 +175,17 @@ namespace
 		TMap<int32, FParsedMountItem> Result;
 		TSet<FString> LoadedPaths;
 		const FRegexPattern RowPattern(
-			TEXT("\\[(\\d+)\\]\\s*=\\s*\\{\\s*(\\d+)\\s*,\\s*([^,]+),\\s*apply\\.[A-Z0-9_]+\\s*,\\s*-?\\d+\\s*,\\s*(\\d+)\\s*,\\s*(true|false)"));
+			TEXT("\\[(\\d+)\\]\\s*=\\s*\\{\\s*(\\d+)\\s*,\\s*([^,]+),\\s*apply\\.([A-Z0-9_]+)\\s*,\\s*(-?\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(true|false)"));
+		// The names of the quest scripts' `apply` table used by the ride tables.
+		const TMap<FString, EMT2ItemBonusType> BonusTypes = {
+			{TEXT("MAX_HP"), static_cast<EMT2ItemBonusType>(1)}, {TEXT("MOV_SPEED"), static_cast<EMT2ItemBonusType>(8)},
+			{TEXT("CRITICAL_PCT"), static_cast<EMT2ItemBonusType>(15)}, {TEXT("ATT_GRADE_BONUS"), static_cast<EMT2ItemBonusType>(53)},
+			{TEXT("DEF_GRADE_BONUS"), static_cast<EMT2ItemBonusType>(54)}, {TEXT("ATTBONUS_MONSTER"), static_cast<EMT2ItemBonusType>(63)},
+			{TEXT("MALL_DEFBONUS"), static_cast<EMT2ItemBonusType>(65)}, {TEXT("MALL_EXPBONUS"), static_cast<EMT2ItemBonusType>(66)}};
 		for (const FString& QuestRoot : QuestRoots)
 		{
-			for (const TCHAR* FileName : { TEXT("ride.quest"), TEXT("ride_upgradable.quest") })
+			for (const TCHAR* FileName : { TEXT("ride.quest"), TEXT("ride_upgradable.quest"),
+				TEXT("ride_mystery_boxes.quest"), TEXT("ride_ramadan.quest"), TEXT("ride_halloween.quest"), TEXT("ride_xmas.quest") })
 			{
 				const FString Path = FPaths::ConvertRelativePathToFull(QuestRoot / FileName);
 				if (LoadedPaths.Contains(Path) || !IFileManager::Get().FileExists(*Path))
@@ -192,8 +205,17 @@ namespace
 					FParsedMountItem& MountItem = Result.FindOrAdd(ItemVnum);
 					MountItem.MountVnum = FCString::Atoi(*Matcher.GetCaptureGroup(2));
 					MountItem.DurationSeconds = ParseIntegerProduct(Matcher.GetCaptureGroup(3));
-					MountItem.MinimumPlayerLevel = FCString::Atoi(*Matcher.GetCaptureGroup(4));
-					MountItem.bConsumeItem = Matcher.GetCaptureGroup(5).Equals(
+					if (const EMT2ItemBonusType* Type = BonusTypes.Find(Matcher.GetCaptureGroup(4)))
+					{
+						MountItem.Bonus.Type = *Type;
+						MountItem.Bonus.Value = FCString::Atoi(*Matcher.GetCaptureGroup(5));
+					}
+					else
+					{
+						Warnings.Add(FString::Printf(TEXT("%d: unknown mount bonus '%s'."), ItemVnum, *Matcher.GetCaptureGroup(4)));
+					}
+					MountItem.MinimumPlayerLevel = FCString::Atoi(*Matcher.GetCaptureGroup(6));
+					MountItem.bConsumeItem = Matcher.GetCaptureGroup(7).Equals(
 						TEXT("true"), ESearchCase::IgnoreCase);
 				}
 			}
@@ -321,9 +343,6 @@ namespace
 			}
 		}
 
-		// The ride seals wear out through the mount system once it supports them.
-		const int32 RideSubType = 2;
-		const int32 MountRideSubType = 3;
 		const int32 FirstRewardGroup = 30000;
 		for (FMT2ItemImportRecord& Record : Records)
 		{
@@ -354,7 +373,7 @@ namespace
 			}
 			const int32 SubType = Definition.SubType.ToLegacy();
 			const int32 Duration = Definition.Values.IsValidIndex(0) ? Definition.Values[0] : 0;
-			if (Duration <= 0 || SubType == RideSubType || SubType == MountRideSubType) continue;
+			if (Duration <= 0) continue;
 			// Value2 selects seconds of real time or minutes of wear.
 			const bool bRealTime = Definition.Values.IsValidIndex(2) && Definition.Values[2] != 0;
 			if (!bRealTime && Definition.WearFlags == 0) continue;
@@ -1434,6 +1453,8 @@ namespace
 			? UMT2HorseBookItemTemplate::StaticClass()
 			: Definition.Vnum >= 50054 && Definition.Vnum <= 50059
 			? UMT2HorseCareItemTemplate::StaticClass()
+			: Record.MountVnum > 0 && Definition.ItemType == EMT2ItemType::Unique
+			? UMT2ItemUniqueSpecialRideTemplate::StaticClass()
 			: Record.MountVnum > 0
 			? UMT2MountItemTemplate::StaticClass()
 			: IsMobLureItem(Definition.Vnum)
@@ -1546,15 +1567,27 @@ namespace
 				Fish->FishSubType = Definition.SubType.Fish;
 				Fish->Fish = Record.Fish;
 			}
-			if (UMT2MountItemTemplate* MountItem = Cast<UMT2MountItemTemplate>(Defaults))
+			UMT2MountItemTemplate* MountItem = Cast<UMT2MountItemTemplate>(Defaults);
+			UMT2ItemUniqueSpecialRideTemplate* RideSeal = Cast<UMT2ItemUniqueSpecialRideTemplate>(Defaults);
+			if (Record.MountVnum > 0 && (MountItem || RideSeal))
 			{
 				const FString MountName = FString::Printf(TEXT("DA_Mount_%05d"), Record.MountVnum);
 				const FString MountPath = NormalizeItemDestinationRoot(DestinationRoot) /
 					TEXT("Logic/Mounts") / MountName + TEXT(".") + MountName;
-				MountItem->MountDefinition = TSoftObjectPtr<UMT2MountDefinition>(FSoftObjectPath(MountPath));
-				MountItem->RideDurationSeconds = Record.MountDurationSeconds;
-				MountItem->MinimumPlayerLevel = Record.MountMinimumPlayerLevel;
-				MountItem->bConsumeOnMount = Record.bConsumeMountItem;
+				const TSoftObjectPtr<UMT2MountDefinition> Mount{FSoftObjectPath(MountPath)};
+				if (RideSeal)
+				{
+					RideSeal->MountDefinition = Mount;
+					RideSeal->MountBonus = Record.MountBonus;
+				}
+				else
+				{
+					MountItem->MountDefinition = Mount;
+					MountItem->RideDurationSeconds = Record.MountDurationSeconds;
+					MountItem->MinimumPlayerLevel = Record.MountMinimumPlayerLevel;
+					MountItem->bConsumeOnMount = Record.bConsumeMountItem;
+					MountItem->MountBonus = Record.MountBonus;
+				}
 			}
 			if (UMT2HorseBookItemTemplate* HorseBook = Cast<UMT2HorseBookItemTemplate>(Defaults))
 			{
@@ -1600,6 +1633,10 @@ namespace
 				Weapon->PhysicalDamageMax = Definition.Values.IsValidIndex(4) ? Definition.Values[4] : 0;
 				Weapon->RefinementDamage = Definition.Values.IsValidIndex(5) ? Definition.Values[5] : 0;
 			}
+			if (auto* Extractor = Cast<UMT2ItemExtractTemplate>(Defaults))
+			{
+				Extractor->BonusPercent = Definition.Values.IsValidIndex(0) ? FMath::Max(Definition.Values[0], 0) : 0;
+			}
 			// USE / AUTOUSE items key their behaviour off the sub-type (USE_POTION, USE_ABILITY_UP, ...);
 			// without this every use-item defaults to sub-type 0 and e.g. speed potions never trigger.
 			if (UMT2ItemUseTemplate* Use = Cast<UMT2ItemUseTemplate>(Defaults))
@@ -1612,6 +1649,21 @@ namespace
 						Use->UseSubType != EMT2UseSubType::Detachment
 						? EMT2MetinRemovalMode::SingleStone
 						: EMT2MetinRemovalMode::AllStones;
+				}
+				if (auto* Talisman = Cast<UMT2ItemUseTalismanTemplate>(Defaults))
+				{
+					// VALUE0 3 and 4 have no behavior in the original server.
+					const int32 LegacyKind = Definition.Values.IsValidIndex(0) ? Definition.Values[0] : 0;
+					Talisman->Kind = LegacyKind == 1 ? EMT2TeleportScrollKind::Town
+						: LegacyKind == 2 ? EMT2TeleportScrollKind::Location : EMT2TeleportScrollKind::None;
+				}
+				if (auto* FixedCharge = Cast<UMT2ItemUseTimeChargeFixedTemplate>(Defaults))
+				{
+					FixedCharge->ChargeSeconds = Definition.Values.IsValidIndex(0) ? FMath::Max(Definition.Values[0], 0) : 0;
+				}
+				if (auto* PercentCharge = Cast<UMT2ItemUseTimeChargePercentTemplate>(Defaults))
+				{
+					PercentCharge->ChargePercent = Definition.Values.IsValidIndex(0) ? FMath::Clamp(Definition.Values[0], 0, 100) : 0;
 				}
 				if (auto* Scroll = Cast<UMT2ItemRefinementScrollTemplate>(Defaults);
 					Scroll && !PopulateRefinementScroll(Definition, *Scroll))
@@ -1944,10 +1996,19 @@ namespace
 		}
 		Definition->MountKind = MountVnum >= 20101 && MountVnum <= 20109
 			? EMT2MountKind::Horse : EMT2MountKind::SpecialMount;
-		const bool bBasicHorse = MountVnum >= 20201 && MountVnum <= 20204;
-		const bool bArmedHorse = MountVnum >= 20205 && MountVnum <= 20208;
-		Definition->bCanAttack = !bBasicHorse;
-		Definition->bCanUseHorseSkills = !bBasicHorse && !bArmedHorse;
+		// The mounts that grow come in three grades: beginner, battle and military. Groups of four races,
+		// then single reindeer and dinosaurs. Only military ones allow horse skills (char_skill.cpp),
+		// beginners cannot attack (pvp.cpp) and each grade is faster (questlua_pc.cpp, pc_mount).
+		int32 Grade = MountVnum >= 20201 && MountVnum <= 20212 ? (MountVnum - 20201) / 4 + 1
+			: (MountVnum >= 20213 && MountVnum <= 20218) ? (MountVnum - 20213) % 3 + 1
+			: (MountVnum >= 20223 && MountVnum <= 20225) ? MountVnum - 20222 : 0;
+		const bool bHorse = Definition->MountKind == EMT2MountKind::Horse;
+		Definition->bCanAttack = Grade != 1;
+		Definition->bCanUseHorseSkills = bHorse || Grade == 3;
+		// The original leaves the dinosaurs out of the speed table.
+		Definition->MovementSpeedBonus = Grade > 0 && MountVnum <= 20218 ? 20 + Grade * 10 : 0;
+		// The white lion and the royal tigers (char_battle.cpp, GiveExp).
+		Definition->ExperiencePercent = MountVnum == 20114 || (MountVnum >= 20120 && MountVnum <= 20125) ? 30 : 0;
 		Definition->MarkPackageDirty();
 		OutPackagesToSave.AddUnique(Definition->GetOutermost());
 		return Definition;
@@ -2215,6 +2276,7 @@ bool FMT2ItemImporter::Discover(
 			Record.MountDurationSeconds = MountItem->DurationSeconds;
 			Record.MountMinimumPlayerLevel = MountItem->MinimumPlayerLevel;
 			Record.bConsumeMountItem = MountItem->bConsumeItem;
+			Record.MountBonus = MountItem->Bonus;
 			++ConfiguredMountItems;
 		}
 	}
