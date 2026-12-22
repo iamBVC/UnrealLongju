@@ -36,6 +36,8 @@ namespace
 	constexpr float BarWidth = 223.0f;
 	constexpr float BarHeight = 17.0f;
 	constexpr float SupportBarY = 200.0f;
+	// Wider than the old 43 px so names such as "Blade Fight" fit; both end before the points label.
+	constexpr float GroupButtonWidth = 67.0f;
 	const FVector2D BoardPosition(13.0f, 38.0f);
 	const FVector2D ActiveSlotOrigin(16.0f, 38.0f);
 	const FVector2D SupportGridOrigin(18.0f, 221.0f);
@@ -94,10 +96,10 @@ TSharedRef<SWidget> UMT2SkillPageWidget::RebuildWidget()
 		};
 		GroupButton1 = MakeGroupButton(TEXT("GroupButton1"), GroupButton1Text);
 		GroupButton1->OnClicked.AddUniqueDynamic(this, &UMT2SkillPageWidget::HandleGroup1Clicked);
-		FMT2UIStyle::Place(PageCanvas, GroupButton1, FVector2D(BarX + 5.0, ActiveBarY + 2.0), FVector2D(43.0, 16.0));
+		FMT2UIStyle::Place(PageCanvas, GroupButton1, FVector2D(BarX + 5.0, ActiveBarY + 1.0), FVector2D(GroupButtonWidth, 16.0));
 		GroupButton2 = MakeGroupButton(TEXT("GroupButton2"), GroupButton2Text);
 		GroupButton2->OnClicked.AddUniqueDynamic(this, &UMT2SkillPageWidget::HandleGroup2Clicked);
-		FMT2UIStyle::Place(PageCanvas, GroupButton2, FVector2D(BarX + 50.0, ActiveBarY + 2.0), FVector2D(43.0, 16.0));
+		FMT2UIStyle::Place(PageCanvas, GroupButton2, FVector2D(BarX + 7.0 + GroupButtonWidth, ActiveBarY + 1.0), FVector2D(GroupButtonWidth, 16.0));
 
 		{
 			UMT2AtlasImage* Label = WidgetTree->ConstructWidget<UMT2AtlasImage>(UMT2AtlasImage::StaticClass());
@@ -247,6 +249,7 @@ void UMT2SkillPageWidget::BindSkillComponent()
 	if (State)
 	{
 		State->OnSkillPointsChanged.AddUniqueDynamic(this, &UMT2SkillPageWidget::HandleSkillPointsChanged);
+		State->OnHorseSkillPointsChanged.AddUniqueDynamic(this, &UMT2SkillPageWidget::HandleSkillPointsChanged);
 	}
 }
 
@@ -260,6 +263,7 @@ void UMT2SkillPageWidget::UnbindSkillComponent()
 	if (AMT2PlayerState* State = BoundPlayerState.Get())
 	{
 		State->OnSkillPointsChanged.RemoveDynamic(this, &UMT2SkillPageWidget::HandleSkillPointsChanged);
+		State->OnHorseSkillPointsChanged.RemoveDynamic(this, &UMT2SkillPageWidget::HandleSkillPointsChanged);
 	}
 	BoundSkillComponent.Reset();
 	BoundPlayerState.Reset();
@@ -275,10 +279,12 @@ void UMT2SkillPageWidget::RefreshSkills()
 		return;
 	}
 
+	const bool bHorsePageAvailable = Skills->IsHorseSkillPageAvailable();
+	bHorsePage &= bHorsePageAvailable;
 	const int32 SkillPoints = State->GetUnspentSkillPoints();
 	if (ActivePointsText)
 	{
-		ActivePointsText->SetText(FText::AsNumber(SkillPoints));
+		ActivePointsText->SetText(FText::AsNumber(bHorsePage ? State->GetUnspentHorseSkillPoints() : SkillPoints));
 	}
 	if (SupportPointsText)
 	{
@@ -290,18 +296,27 @@ void UMT2SkillPageWidget::RefreshSkills()
 	const EMT2CharacterRace Race = State->GetCharacterAppearance().Race;
 	const UMT2SkillSet* ActiveSet = Skills->GetSkillSet();
 
-	// Before the level-5 choice the bar offers the two groups; afterwards it names the chosen one.
+	// Before the level-5 choice the bar offers the two groups; afterwards it names the chosen one, or
+	// offers it beside the riding page once the horse is trained enough.
 	const bool bChoosingGroup = SkillGroup == EMT2SkillGroup::None;
+	const bool bShowButtons = bChoosingGroup || bHorsePageAvailable;
 	if (GroupNameText)
 	{
-		GroupNameText->SetVisibility(bChoosingGroup ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		GroupNameText->SetVisibility(bShowButtons ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 		GroupNameText->SetText(ActiveSet ? ActiveSet->GroupDisplayName : FText::GetEmpty());
 	}
 	if (GroupButton1 && GroupButton2)
 	{
-		GroupButton1->SetVisibility(bChoosingGroup ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-		GroupButton2->SetVisibility(bChoosingGroup ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-		if (bChoosingGroup)
+		GroupButton1->SetVisibility(bShowButtons ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		GroupButton2->SetVisibility(bShowButtons ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		SetGroupButtonDown(GroupButton1, bHorsePageAvailable && !bHorsePage);
+		SetGroupButtonDown(GroupButton2, bHorsePage);
+		if (bHorsePageAvailable)
+		{
+			GroupButton1Text->SetText(ActiveSet ? ActiveSet->GroupDisplayName : FText::GetEmpty());
+			GroupButton2Text->SetText(NSLOCTEXT("MT2SkillPage", "RidingSkills", "Riding"));
+		}
+		else if (bChoosingGroup)
 		{
 			const UMT2SkillSet* Set1 = UMT2SkillSet::FindSkillSet(Race, EMT2SkillGroup::First);
 			const UMT2SkillSet* Set2 = UMT2SkillSet::FindSkillSet(Race, EMT2SkillGroup::Second);
@@ -310,16 +325,21 @@ void UMT2SkillPageWidget::RefreshSkills()
 		}
 	}
 
-	// Active board: only the set's Active-type skills occupy the 8 rows (horse skills ride in the
-	// set but live on their own page in the old client).
+	// Active board: the set's Active-type skills fill the 8 rows. Horse skills ride in the set but have
+	// their own page: one cell each, down the left column.
 	TArray<UMT2SkillDefinition*> BoardSkills;
 	if (ActiveSet)
 	{
 		for (UMT2SkillDefinition* Definition : ActiveSet->ActiveSkills)
 		{
-			if (Definition && Definition->SkillType == EMT2SkillType::Active)
+			if (!Definition || Definition->SkillType != (bHorsePage ? EMT2SkillType::Horse : EMT2SkillType::Active))
 			{
-				BoardSkills.Add(Definition);
+				continue;
+			}
+			BoardSkills.Add(Definition);
+			if (bHorsePage)
+			{
+				BoardSkills.Add(nullptr);
 			}
 		}
 	}
@@ -333,13 +353,13 @@ void UMT2SkillPageWidget::RefreshSkills()
 		for (int32 Grade = 0; Grade < GradeCount; ++Grade)
 		{
 			UMT2SkillSlotWidget* Cell = ActiveSlots[SkillIndex * GradeCount + Grade];
-			if (!Definition)
+			if (!Definition || (bHorsePage && Grade > 0))
 			{
 				Cell->SetEmpty();
 				continue;
 			}
-			Cell->SetSkill(Definition, Grade);
-			Cell->SetLevel(Level, Grade == CurrentGrade);
+			Cell->SetSkill(Definition, bHorsePage ? CurrentGrade : Grade);
+			Cell->SetLevel(Level, bHorsePage || Grade == CurrentGrade);
 			Cell->SetPlusVisible(Grade == 0 && Skills->CanLearnSkillByPoint(Definition->Vnum));
 		}
 	}
@@ -371,8 +391,42 @@ void UMT2SkillPageWidget::SelectGroup(EMT2SkillGroup Group)
 	}
 }
 
-void UMT2SkillPageWidget::HandleGroup1Clicked() { SelectGroup(EMT2SkillGroup::First); }
-void UMT2SkillPageWidget::HandleGroup2Clicked() { SelectGroup(EMT2SkillGroup::Second); }
+void UMT2SkillPageWidget::SelectPage(bool bInHorsePage)
+{
+	const UMT2SkillComponent* Skills = GetSkillComponent();
+	if (Skills && Skills->IsHorseSkillPageAvailable())
+	{
+		bHorsePage = bInHorsePage;
+		RefreshSkills();
+	}
+}
+
+void UMT2SkillPageWidget::HandleBarButton(EMT2SkillGroup Group, bool bInHorsePage)
+{
+	const UMT2SkillComponent* Skills = GetSkillComponent();
+	if (Skills && Skills->GetSkillGroup() != EMT2SkillGroup::None)
+	{
+		SelectPage(bInHorsePage);
+	}
+	else
+	{
+		SelectGroup(Group);
+	}
+}
+
+void UMT2SkillPageWidget::SetGroupButtonDown(UButton* Button, bool bDown) const
+{
+	// ui.py RadioButton: the selected one keeps its pressed image.
+	const FMT2AtlasRegion& Region = bDown ? GroupButtonDownRegion : GroupButtonUpRegion;
+	UTexture2D* Texture = FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_WindowsAtlas")));
+	FButtonStyle Style = Button->GetStyle();
+	Style.SetNormal(FMT2UIStyle::AtlasBrush(Texture, Region));
+	Style.SetHovered(FMT2UIStyle::AtlasBrush(Texture, bDown ? GroupButtonDownRegion : GroupButtonOverRegion));
+	Button->SetStyle(Style);
+}
+
+void UMT2SkillPageWidget::HandleGroup1Clicked() { HandleBarButton(EMT2SkillGroup::First, false); }
+void UMT2SkillPageWidget::HandleGroup2Clicked() { HandleBarButton(EMT2SkillGroup::Second, true); }
 void UMT2SkillPageWidget::HandleSkillLevelsChanged() { RefreshSkills(); }
 void UMT2SkillPageWidget::HandleSkillGroupChanged(EMT2SkillGroup) { RefreshSkills(); }
 void UMT2SkillPageWidget::HandleSkillPointsChanged(int32, int32) { RefreshSkills(); }

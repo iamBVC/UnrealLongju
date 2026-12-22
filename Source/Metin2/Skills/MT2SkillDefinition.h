@@ -275,6 +275,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rules", meta = (ClampMin = "1", ClampMax = "40"))
 	int32 MaxLevel = 40;
 
+	// Old IsLearnableSkill: only support and guild skills stop at their proto cap. Horse skills carry a
+	// proto cap of 1, which is just their k scale, and rise to the global maximum like job skills.
+	int32 GetLearnableMaxLevel() const
+	{
+		return SkillType == EMT2SkillType::Active || SkillType == EMT2SkillType::Horse
+			? MT2SkillLimits::MaxSkillLevel : MaxLevel;
+	}
+
 	// The proto's raw bMaxLevel: the scale of the k variable (k = power% * PowerScale / 100), NOT
 	// a level cap. Almost always 1 for player skills.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rules", meta = (ClampMin = "1"))

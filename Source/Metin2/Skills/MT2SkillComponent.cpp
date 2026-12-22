@@ -143,9 +143,14 @@ bool UMT2SkillComponent::CanLearnSkillByPoint(int32 SkillVnum) const
 	{
 		return false;
 	}
-	// Only the job's combat skills take points; support/horse skills level through books and
-	// quests only (the old client never showed the + button outside the active page).
-	if (Skill->SkillType != EMT2SkillType::Active)
+	// Job and horse skills take points, each from its own pool. Support skills level through books and
+	// quests only (the old client hid their + button).
+	const bool bHorseSkill = Skill->SkillType == EMT2SkillType::Horse;
+	if (!bHorseSkill && Skill->SkillType != EMT2SkillType::Active)
+	{
+		return false;
+	}
+	if (SkillVnum == MT2SkillLimits::HorseWildAttackRangeSkillVnum && GetOwnerRace() != EMT2CharacterRace::Assassin)
 	{
 		return false;
 	}
@@ -155,7 +160,7 @@ bool UMT2SkillComponent::CanLearnSkillByPoint(int32 SkillVnum) const
 	// past the character level limit, with the prerequisite satisfied - IsLearnableSkill +
 	// SkillLevelUp(BY_POINT) gates combined.
 	if (MT2SkillMastery::FromLevel(CurrentLevel) != EMT2SkillMastery::Normal ||
-		CurrentLevel >= Skill->MaxLevel ||
+		CurrentLevel >= Skill->GetLearnableMaxLevel() ||
 		Skill->HasSkillFlag(EMT2SkillFlag::DisableByPointUp) ||
 		GetOwnerCharacterLevel() < Skill->LevelLimit)
 	{
@@ -169,18 +174,27 @@ bool UMT2SkillComponent::CanLearnSkillByPoint(int32 SkillVnum) const
 	}
 
 	const AMT2PlayerState* State = Cast<AMT2PlayerState>(GetOwner());
-	return State && State->GetUnspentSkillPoints() > 0;
+	return State && (bHorseSkill ? State->GetUnspentHorseSkillPoints() : State->GetUnspentSkillPoints()) > 0;
+}
+
+bool UMT2SkillComponent::IsHorseSkillPageAvailable() const
+{
+	return SkillGroup != EMT2SkillGroup::None &&
+		GetSkillMastery(MT2SkillLimits::HorseRidingSkillVnum) != EMT2SkillMastery::Normal;
 }
 
 bool UMT2SkillComponent::LearnSkillByPoint(int32 SkillVnum)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority() || !CanLearnSkillByPoint(SkillVnum))
+	// Old SkillLevelUp also refuses any skill gain while transformed.
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !CanLearnSkillByPoint(SkillVnum) ||
+		HasBookReadingEffect(FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::Polymorph)))
 	{
 		return false;
 	}
 
 	AMT2PlayerState* State = Cast<AMT2PlayerState>(GetOwner());
-	if (!State || !State->SpendSkillPoint())
+	if (!State || !State->SpendSkillPoint(FindSkillDefinition(SkillVnum)->SkillType == EMT2SkillType::Horse
+		? EMT2SkillPointPool::HorseSkill : EMT2SkillPointPool::Combat))
 	{
 		return false;
 	}

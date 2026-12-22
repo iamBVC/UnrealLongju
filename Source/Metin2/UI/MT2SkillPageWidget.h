@@ -24,7 +24,7 @@ class AMT2PlayerState;
 
 // The character window's skill page, recreating uiscript/characterwindow.py Skill_Page 1:1:
 // active-skills title bar (group name + points), the skill board with 8 active skills x 3
-// mastery-grade cells at the old coordinates, and the 6x2 support grid below. Content is built
+// mastery-grade cells at the old coordinates (or the horse skills on the riding tab), and the 6x2 support grid below. Content is built
 // in native code; the Blueprint only provides the page canvas this widget is injected into.
 UCLASS()
 class METIN2_API UMT2SkillPageWidget : public UMT2UserWidget
@@ -56,6 +56,10 @@ private:
 	UMT2SkillComponent* GetSkillComponent() const;
 	AMT2PlayerState* GetOwningMT2PlayerState() const;
 	void SelectGroup(EMT2SkillGroup Group);
+	// The two bar buttons choose the skill group first, then switch between its skills and the riding page.
+	void HandleBarButton(EMT2SkillGroup Group, bool bInHorsePage);
+	void SelectPage(bool bInHorsePage);
+	void SetGroupButtonDown(UButton* Button, bool bDown) const;
 
 	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> PageCanvas;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> GroupNameText;
@@ -70,6 +74,8 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UMT2SkillSlotWidget>> ActiveSlots;
 	// 6x2 support cells (start index 101 in the old layout).
 	UPROPERTY(Transient) TArray<TObjectPtr<UMT2SkillSlotWidget>> SupportSlots;
+
+	bool bHorsePage = false;
 
 	TWeakObjectPtr<UMT2SkillComponent> BoundSkillComponent;
 	TWeakObjectPtr<AMT2PlayerState> BoundPlayerState;

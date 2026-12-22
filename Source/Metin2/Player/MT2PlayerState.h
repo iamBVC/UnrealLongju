@@ -149,9 +149,9 @@ public:
 	UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Progression")
 	void ServerSpendStatPoint(EMT2PrimaryStat Stat);
 
-	// Consumes one unspent skill point; the skill component calls this when a point-up succeeds.
+	// Consumes one unspent point of the given pool; the skill component calls this when a point-up succeeds.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Progression")
-	bool SpendSkillPoint();
+	bool SpendSkillPoint(EMT2SkillPointPool Pool = EMT2SkillPointPool::Combat);
 
 	// Awards one point to the exact legacy skill pool. Authority-only; persists and replicates it.
 	bool AwardSkillPoint(EMT2SkillPointPool Pool);

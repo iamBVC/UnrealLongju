@@ -540,15 +540,22 @@ void AMT2PlayerState::ClientPlayProgressionSounds_Implementation(
 	}
 }
 
-bool AMT2PlayerState::SpendSkillPoint()
+bool AMT2PlayerState::SpendSkillPoint(EMT2SkillPointPool Pool)
 {
-	if (!HasAuthority() || UnspentSkillPoints <= 0)
+	int32& Points = Pool == EMT2SkillPointPool::HorseSkill ? UnspentHorseSkillPoints
+		: Pool == EMT2SkillPointPool::SubSkill ? UnspentSubSkillPoints : UnspentSkillPoints;
+	if (!HasAuthority() || Points <= 0)
 	{
 		return false;
 	}
-	const int32 OldPoints = UnspentSkillPoints;
-	--UnspentSkillPoints;
-	OnRep_UnspentSkillPoints(OldPoints);
+	const int32 OldPoints = Points;
+	--Points;
+	switch (Pool)
+	{
+	case EMT2SkillPointPool::HorseSkill: OnRep_UnspentHorseSkillPoints(OldPoints); break;
+	case EMT2SkillPointPool::SubSkill: OnRep_UnspentSubSkillPoints(OldPoints); break;
+	default: OnRep_UnspentSkillPoints(OldPoints); break;
+	}
 	PersistenceComponent->MarkDirty();
 	ForceNetUpdate();
 	return true;

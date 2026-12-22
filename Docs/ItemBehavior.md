@@ -290,7 +290,8 @@ books only require the experience to be there. The book bonus adds half of the b
 
 `UMT2HorseTrainingBookItemTemplate` (50060) gives one horse skill point with a 50% chance from
 character level 50. Only a success starts the waiting time. It is refused at 20 unspent points or
-60 trained horse skill levels. Horse points cannot be spent yet; see C-096 in the tracker.
+60 trained horse skill levels. The points are spent on the riding page of the
+skill window; see [horse skills](OldGameResearch/SkillSystem.md#horse-skills-in-unreal).
 
 Unlike the original, a character without a skill group is refused instead of losing the book.
 

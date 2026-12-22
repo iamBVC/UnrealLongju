@@ -113,7 +113,7 @@ void UMT2SkillTooltipWidget::SetSkill(const UMT2SkillDefinition* Definition, int
 	// Current level.
 	if (SkillLevel > 0)
 	{
-		const bool bMaxed = SkillLevel >= Definition->MaxLevel;
+		const bool bMaxed = SkillLevel >= Definition->GetLearnableMaxLevel();
 		AddLine(bMaxed
 			? FString::Printf(TEXT("Level: %d (Master)"), SkillLevel)
 			: FString::Printf(TEXT("Level: %d"), SkillLevel), BodyColor);
@@ -121,10 +121,10 @@ void UMT2SkillTooltipWidget::SetSkill(const UMT2SkillDefinition* Definition, int
 	}
 
 	// Next level, greyed - the old tooltip always previews what one more point buys.
-	if (SkillLevel < Definition->MaxLevel)
+	if (SkillLevel < Definition->GetLearnableMaxLevel())
 	{
 		AddLine(FString::Printf(TEXT("Next level: %d/%d"),
-			SkillLevel + 1, Definition->MaxLevel), NextLevelColor);
+			SkillLevel + 1, Definition->GetLearnableMaxLevel()), NextLevelColor);
 		AppendLevelBlock(Definition, SkillLevel + 1, NextLevelColor);
 	}
 

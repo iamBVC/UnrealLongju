@@ -108,6 +108,10 @@ public:
 	void MigrateLegacyGrandMasterReadCounts();
 	void RestoreSkillBookCooldown(int32 SkillVnum, int64 CooldownEndUnix);
 
+	// The riding page opens once the riding skill, which mirrors the horse level, reaches Master (20).
+	UFUNCTION(BlueprintPure, Category = "Skills")
+	bool IsHorseSkillPageAvailable() const;
+
 	// Whether the + button should show for this skill (mirrors uicharacter CanShowPlusButton).
 	UFUNCTION(BlueprintPure, Category = "Skills")
 	bool CanLearnSkillByPoint(int32 SkillVnum) const;

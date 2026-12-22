@@ -373,3 +373,11 @@ attached-snapshot, and mesh-root fallback). The separate **+90° roll about loca
 attachments (`equip_*`, `* R Hand`, `* L Hand`) is a different correction — it compensates the
 imported weapon mesh, not the basis — so weapon-attached effects carry both, composed as
 `BasisYaw * WeaponRoll`.
+
+## Horse skills in Unreal
+
+`LearnSkillByPoint` accepts job and horse skills and takes the point from the matching pool. Horse skills need a skill group, character level 50 (137, 140), 52 (138) or 55 (139), and Normal mastery. Only assassins learn 140. As with job skills, a point-up from 17 to 19 can jump to Master; from there horse skill books take over. Points cannot be spent while transformed.
+
+`GetLearnableMaxLevel` is 40 for job and horse skills. The imported `MaxLevel` of 1 on horse skills is their formula scale.
+
+The skill window shows two tabs, the class and Riding, once the riding skill (130), which mirrors the horse level, reaches 20. The tabs are 67 px wide instead of the original 43 so that the class names fit.
