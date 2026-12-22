@@ -17,12 +17,13 @@ class UBorder;
 class UButton;
 class UCanvasPanel;
 class UCanvasPanelSlot;
+class UEditableTextBox;
 class UImage;
 class UTextBlock;
 class UTexture2D;
 
-// Draggable window built in code from the original client's fixed-size background art: title bar, item
-// cells, buttons and a yes/no question. Derived windows add their parts in BuildContent.
+// Draggable window built in code on the original client's fixed-size background art or on its common
+// board: title bar, item cells, buttons and a yes/no question. Derived windows add their parts in BuildContent.
 UCLASS(Abstract)
 class METIN2_API UMT2NativeWindow : public UMT2UserWidget
 {
@@ -56,10 +57,19 @@ protected:
 	UTextBlock* AddLabel(const FVector2D& Position, const FVector2D& Size, ETextJustify::Type Justification);
 	UImage* AddImage(UTexture2D* Texture, const FVector2D& Position);
 	UTexture2D* LoadArt(const FString& Name) const { return LoadArtTexture(Name); }
-	void Ask(const FText& Question, TFunction<void()> OnYes);
+	// How many cells an icon covers, downwards.
+	void SetCellHeight(int32 Cell, int32 HeightInCells);
+	// The original client's middle button.
+	UButton* AddTextButton(const FText& Label, const FVector2D& Position);
+	void Ask(const FText& Question, TFunction<void()> OnYes, TFunction<void()> OnNo = nullptr);
+	// Same question with a line of text to fill in.
+	void AskText(const FText& Question, const FString& InitialText, TFunction<void(const FString&)> OnYes, TFunction<void()> OnNo = nullptr);
+	void DismissQuestion();
 
 	FText Title;
 	FString BackgroundArt;
+	// Windows without background art get the common board in this size.
+	FVector2D BoardSize = FVector2D::ZeroVector;
 	// Centre of the window relative to the centre of the screen.
 	FVector2D StartPosition = FVector2D::ZeroVector;
 
@@ -74,6 +84,8 @@ private:
 	void HandleYes();
 	UFUNCTION()
 	void HandleNo();
+	UFUNCTION()
+	void HandleAnswerCommitted(const FText& Text, ETextCommit::Type CommitMethod);
 
 	static constexpr float TitleBarBottom = 30.0f;
 
@@ -85,9 +97,12 @@ private:
 	TObjectPtr<UBorder> QuestionPanel;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> QuestionText;
+	UPROPERTY(Transient)
+	TObjectPtr<UEditableTextBox> AnswerBox;
 
 	TArray<FVector2D> CellPositions;
 	TFunction<void()> PendingAnswer;
+	TFunction<void()> PendingRefusal;
 	bool bDragging = false;
 	FVector2D DragStartMouse = FVector2D::ZeroVector;
 	FVector2D DragStartPosition = FVector2D::ZeroVector;

@@ -216,9 +216,7 @@ bool UMT2DragonSoulComponent::CanAct() const
 {
 	const AMT2PlayerCharacter* Player = GetPlayer();
 	if (!Player || !Player->HasAuthority() || (Player->GetHealthComponent() && Player->GetHealthComponent()->IsDead())) { return false; }
-	const auto* State = Player->GetPlayerState<AMT2PlayerState>();
-	return !State || !State->GetTradeComponent() || !State->GetTradeComponent()->IsTrading() ||
-		Notify(TEXT("You cannot change your Dragon Stones while trading."));
+	return !Player->IsTradingOrSelling() || Notify(TEXT("You cannot change your Dragon Stones while trading."));
 }
 
 bool UMT2DragonSoulComponent::GiveQualification()

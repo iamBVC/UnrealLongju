@@ -54,6 +54,7 @@
 #include "Quests/MT2QuestManagerComponent.h"
 #include "Quests/MT2QuestTableAsset.h"
 #include "Stats/MT2PrimaryStatsComponent.h"
+#include "Trade/MT2PrivateShopComponent.h"
 #include "Trade/MT2TradeComponent.h"
 
 namespace
@@ -132,6 +133,24 @@ UMT2DragonSoulComponent* UMT2InventoryComponent::GetDragonSouls() const
 {
 	const auto* Player = Cast<AMT2PlayerCharacter>(GetOwner());
 	return Player ? Player->GetDragonSoulComponent() : nullptr;
+}
+
+bool UMT2InventoryComponent::IsOwnerTradingOrSelling() const
+{
+	const auto* Player = Cast<AMT2PlayerCharacter>(GetOwner());
+	return Player && Player->IsTradingOrSelling();
+}
+
+bool UMT2InventoryComponent::IsOnSale(int32 InventorySlot) const
+{
+	const auto* Player = Cast<AMT2PlayerCharacter>(GetOwner());
+	return Player && Player->GetPrivateShop()->IsOnSale(InventorySlot);
+}
+
+bool UMT2InventoryComponent::IsRefusedByOwnShop(const TCHAR* Message) const
+{
+	const auto* Player = Cast<AMT2PlayerCharacter>(GetOwner());
+	return Player && Player->GetPrivateShop()->RefuseWhileOpen(Message);
 }
 
 const FMT2ItemSlot* UMT2InventoryComponent::FindItem(int32 InventorySlot) const
@@ -452,10 +471,11 @@ int32 UMT2InventoryComponent::AddItemSlotPartialInternal(
 
 	if (MaxStack > 1)
 	{
-		for (FMT2ItemSlot& Slot : Slots)
+		for (int32 Index = 0; Index < Slots.Num(); ++Index)
 		{
 			if (Remaining <= 0) break;
-			if (Slot.Count < MaxStack && MT2ItemUtils::HaveSameInstanceData(Slot, GeneratedItem))
+			FMT2ItemSlot& Slot = Slots[Index];
+			if (!IsOnSale(Index) && Slot.Count < MaxStack && MT2ItemUtils::HaveSameInstanceData(Slot, GeneratedItem))
 			{
 				const int32 Added = FMath::Min(Remaining, MaxStack - Slot.Count);
 				Slot.Count += Added;
@@ -502,6 +522,7 @@ EMT2LootCrateOpenResult UMT2InventoryComponent::OpenLootCrate(int32 CrateSlot, i
 	{
 		return EMT2LootCrateOpenResult::Invalid;
 	}
+	if (IsRefusedByOwnShop(TEXT("You cannot use items while you have a private shop open."))) { return EMT2LootCrateOpenResult::Invalid; }
 	const UMT2ItemLootCrateTemplate* Crate =
 		Cast<UMT2ItemLootCrateTemplate>(ResolveTemplate(Slots[CrateSlot].Vnum));
 	if (!Crate)
@@ -672,6 +693,7 @@ bool UMT2InventoryComponent::MoveItem(int32 FromSlot, int32 ToSlot)
 		return false;
 	}
 
+	if (IsRefusedByOwnShop(TEXT("You cannot move items while you have a private shop open."))) { return false; }
 	const int32 Size = GetItemSize(Slots[FromSlot].Vnum);
 	// Moving into empty space: the whole run below the target must be free, ignoring the complete
 	// footprint of the moving item.
@@ -713,8 +735,7 @@ bool UMT2InventoryComponent::UseItem(int32 InventorySlot)
 	{
 		return false;
 	}
-	if (const auto* State = Character->GetPlayerState<AMT2PlayerState>();
-		State && State->GetTradeComponent() && State->GetTradeComponent()->IsTrading()) return false;
+	if (IsRefusedByOwnShop(TEXT("You cannot use items while you have a private shop open.")) || IsOwnerTradingOrSelling()) return false;
 	const bool bHairLook = MT2ItemUtils::IsConsumableHairLook(ItemTemplate);
 	if (bHairLook && !CanEquipTemplate(ItemTemplate)) return false;
 	const UMT2ItemActionTemplate* ActionTemplate = Cast<UMT2ItemActionTemplate>(ItemTemplate);
@@ -843,9 +864,10 @@ bool UMT2InventoryComponent::UseItem(int32 InventorySlot)
 int64 UMT2InventoryComponent::CountItemsInVnumRange(int32 FirstVnum, int32 LastVnum) const
 {
 	int64 Total = 0;
-	for (const FMT2ItemSlot& Slot : Slots)
+	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
-		if (!Slot.IsEmpty() && Slot.Vnum >= FirstVnum && Slot.Vnum <= LastVnum)
+		const FMT2ItemSlot& Slot = Slots[Index];
+		if (!Slot.IsEmpty() && Slot.Vnum >= FirstVnum && Slot.Vnum <= LastVnum && !IsOnSale(Index))
 		{
 			Total += Slot.Count;
 		}
@@ -863,7 +885,7 @@ bool UMT2InventoryComponent::RemoveItemsInVnumRange(int32 Count, int32 FirstVnum
 	TArray<int32> Candidates;
 	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
-		if (!Slots[Index].IsEmpty() && Slots[Index].Vnum >= FirstVnum && Slots[Index].Vnum <= LastVnum)
+		if (!Slots[Index].IsEmpty() && Slots[Index].Vnum >= FirstVnum && Slots[Index].Vnum <= LastVnum && !IsOnSale(Index))
 		{
 			Candidates.Add(Index);
 		}
@@ -905,7 +927,7 @@ int32 UMT2InventoryComponent::RemoveItemByVnum(int32 Vnum, int32 Count)
 	int32 Remaining = Count;
 	for (int32 Index = 0; Index < Slots.Num() && Remaining > 0; ++Index)
 	{
-		if (Slots[Index].Vnum != Vnum || Slots[Index].Count <= 0)
+		if (Slots[Index].Vnum != Vnum || Slots[Index].Count <= 0 || IsOnSale(Index))
 		{
 			continue;
 		}
@@ -1125,7 +1147,7 @@ bool UMT2InventoryComponent::ExchangeItemAtSlot(int32 InventorySlot, int32 Consu
 	auto* Player = Cast<AMT2PlayerCharacter>(GetOwner());
 	auto* State = Player ? Player->GetPlayerState<AMT2PlayerState>() : nullptr;
 	if (!Player || !Player->HasAuthority() || Player->GetHealthComponent()->IsDead() ||
-		(State && State->GetTradeComponent() && State->GetTradeComponent()->IsTrading()) ||
+		IsOwnerTradingOrSelling() ||
 		!Slots.IsValidIndex(InventorySlot) || Slots[InventorySlot].IsEmpty() || ConsumeCount <= 0 ||
 		ConsumeCount > Slots[InventorySlot].Count || Slots[InventorySlot].GetAutoRecoveryState().bActive ||
 		ResultCount < 0 || ResultVnum < 0 || ((ResultVnum == 0) != (ResultCount == 0))) return false;
@@ -1214,6 +1236,7 @@ bool UMT2InventoryComponent::ExtractItemForDrop(
 	int32 InventorySlot, int32 Count, FMT2ItemSlot& OutDroppedItem)
 {
 	OutDroppedItem = FMT2ItemSlot();
+	if (IsRefusedByOwnShop(TEXT("You cannot drop any items as long as a private shop is open."))) { return false; }
 	if (UMT2DragonSoulComponent::IsBagSlot(InventorySlot))
 	{
 		if (!CanTradeItemAtSlot(InventorySlot) || (ResolveTemplate(FindItem(InventorySlot)->Vnum)->AntiFlags & (1 << 7)) != 0) { return false; }

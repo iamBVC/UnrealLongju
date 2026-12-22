@@ -39,9 +39,10 @@ namespace
 int32 UMT2InventoryComponent::CountItemByVnum(int32 Vnum) const
 {
 	int32 Total = 0;
-	for (const FMT2ItemSlot& Slot : Slots)
+	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
-		if (!Slot.IsEmpty() && Slot.Vnum == Vnum)
+		const FMT2ItemSlot& Slot = Slots[Index];
+		if (!Slot.IsEmpty() && Slot.Vnum == Vnum && !IsOnSale(Index))
 		{
 			Total += Slot.Count;
 		}
@@ -81,7 +82,7 @@ EMT2RefinementResult UMT2InventoryComponent::RefineItem(int32 TargetSlot, int32 
 	const auto* OwnerHealth = OwnerCharacter ? OwnerCharacter->GetHealthComponent() : nullptr;
 	const auto* OwnerState = OwnerCharacter ? OwnerCharacter->GetPlayerState<AMT2PlayerState>() : nullptr;
 	if (!OwnerHealth || OwnerHealth->IsDead() || !OwnerState ||
-		(OwnerState->GetTradeComponent() && OwnerState->GetTradeComponent()->IsTrading()))
+		IsOwnerTradingOrSelling())
 	{
 		return EMT2RefinementResult::Invalid;
 	}

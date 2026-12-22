@@ -36,7 +36,7 @@ bool UMT2InventoryComponent::CanApplySocketItem(int32 SourceSlot, int32 TargetSl
 	const UMT2HealthComponent* Health = Character ? Character->GetHealthComponent() : nullptr;
 	const AMT2PlayerState* PlayerState = Character ? Character->GetPlayerState<AMT2PlayerState>() : nullptr;
 	if (!Character || !Character->HasAuthority() || !Health || Health->IsDead() || !PlayerState ||
-		(PlayerState->GetTradeComponent() && PlayerState->GetTradeComponent()->IsTrading()))
+		IsOwnerTradingOrSelling())
 	{
 		return false;
 	}

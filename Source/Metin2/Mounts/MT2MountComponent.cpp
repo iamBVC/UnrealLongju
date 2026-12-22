@@ -122,7 +122,7 @@ int32 UMT2MountComponent::GetCalledSpecialMountRemainingSeconds() const
 bool UMT2MountComponent::Mount(UMT2MountDefinition* Definition, int32 DurationSeconds)
 {
 	AMT2PlayerCharacter* Character = GetPlayerCharacter();
-	if (!Character || !Character->HasAuthority() || !Definition || Definition->Mesh.IsNull() ||
+	if (!Character || !Character->HasAuthority() || Character->IsUnableToAct() || !Definition || Definition->Mesh.IsNull() ||
 		(Character->GetHealthComponent() && Character->GetHealthComponent()->IsDead()))
 	{
 		return false;
@@ -158,7 +158,7 @@ void UMT2MountComponent::ServerDismount_Implementation()
 void UMT2MountComponent::ServerToggleSpecialMount_Implementation()
 {
 	const AMT2PlayerCharacter* Character = GetPlayerCharacter();
-	if (!Character || Character->IsStunned() ||
+	if (!Character || Character->IsUnableToAct() ||
 		(Character->GetHealthComponent() && Character->GetHealthComponent()->IsDead()))
 	{
 		return;
@@ -260,7 +260,7 @@ bool UMT2MountComponent::IsMapBlocked() const
 bool UMT2MountComponent::CanUseSeal() const
 {
 	const AMT2PlayerCharacter* Character = GetPlayerCharacter();
-	if (!Character || Character->IsStunned() ||
+	if (!Character || Character->IsUnableToAct() ||
 		(Character->GetHealthComponent() && Character->GetHealthComponent()->IsDead()))
 	{
 		return false;

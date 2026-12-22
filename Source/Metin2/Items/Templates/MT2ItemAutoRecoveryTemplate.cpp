@@ -24,7 +24,7 @@ EMT2ItemUseExecution UMT2ItemAutoRecoveryTemplate::ExecuteUse(
 	if (!Character.HasAuthority() || Inventory.GetOwner() != &Character || !Health || Health->IsDead() ||
 		!Character.GetStatusEffectComponent() || RecoveryCapacity <= 0 ||
 		(Resource != EMT2AutoRecoveryResource::Health && Resource != EMT2AutoRecoveryResource::Mana) ||
-		(State && State->GetTradeComponent() && State->GetTradeComponent()->IsTrading()))
+		Character.IsTradingOrSelling())
 		return EMT2ItemUseExecution::Rejected;
 	return Inventory.ToggleAutoRecoveryItem(InventorySlot, *this) ? EMT2ItemUseExecution::Accepted : EMT2ItemUseExecution::Rejected;
 }

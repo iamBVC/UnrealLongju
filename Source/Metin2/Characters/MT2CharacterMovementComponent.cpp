@@ -8,7 +8,7 @@
 float UMT2CharacterMovementComponent::GetMaxSpeed() const
 {
 	const AMT2CharacterBase* Character = Cast<AMT2CharacterBase>(CharacterOwner);
-	return Character && Character->IsStunned() ? 0.0f : Super::GetMaxSpeed();
+	return Character && Character->IsUnableToAct() ? 0.0f : Super::GetMaxSpeed();
 }
 
 bool UMT2CharacterMovementComponent::MoveUpdatedComponentImpl(const FVector& Delta,

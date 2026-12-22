@@ -22,6 +22,7 @@
 #include "Stats/MT2StatTypes.h"
 #include "Skills/MT2SkillTypes.h"
 #include "Items/DragonSoul/MT2DragonSoulTypes.h"
+#include "Trade/MT2PrivateShopTypes.h"
 #include "MT2PlayerState.generated.h"
 
 class UAbilitySystemComponent;
@@ -156,6 +157,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Progression")
 	bool AddStatResetCount(int32 Amount);
+	// Prices per piece remembered by the Silk Bundle. Server-only.
+	const TArray<FMT2PrivateShopPrice>& GetPrivateShopPrices() const { return PrivateShopPrices; }
+	void RememberPrivateShopPrices(const TArray<FMT2PrivateShopPrice>& NewPrices);
 
 	// Turns one spent point back into a free one. Never goes below the starting value of the race.
 	UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Progression")
@@ -513,6 +517,9 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_StatResetCount)
 	int32 StatResetCount = 0;
+
+	UPROPERTY(Transient)
+	TArray<FMT2PrivateShopPrice> PrivateShopPrices;
 
 	// Highest 25% milestone already rewarded for the current level (0..3). It intentionally does
 	// not decrease with EXP loss, preventing books/death penalties from making rewards repeatable.

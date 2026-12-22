@@ -50,6 +50,7 @@
 #include "Messenger/MT2MessengerComponent.h"
 #include "Guild/MT2GuildComponent.h"
 #include "Player/MT2PlayerController.h"
+#include "Trade/MT2PrivateShopComponent.h"
 #include "Trade/MT2TradeComponent.h"
 #include "Persistence/MT2PersistenceComponent.h"
 #include "Serialization/JsonReader.h"
@@ -645,6 +646,26 @@ void AMT2PlayerState::ServerSpendStatPoint_Implementation(EMT2PrimaryStat Stat)
 	ForceNetUpdate();
 }
 
+void AMT2PlayerState::RememberPrivateShopPrices(const TArray<FMT2PrivateShopPrice>& NewPrices)
+{
+	if (!HasAuthority()) { return; }
+	// Legacy CItemPriceListTableCache: the newest prices, then older ones of other items while there is room.
+	const TArray<FMT2PrivateShopPrice> OldPrices = MoveTemp(PrivateShopPrices);
+	PrivateShopPrices.Reset();
+	const auto Add = [this](const FMT2PrivateShopPrice& Price)
+	{
+		if (Price.Vnum > 0 && Price.Price > 0 && PrivateShopPrices.Num() < UMT2PrivateShopComponent::MaxRememberedPrices &&
+			!PrivateShopPrices.ContainsByPredicate([&Price](const FMT2PrivateShopPrice& Known) { return Known.Vnum == Price.Vnum; }))
+		{
+			PrivateShopPrices.Add(Price);
+		}
+	};
+	// Of several stacks of one item, the last price counts.
+	for (int32 Index = NewPrices.Num() - 1; Index >= 0; --Index) { Add(NewPrices[Index]); }
+	for (const FMT2PrivateShopPrice& Price : OldPrices) { Add(Price); }
+	PersistenceComponent->MarkDirty();
+}
+
 bool AMT2PlayerState::AddStatResetCount(int32 Amount)
 {
 	if (!HasAuthority() || Amount <= 0 || StatResetCount > MAX_int32 - Amount)
@@ -1042,6 +1063,15 @@ FString AMT2PlayerState::CapturePersistentStateJson_Implementation() const
 	Root->SetNumberField(TEXT("unspent_horse_skill_points"), UnspentHorseSkillPoints);
 	Root->SetNumberField(TEXT("unspent_stat_points"), UnspentStatPoints);
 	Root->SetNumberField(TEXT("stat_reset_count"), StatResetCount);
+	TArray<TSharedPtr<FJsonValue>> ShopPriceValues;
+	for (const FMT2PrivateShopPrice& Price : PrivateShopPrices)
+	{
+		TSharedRef<FJsonObject> PriceObject = MakeShared<FJsonObject>();
+		PriceObject->SetNumberField(TEXT("vnum"), Price.Vnum);
+		PriceObject->SetNumberField(TEXT("price"), static_cast<double>(Price.Price));
+		ShopPriceValues.Add(MakeShared<FJsonValueObject>(PriceObject));
+	}
+	Root->SetArrayField(TEXT("private_shop_prices"), ShopPriceValues);
 	Root->SetNumberField(TEXT("empire"), static_cast<uint8>(Empire));
 	Root->SetNumberField(TEXT("guild_id"), GuildId);
 	Root->SetStringField(TEXT("guild_name"), GuildName);
@@ -1399,6 +1429,22 @@ bool AMT2PlayerState::ApplyPersistentStateJson_Implementation(const FString& Pay
 	if (Root->TryGetNumberField(TEXT("stat_reset_count"), Number))
 	{
 		StatResetCount = FMath::Max(FMath::RoundToInt(Number), 0);
+	}
+	if (const TArray<TSharedPtr<FJsonValue>>* ShopPriceValues = nullptr;
+		Root->TryGetArrayField(TEXT("private_shop_prices"), ShopPriceValues))
+	{
+		PrivateShopPrices.Reset();
+		for (const TSharedPtr<FJsonValue>& Value : *ShopPriceValues)
+		{
+			const TSharedPtr<FJsonObject>* PriceObject = nullptr;
+			FMT2PrivateShopPrice Price;
+			if (Value->TryGetObject(PriceObject) && (*PriceObject)->TryGetNumberField(TEXT("vnum"), Price.Vnum) &&
+				(*PriceObject)->TryGetNumberField(TEXT("price"), Price.Price) && Price.Vnum > 0 && Price.Price > 0 &&
+				PrivateShopPrices.Num() < UMT2PrivateShopComponent::MaxRememberedPrices)
+			{
+				PrivateShopPrices.Add(Price);
+			}
+		}
 	}
 	if (Root->TryGetNumberField(TEXT("experience_milestone_step"), Number))
 	{

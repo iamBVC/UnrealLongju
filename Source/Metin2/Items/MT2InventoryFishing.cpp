@@ -42,7 +42,7 @@ bool UMT2InventoryComponent::FinishFishingAttempt(bool bPractice)
 }
 int32 UMT2InventoryComponent::RefineFishingRod(int32 InventorySlot)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority() || !Slots.IsValidIndex(InventorySlot) || Slots[InventorySlot].IsEmpty()) { return 2; }
+	if (!GetOwner() || !GetOwner()->HasAuthority() || IsOwnerTradingOrSelling() || !Slots.IsValidIndex(InventorySlot) || Slots[InventorySlot].IsEmpty()) { return 2; }
 	const auto* Rod = Cast<UMT2ItemRodTemplate>(ResolveTemplate(Slots[InventorySlot].Vnum));
 	if (!Rod || Rod->GetRefinedVnum() <= 0 ||
 		Slots[InventorySlot].GetRodState().Proficiency != Rod->ImprovementPointsRequired) { return 2; }

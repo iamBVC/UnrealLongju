@@ -38,7 +38,7 @@ EMT2QuestNodeResult UMT2QuestNode_OreRefining::Execute(const FMT2QuestContext& C
 		State->GetPawn() != Player || Player->GetPlayerState() != State || !IsValid(Npc) || Npc->IsActorBeingDestroyed() ||
 		Npc->GetWorld() != Player->GetWorld() || !MT2Mining::AlchemistOre(Npc->GetMobVnum()) ||
 		FVector::Dist2D(Player->GetActorLocation(), Npc->GetActorLocation()) > 350.f ||
-		Player->GetHealthComponent()->IsDead() || (State->GetTradeComponent() && State->GetTradeComponent()->IsTrading()))
+		Player->GetHealthComponent()->IsDead() || Player->IsTradingOrSelling())
 	{
 		if (Manager) { Manager->AppendSay(FText(), {NSLOCTEXT("Mining", "RefineUnavailable", "Refining is no longer available. Nothing was consumed.")}); }
 		return EMT2QuestNodeResult::Continue;

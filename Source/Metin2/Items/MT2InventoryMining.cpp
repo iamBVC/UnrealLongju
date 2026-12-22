@@ -28,7 +28,7 @@ int32 UMT2InventoryComponent::RefineOreWithRoll(int32 OreSlot, const FMT2ItemSlo
 			MT2ItemUtils::HaveSameInstanceData(Slots[Index], Expected);
 	};
 	if (bResolvingOre || !IsValid(Player) || !Player->HasAuthority() || !IsValid(State) ||
-		Player->GetHealthComponent()->IsDead() || (State->GetTradeComponent() && State->GetTradeComponent()->IsTrading()) ||
+		Player->GetHealthComponent()->IsDead() || IsOwnerTradingOrSelling() ||
 		!ResultVnum || !MT2Mining::AlchemistOre(AlchemistVnum) || !Matches(OreSlot, ExpectedOre) ||
 		ExpectedOre.Count < 100 || Roll < 1 || Roll > 100) { return 2; }
 	TGuardValue<bool> Guard(bResolvingOre, true);

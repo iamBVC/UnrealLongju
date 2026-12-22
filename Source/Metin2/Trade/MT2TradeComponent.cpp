@@ -8,6 +8,7 @@
 */
 
 #include "Trade/MT2TradeComponent.h"
+#include "Trade/MT2PrivateShopComponent.h"
 
 #include "Characters/MT2PlayerCharacter.h"
 #include "Items/MT2InventoryComponent.h"
@@ -42,6 +43,14 @@ void UMT2TradeComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME_CONDITION(UMT2TradeComponent, PartnerYang, COND_OwnerOnly);
 }
 
+namespace
+{
+	bool IsShopping(const AMT2PlayerCharacter& Player)
+	{
+		return Player.GetPrivateShop()->IsOpen() || Player.GetPrivateShop()->IsVisiting();
+	}
+}
+
 AMT2PlayerState* UMT2TradeComponent::GetPlayerState() const { return Cast<AMT2PlayerState>(GetOwner()); }
 AMT2PlayerCharacter* UMT2TradeComponent::GetCharacter() const
 {
@@ -55,6 +64,7 @@ void UMT2TradeComponent::ServerRequestTrade_Implementation(AActor* TargetPlayer)
 	AMT2PlayerState* TargetState = Target ? Target->GetPlayerState<AMT2PlayerState>() : nullptr;
 	UMT2TradeComponent* Other = TargetState ? TargetState->GetTradeComponent() : nullptr;
 	if (!OwnerCharacter || !Target || !Other || Other == this || bTrading || Other->bTrading ||
+		IsShopping(*OwnerCharacter) || IsShopping(*Target) ||
 		FVector::DistSquared(OwnerCharacter->GetActorLocation(), Target->GetActorLocation()) > FMath::Square(1000.0f))
 	{
 		return;
@@ -71,6 +81,7 @@ void UMT2TradeComponent::ServerRequestTradeWithItem_Implementation(
 	UMT2TradeComponent* Other = TargetState ? TargetState->GetTradeComponent() : nullptr;
 	UMT2InventoryComponent* Inventory = OwnerCharacter ? OwnerCharacter->GetInventoryComponent() : nullptr;
 	if (!OwnerCharacter || !Target || !Other || Other == this || bTrading || Other->bTrading ||
+		IsShopping(*OwnerCharacter) || IsShopping(*Target) ||
 		!Inventory || !Inventory->FindItem(InventorySlot) ||
 		FVector::DistSquared(OwnerCharacter->GetActorLocation(), Target->GetActorLocation()) > FMath::Square(1000.0f))
 	{

@@ -73,6 +73,7 @@
 #include "Items/Use/MT2FireworkItemTemplate.h"
 #include "Items/Use/MT2StatResetItemTemplate.h"
 #include "Items/Use/MT2StoredYangItemTemplate.h"
+#include "Items/Use/MT2PrivateShopItemTemplate.h"
 #include "Items/Use/MT2TimedEffectItemTemplate.h"
 #include "Items/Use/MT2WhiteFlagItemTemplate.h"
 #include "Items/Use/MT2GrandMasterTrainingItemTemplate.h"
@@ -1765,6 +1766,11 @@ namespace
 				Gift->bRestrictSex = bForWomen || Definition.Vnum == 50025 || Definition.Vnum == 50031;
 				Gift->RequiredSex = bForWomen ? EMT2CharacterSex::Female : EMT2CharacterSex::Male;
 			}
+			if (auto* Bundle = Cast<UMT2PrivateShopItemTemplate>(Defaults))
+			{
+				Bundle->bRemembersPrices = Definition.Vnum == 71049;
+				Bundle->UseSubType = EMT2UseSubType::Special;
+			}
 			if (auto* Dye = Cast<UMT2HairDyeItemTemplate>(Defaults))
 			{
 				Dye->HairShape = Definition.Vnum - 70201;
@@ -2809,9 +2815,12 @@ FString FMT2ItemImportResult::BuildSummary() const
 
 UClass* FMT2ItemImporter::ResolveLegacyDirectUseClass(const FMT2ItemDefinition& Definition)
 {
+	// The Silk Bundle is an ITEM_UNIQUE that is used and never worn.
+	if (Definition.Vnum == 71049 && Definition.ItemType == EMT2ItemType::Unique) return UMT2PrivateShopItemTemplate::StaticClass();
 	if (Definition.ItemType != EMT2ItemType::Use || Definition.SubType.Use != EMT2UseSubType::Special) return nullptr;
 	switch (Definition.Vnum)
 	{
+	case 50200: return UMT2PrivateShopItemTemplate::StaticClass();
 	case 50020: case 50021: case 50022: return UMT2ResourceRefillItemTemplate::StaticClass();
 	case 27987: case 27996: return UMT2RandomRewardItemTemplate::StaticClass();
 	case 71092: return UMT2PolymorphRemovalItemTemplate::StaticClass();

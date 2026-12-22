@@ -50,7 +50,7 @@ bool UMT2GameplayAbilityBasicAttack::CanActivateAbility(
 		? ActorInfo->AvatarActor->FindComponentByClass<UMT2MiningComponent>() : nullptr;
 	if (Mining && Mining->HasPickaxeEquipped()) { return false; }
 	const AMT2CharacterBase* Character = ActorInfo ? Cast<AMT2CharacterBase>(ActorInfo->AvatarActor.Get()) : nullptr;
-	if (Character && Character->IsStunned()) { return false; }
+	if (Character && Character->IsUnableToAct()) { return false; }
 	return ActorInfo && ActorInfo->AbilitySystemComponent.IsValid() && (!Fishing || !Fishing->HasRodEquipped()) &&
 		!ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(MT2GameplayTags::Status_Dead);
 }

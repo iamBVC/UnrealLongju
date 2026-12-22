@@ -322,7 +322,7 @@ bool UMT2CombatComponent::ScheduleBasicAttackHits(AActor* TargetActor, bool bSin
 void UMT2CombatComponent::ExecuteBasicAttackHit(FMT2MotionAttackEvent Event, TWeakObjectPtr<AActor> TargetActor, bool bSingleTarget)
 {
 	const auto* Character = Cast<AMT2CharacterBase>(GetOwner());
-	if (!Character || !Character->HasAuthority() || Character->GetHealthComponent()->IsDead() || Character->IsStunned()) { return; }
+	if (!Character || !Character->HasAuthority() || Character->GetHealthComponent()->IsDead() || Character->IsUnableToAct()) { return; }
 	if (const auto* Mob = Cast<AMT2Mob>(Character); Mob && Mob->IsKnockdownMotionLocked()) { return; }
 	// Re-query the current world, not victims frozen at swing start. Damage retains its PvP gate.
 	TArray<AActor*> Targets = FindBasicAttackTargets();

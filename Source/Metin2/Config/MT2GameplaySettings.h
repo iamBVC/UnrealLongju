@@ -649,6 +649,10 @@ public:
 		TSoftObjectPtr<UParticleSystem>(FSoftObjectPath(
 			UMT2PathSettings::Path(TEXT("ymir_work_effect_etc_levelup_1_PS_level_up"))));
 
+	// Share of every private shop sale that is lost. Legacy event flag personal_shop, off by default.
+	UPROPERTY(EditAnywhere, config, Category = "Economy", meta = (ClampMin = "0", ClampMax = "100", Units = "Percent"))
+	int32 PrivateShopTaxPercent = 0;
+
 	// Loops over the head of a stunned character.
 	UPROPERTY(EditAnywhere, config, Category = "Combat")
 	TSoftObjectPtr<UParticleSystem> StunEffect =

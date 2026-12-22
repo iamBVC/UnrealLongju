@@ -119,7 +119,7 @@ EMT2AccessorySocketApplyResult UMT2InventoryComponent::ApplyAccessoryMaterialWit
 		ExpectedTarget.EditAccessorySockets().WearFraction = Targets[TargetSlot].GetAccessorySockets().WearFraction;
 	}
 	if (bResolvingAccessory || !IsValid(Player) || !Player->HasAuthority() || !IsValid(State) ||
-		Player->GetHealthComponent()->IsDead() || (State->GetTradeComponent() && State->GetTradeComponent()->IsTrading()) ||
+		Player->GetHealthComponent()->IsDead() || IsOwnerTradingOrSelling() ||
 		!Slots.IsValidIndex(SourceSlot) || !Targets.IsValidIndex(TargetSlot) || (!bTargetEquipped && SourceSlot == TargetSlot) ||
 		ExpectedSource.IsEmpty() || ExpectedTarget.IsEmpty() || Slots[SourceSlot].Count != ExpectedSource.Count ||
 		Targets[TargetSlot].Count != ExpectedTarget.Count || !MT2ItemUtils::HaveSameInstanceData(Slots[SourceSlot], ExpectedSource) ||

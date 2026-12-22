@@ -49,6 +49,7 @@ class UMT2MountComponent;
 class UMT2RespawnWidget;
 class UMT2RefinementDialogWidget;
 class UMT2SkillDefinition;
+class UMT2PrivateShopComponent;
 class UMT2ShopWidget;
 struct FInputActionValue;
 
@@ -135,6 +136,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Fishing")
 	UMT2FishingComponent* GetFishingComponent() const { return FishingComponent; }
 	UMT2MiningComponent* GetMiningComponent() const { return MiningComponent; }
+	UFUNCTION(BlueprintPure, Category = "Private Shop")
+	UMT2PrivateShopComponent* GetPrivateShop() const { return PrivateShop; }
+	// Items may not change hands or be altered in the middle of a trade or while they are on sale.
+	bool IsTradingOrSelling() const;
+	virtual bool IsUnableToAct() const override;
+	// Local player: walks over to a private shop and looks at it.
+	void RequestVisitShop(AMT2PlayerCharacter* Shopkeeper);
+	// Runs everywhere when this player's shop opens or closes.
+	void HandlePrivateShopChanged();
 
 	UFUNCTION(BlueprintPure, Category = "Stats|Primary")
 	UMT2PrimaryStatsComponent* GetPrimaryStatsComponent() const { return PrimaryStatsComponent; }
@@ -567,9 +577,13 @@ private:
 	TObjectPtr<UMT2FishingComponent> FishingComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Mining", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<UMT2MiningComponent> MiningComponent;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Private Shop", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UMT2PrivateShopComponent> PrivateShop;
 	TWeakObjectPtr<AActor> AutoMoveTargetActor;
 	// NPC we're walking toward to interact with; consumed by Tick when in range.
 	TWeakObjectPtr<AMT2Npc> PendingInteractNpc;
+	// Same for a private shop.
+	TWeakObjectPtr<AMT2PlayerCharacter> PendingShopVisit;
 	// Player/NPC receiving the inventory item currently carried on the cursor.
 	TWeakObjectPtr<AActor> PendingItemInteractionTarget;
 	int32 PendingItemInteractionSlot = INDEX_NONE;

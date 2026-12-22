@@ -20,7 +20,7 @@ bool UMT2InventoryComponent::ExecuteItemRecipe(int32 RecipeSlot,
 			? ResolveTemplate(Slots[RecipeSlot].Vnum) : nullptr;
 	if (!Player || !Player->HasAuthority() || !Player->GetHealthComponent() ||
 		Player->GetHealthComponent()->IsDead() ||
-		(State && State->GetTradeComponent() && State->GetTradeComponent()->IsTrading()) ||
+		IsOwnerTradingOrSelling() ||
 		!RecipeItemTemplate || !RecipeItemTemplate->IsA(Recipe.GetClass()))
 	{
 		return false;

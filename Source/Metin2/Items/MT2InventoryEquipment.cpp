@@ -32,6 +32,7 @@ bool UMT2InventoryComponent::EquipItemFromSlot(int32 InventorySlot)
 	{
 		return false;
 	}
+	if (IsRefusedByOwnShop(TEXT("You cannot use items while you have a private shop open."))) { return false; }
 	const UMT2ItemTemplate* Template = ResolveTemplate(Slots[InventorySlot].Vnum);
 	if (MT2ItemUtils::IsConsumableHairLook(Template)) return UseItem(InventorySlot);
 	if (!CanEquipTemplate(Template))
@@ -137,6 +138,7 @@ bool UMT2InventoryComponent::UnequipItem(int32 WearPosition)
 	{
 		return false;
 	}
+	if (IsRefusedByOwnShop(TEXT("You cannot move items while you have a private shop open."))) { return false; }
 	SettleAccessoryWear();
 	const int32 Size = GetItemSize(Equipment[WearPosition].Vnum);
 	if (WearPosition == 20 && MT2ItemUtils::IsConsumableHairLook(ResolveTemplate(Equipment[WearPosition].Vnum)))
@@ -164,7 +166,8 @@ bool UMT2InventoryComponent::UnequipItem(int32 WearPosition)
 
 bool UMT2InventoryComponent::UnequipAllItems()
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (!GetOwner() || !GetOwner()->HasAuthority() ||
+		IsRefusedByOwnShop(TEXT("You cannot move items while you have a private shop open.")))
 	{
 		return false;
 	}

@@ -1210,7 +1210,7 @@ EMT2QuestNodeResult UMT2QuestNode_CopyItem::Execute(const FMT2QuestContext& Cont
 		!Context.bHasEventItemSnapshot || Context.Event != EMT2QuestEvent::ItemTake ||
 		Player->GetWorld() != Npc->GetWorld() || Player->GetHealthComponent()->IsDead() ||
 		FVector::Dist2D(Player->GetActorLocation(), Npc->GetActorLocation()) > 350.0f ||
-		(Context.PlayerState->GetTradeComponent() && Context.PlayerState->GetTradeComponent()->IsTrading()))
+		Player->IsTradingOrSelling())
 	{
 		return Fail();
 	}

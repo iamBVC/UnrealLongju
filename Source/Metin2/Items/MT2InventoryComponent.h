@@ -218,6 +218,8 @@ public:
 	// Also finds bag stones, whose slot numbers start at UMT2DragonSoulComponent::BagSlotBase.
 	// Null when the slot is empty.
 	const FMT2ItemSlot* FindItem(int32 InventorySlot) const;
+	// Trading, or with an open private shop.
+	bool IsOwnerTradingOrSelling() const;
 
 	UPROPERTY(BlueprintAssignable, Category = "Inventory")
 	FMT2InventoryChangedSignature OnInventoryChanged;
@@ -266,6 +268,10 @@ private:
 
 	const UMT2ItemTemplate* ResolveTemplate(int32 Vnum) const;
 	UMT2DragonSoulComponent* GetDragonSouls() const;
+	// The player's own shop only counts with the items that are not on its shelves.
+	bool IsOnSale(int32 InventorySlot) const;
+	// Tells a player with an open private shop why nothing happens.
+	bool IsRefusedByOwnShop(const TCHAR* Message) const;
 	void NotifyItemReceived(const FMT2ItemSlot& Item, int32 AddedCount) const;
 	int32 AddItemSlotPartialInternal(const FMT2ItemSlot& Item, bool bGenerateIntrinsicBonuses);
 

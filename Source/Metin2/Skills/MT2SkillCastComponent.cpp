@@ -52,7 +52,7 @@ FMT2SkillCastResult UMT2SkillCastComponent::TryUseSkill(int32 SkillVnum)
 	AMT2PlayerCharacter* Player = GetPlayer();
 	if (Player && Player->GetMiningComponent()->HasPickaxeEquipped()) { return Result; }
 	if (Player && Player->GetFishingComponent()->HasRodEquipped()) { return Result; }
-	if (Player && Player->IsStunned()) { return Result; }
+	if (Player && Player->IsUnableToAct()) { return Result; }
 	AMT2PlayerState* State = Player ? Player->GetPlayerState<AMT2PlayerState>() : nullptr;
 	UMT2SkillComponent* Skills = State ? State->GetSkillComponent() : nullptr;
 	const UMT2SkillDefinition* Definition = Skills ? Skills->FindSkillDefinition(SkillVnum) : nullptr;

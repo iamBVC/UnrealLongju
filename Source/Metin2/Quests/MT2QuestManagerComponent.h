@@ -116,6 +116,7 @@ public:
 	// arrow and the flashing map marker; readable on the owning client because the markers replicate.
 	UFUNCTION(BlueprintPure, Category = "Quest|Target")
 	bool IsQuestTargetVnum(int32 Vnum) const;
+	bool HasPendingConversation() const;
 	bool IsQuestTargetActor(const AActor* Actor) const;
 
 	// Server: routes one game event to every quest whose current state listens for it. Vnum filters the
@@ -277,7 +278,6 @@ private:
 	TMap<TWeakObjectPtr<AMT2Mob>, uint64> LockedQuestNpcs;
 	TWeakObjectPtr<AActor> NpcLockPawn;
 	uint64 NpcLockSequence = 0;
-	bool HasPendingConversation() const;
 	void ReleaseNpcLocksIfIdle();
 	UFUNCTION() void HandleNpcLockPawnDestroyed(AActor* Pawn);
 	UFUNCTION() void HandleLockedNpcDestroyed(AActor* Npc);

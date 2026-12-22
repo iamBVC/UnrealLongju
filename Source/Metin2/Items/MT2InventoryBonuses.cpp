@@ -25,7 +25,7 @@ EMT2ItemBonusApplyResult UMT2InventoryComponent::ApplyBonusConsumable(
 	const UMT2HealthComponent* Health = Character ? Character->GetHealthComponent() : nullptr;
 	const AMT2PlayerState* State = Character ? Character->GetPlayerState<AMT2PlayerState>() : nullptr;
 	if (!Character || !Character->HasAuthority() || !Health || Health->IsDead() ||
-		(State && State->GetTradeComponent() && State->GetTradeComponent()->IsTrading()) ||
+		IsOwnerTradingOrSelling() ||
 		(!bTargetEquipped && SourceSlot == TargetSlot) ||
 		!Slots.IsValidIndex(SourceSlot) || Slots[SourceSlot].IsEmpty())
 	{

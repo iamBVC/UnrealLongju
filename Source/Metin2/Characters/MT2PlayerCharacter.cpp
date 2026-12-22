@@ -100,6 +100,7 @@
 #include "Npcs/MT2Npc.h"
 #include "Npcs/MT2NpcInteractionComponent.h"
 #include "Npcs/MT2NpcShopComponent.h"
+#include "Trade/MT2PrivateShopComponent.h"
 #include "UI/MT2ShopWidget.h"
 #include "Player/MT2PlayerController.h"
 #include "Player/MT2PlayerState.h"
@@ -187,6 +188,7 @@ AMT2PlayerCharacter::AMT2PlayerCharacter()
 	InventoryComponent = CreateDefaultSubobject<UMT2InventoryComponent>(TEXT("InventoryComponent"));
 	FishingComponent = CreateDefaultSubobject<UMT2FishingComponent>(TEXT("FishingComponent"));
 	MiningComponent = CreateDefaultSubobject<UMT2MiningComponent>(TEXT("MiningComponent"));
+	PrivateShop = CreateDefaultSubobject<UMT2PrivateShopComponent>(TEXT("PrivateShop"));
 	PrimaryStatsComponent = CreateDefaultSubobject<UMT2PrimaryStatsComponent>(TEXT("PrimaryStatsComponent"));
 	MountComponent = CreateDefaultSubobject<UMT2MountComponent>(TEXT("MountComponent"));
 	DragonSoulComponent = CreateDefaultSubobject<UMT2DragonSoulComponent>(TEXT("DragonSoulComponent"));
@@ -363,6 +365,19 @@ void AMT2PlayerCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
+	if (AMT2PlayerCharacter* Shopkeeper = PendingShopVisit.Get(); Shopkeeper && IsLocallyControlled())
+	{
+		constexpr float ShopReach = 250.0f;
+		if (!Shopkeeper->GetPrivateShop()->IsOpen()) { PendingShopVisit.Reset(); }
+		else if (FVector::Dist2D(GetActorLocation(), Shopkeeper->GetActorLocation()) <= ShopReach)
+		{
+			PendingShopVisit.Reset();
+			StopAutoMove();
+			GetCharacterMovement()->StopMovementImmediately();
+			PrivateShop->ServerVisit(Shopkeeper);
+		}
+	}
+
 	if (AActor* Target = PendingItemInteractionTarget.Get(); Target && IsLocallyControlled())
 	{
 		const float ItemInteractionRange = UMT2GameplaySettings::Get().WorldItemInteractionRange;
@@ -383,7 +398,8 @@ void AMT2PlayerCharacter::Move(const FVector2D& MovementInput)
 {
 	if (!MovementInput.IsNearlyZero() && FishingComponent) { FishingComponent->RequestCancelFishing(); }
 	if (!MovementInput.IsNearlyZero() && MiningComponent) { MiningComponent->RequestCancelMining(); }
-	if (!Controller || IsDead() || IsStunned() || IsInteractionUIOpen())
+	if (!MovementInput.IsNearlyZero()) { PendingShopVisit.Reset(); }
+	if (!Controller || IsDead() || IsUnableToAct() || IsInteractionUIOpen())
 	{
 		return;
 	}
@@ -610,7 +626,7 @@ void AMT2PlayerCharacter::SetServerAutoMoveGoal(const FVector& Destination)
 
 void AMT2PlayerCharacter::RequestClickMove()
 {
-	if (bCameraRotateHeld || IsDead())
+	if (bCameraRotateHeld || IsDead() || PrivateShop->IsOpen())
 	{
 		return;
 	}
@@ -687,8 +703,14 @@ void AMT2PlayerCharacter::RequestClickMove()
 
 	// NPCs are approached and interacted with, never engaged - old game OnClick model.
 	PendingInteractNpc.Reset();
+	PendingShopVisit.Reset();
 	PendingItemInteractionTarget.Reset();
 	PendingItemInteractionSlot = INDEX_NONE;
+	if (auto* Shopkeeper = Cast<AMT2PlayerCharacter>(Hit.GetActor()); Shopkeeper && Shopkeeper->GetPrivateShop()->IsOpen())
+	{
+		RequestVisitShop(Shopkeeper);
+		return;
+	}
 	if (AMT2Npc* Npc = Cast<AMT2Npc>(Hit.GetActor()))
 	{
 		bAutoEngageTarget = false;
@@ -723,6 +745,46 @@ void AMT2PlayerCharacter::RequestClickMove()
 	GetCombatComponent()->SetSelectedTarget(nullptr);
 	GetCombatComponent()->StopBasicAttackLoop();
 	StartAutoMoveToLocation(Hit.ImpactPoint);
+}
+
+bool AMT2PlayerCharacter::IsTradingOrSelling() const
+{
+	const AMT2PlayerState* State = GetPlayerState<AMT2PlayerState>();
+	return PrivateShop->IsOpen() || (State && State->GetTradeComponent() && State->GetTradeComponent()->IsTrading());
+}
+
+bool AMT2PlayerCharacter::IsUnableToAct() const
+{
+	return Super::IsUnableToAct() || PrivateShop->IsOpen();
+}
+
+void AMT2PlayerCharacter::RequestVisitShop(AMT2PlayerCharacter* Shopkeeper)
+{
+	if (!Shopkeeper || Shopkeeper == this || !IsLocallyControlled() || IsDead() || IsUnableToAct() || IsInteractionUIOpen()) { return; }
+	PendingInteractNpc.Reset();
+	bAutoEngageTarget = false;
+	GetCombatComponent()->SetSelectedTarget(nullptr);
+	GetCombatComponent()->StopBasicAttackLoop();
+	PendingShopVisit = Shopkeeper;
+	StartAutoMoveToActor(Shopkeeper);
+}
+
+void AMT2PlayerCharacter::HandlePrivateShopChanged()
+{
+	if (!PrivateShop->IsOpen()) { return; }
+	bAutoEngageTarget = false;
+	bAttackInputHeld = false;
+	PendingInteractNpc.Reset();
+	PendingShopVisit.Reset();
+	StopAutoMove();
+	GetCombatComponent()->CancelPendingBasicAttackHits();
+	GetCombatComponent()->StopBasicAttackLoop();
+	if (GetLocalRole() != ROLE_SimulatedProxy) { GetCharacterMovement()->StopMovementImmediately(); }
+	if (HasAuthority())
+	{
+		FishingComponent->CancelFishing();
+		MiningComponent->CancelMining();
+	}
 }
 
 void AMT2PlayerCharacter::RequestInspectMob()
@@ -1014,7 +1076,7 @@ void AMT2PlayerCharacter::StopAutoMove()
 
 void AMT2PlayerCharacter::UpdateAutoMove()
 {
-	if (!bHasAutoMoveTarget || !Controller || IsAttackMovementLocked() || IsStunned() || IsDead())
+	if (!bHasAutoMoveTarget || !Controller || IsAttackMovementLocked() || IsUnableToAct() || IsDead())
 	{
 		return;
 	}
@@ -1038,7 +1100,7 @@ void AMT2PlayerCharacter::UpdateAutoMove()
 
 void AMT2PlayerCharacter::UpdateCombatEngagement(float DeltaSeconds)
 {
-	if (!bAutoEngageTarget || IsStunned() || IsDead())
+	if (!bAutoEngageTarget || IsUnableToAct() || IsDead())
 	{
 		return;
 	}
@@ -1208,6 +1270,12 @@ void AMT2PlayerCharacter::HandleDeath()
 	if (FishingComponent && HasAuthority()) { FishingComponent->CancelFishing(); }
 	if (MiningComponent && HasAuthority()) { MiningComponent->CancelMining(); }
 	DeathLocation = GetActorLocation();
+	const bool bWasSelling = PrivateShop->IsOpen();
+	if (HasAuthority())
+	{
+		PrivateShop->CloseShop();
+		PrivateShop->Leave();
+	}
 	if (HasAuthority() && MountComponent && !MountComponent->Dismount())
 	{
 		// No room for the worn seal: the ride ends anyway.
@@ -1251,7 +1319,7 @@ void AMT2PlayerCharacter::HandleDeath()
 				static_cast<float>(-Karma) / static_cast<float>(-MT2KarmaLimits::Minimum),
 				0.0f, 1.0f)
 			: 0.0f;
-		if (!bDuelDeath && Killer && Killer != this && FMath::FRand() < DropChance)
+		if (!bDuelDeath && !bWasSelling && Killer && Killer != this && FMath::FRand() < DropChance)
 		{
 			for (const FMT2ItemSlot& DroppedEquipment : GetInventoryComponent()->ExtractDeathDrops())
 			{
@@ -1959,7 +2027,7 @@ void AMT2PlayerCharacter::SetInteractionUIOpen(bool bOpen)
 
 void AMT2PlayerCharacter::ServerInteractNpc_Implementation(AMT2Npc* Npc)
 {
-	if (Npc && Npc->GetInteractionComponent())
+	if (Npc && Npc->GetInteractionComponent() && !PrivateShop->IsOpen())
 	{
 		Npc->GetInteractionComponent()->Interact(this);
 	}
@@ -1972,7 +2040,7 @@ void AMT2PlayerCharacter::ServerUseInventoryItemOnActor_Implementation(
 		(!Cast<AMT2Npc>(TargetActor) && !Cast<AMT2PlayerCharacter>(TargetActor)) ||
 		FVector::Dist2D(GetActorLocation(), TargetActor->GetActorLocation()) >
 			UMT2GameplaySettings::Get().WorldItemInteractionRange ||
-		!InventoryComponent)
+		!InventoryComponent || PrivateShop->RefuseWhileOpen(TEXT("You cannot use items while you have a private shop open.")))
 	{
 		return;
 	}
@@ -2019,7 +2087,7 @@ void AMT2PlayerCharacter::ServerUseInventoryItemOnActor_Implementation(
 	{
 		AMT2PlayerState* State = GetPlayerState<AMT2PlayerState>();
 		UMT2QuestManagerComponent* Manager = State ? State->GetQuestManagerComponent() : nullptr;
-		if (State && State->GetTradeComponent() && State->GetTradeComponent()->IsTrading()) { return; }
+		if (IsTradingOrSelling()) { return; }
 		if (Manager && Manager->DispatchEvent(EMT2QuestEvent::ItemTake, Npc->GetMobVnum(), Npc, InventorySlot)) { return; }
 	}
 	OnInventoryItemActorInteractionRequested.Broadcast(
@@ -2207,7 +2275,7 @@ void AMT2PlayerCharacter::ServerReadSkillBook_Implementation(int32 InventorySlot
 	UMT2SkillComponent* Skills = State ? State->GetSkillComponent() : nullptr;
 	UMT2InventoryComponent* Inventory = GetInventoryComponent();
 	AMT2PlayerController* MT2Controller = Cast<AMT2PlayerController>(GetController());
-	if (!Skills || !Inventory)
+	if (!Skills || !Inventory || PrivateShop->RefuseWhileOpen(TEXT("You cannot use items while you have a private shop open.")))
 	{
 		return;
 	}
@@ -3103,6 +3171,7 @@ void AMT2PlayerCharacter::HandleInventoryChanged()
 			Persistence->MarkDirty();
 		}
 	}
+	PrivateShop->RefreshStock();
 }
 
 void AMT2PlayerCharacter::HandleDragonSoulsChanged()
@@ -3148,6 +3217,7 @@ void AMT2PlayerCharacter::OpenDragonSoulRefinement(AActor* Npc)
 
 void AMT2PlayerCharacter::HandleStatusEffectsChanged()
 {
+	if (HasAuthority() && IsStunned()) { PrivateShop->CloseShop(); }
 	RefreshPolymorphAppearance();
 	RecalculateEquipmentStats();
 	if (SkillVisualEffectComponent)

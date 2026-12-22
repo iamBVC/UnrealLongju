@@ -111,6 +111,8 @@ public:
 	// Legacy AFF_STUN: no walking, attacking or casting while it lasts. Known to every client.
 	UFUNCTION(BlueprintPure, Category = "Status Effects")
 	bool IsStunned() const;
+	// Stunned, or otherwise unable to walk, attack, cast and ride.
+	virtual bool IsUnableToAct() const { return IsStunned(); }
 
 	// Players resist through worn items, mobs through their imported immunities.
 	virtual bool HasStunImmunity() const { return false; }

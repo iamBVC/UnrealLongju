@@ -423,6 +423,30 @@ These items still have no effect because the system they change does not exist h
 71033, 72028-72030). 72016-72018 (third hand) collect Yang automatically, which Unreal does for everyone.
 The original gives no effect to 39002, 70046, 70053, 70054, 71008-71010, 72302 and 72303.
 
+## Private shop
+
+A Bundle (50200) or a Silk Bundle (71049) opens a shop where the player stands. The rules are in
+`UMT2PrivateShopComponent` on the player, the window is `UMT2PrivateShopWidget`, and the sign over the
+stall is `UMT2PrivateShopSignComponent`.
+
+| Rule | Behavior |
+| --- | --- |
+| Opening | Using the item asks for a name (32 characters), then shows 5 x 8 cells to fill from the inventory, with a price for each stack. Not possible while trading, talking, stunned, dead, or wearing body armour or a body costume. |
+| Cost | One Bundle, taken when the shop opens. A Silk Bundle in the bag is used first: it is not consumed, lasts ten days and remembers the last price per piece of 40 items (`player_private_shop_prices`). |
+| Not for sale | Items marked against trade or against private shops, and active recovery potions. |
+| While open | A stall replaces the character. The keeper cannot move, attack, cast, ride, trade or use, move, wear or drop items. Items on sale do not count for quests and recipes, and new ones do not stack onto them. |
+| Buying | Clicking the stall walks to it and opens the shop. A sale moves the whole stack and the Yang together, within 20 m. The window closes by itself at 10 m. Sold cells stay empty. |
+| Closing | By the keeper, on stun, death or logout. A keeper who dies loses no items. |
+
+`PrivateShopTaxPercent` in the gameplay settings takes a share of each sale, 0 by default, like the
+original event flag `personal_shop`. The legs of the stall reach into the ground in the original model too.
+
+Differences from the original: there is no limit on the total Yang, because Unreal has none, and names
+are not checked for banned words. 72007-72009, also called Silk Bundle, do nothing in the original
+because its server only looks for 71049.
+
+`-run=MT2ConfigureItemBehaviors -DirectUseItemsOnly -Vnums=50200_71049` refreshes both items.
+
 ## Direct-use special items
 
 These `USE_SPECIAL` items have native classes in `Source/Metin2/Items/Use`:
