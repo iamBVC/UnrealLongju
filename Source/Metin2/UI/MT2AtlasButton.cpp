@@ -20,6 +20,12 @@ void UMT2AtlasButton::SetAtlasRegions(UTexture2D* InTexture, const FMT2AtlasRect
 	RefreshAtlasStyle();
 }
 
+void UMT2AtlasButton::SetHeld(bool bInHeld)
+{
+	bHeld = bInHeld;
+	RefreshAtlasStyle();
+}
+
 void UMT2AtlasButton::SynchronizeProperties()
 {
 	Super::SynchronizeProperties();
@@ -33,13 +39,19 @@ void UMT2AtlasButton::RefreshAtlasStyle()
 		return;
 	}
 
+	const FMT2AtlasRect& Down = PressedRegion.IsValid() ? PressedRegion : NormalRegion;
 	FButtonStyle AtlasStyle = GetStyle();
-	AtlasStyle.SetNormal(MakeStateBrush(AtlasStyle.Normal, NormalRegion));
-	AtlasStyle.SetHovered(MakeStateBrush(AtlasStyle.Hovered, HoveredRegion.IsValid() ? HoveredRegion : NormalRegion));
-	AtlasStyle.SetPressed(MakeStateBrush(AtlasStyle.Pressed, PressedRegion.IsValid() ? PressedRegion : NormalRegion));
+	AtlasStyle.SetNormal(MakeStateBrush(AtlasStyle.Normal, bHeld ? Down : NormalRegion));
+	AtlasStyle.SetHovered(MakeStateBrush(AtlasStyle.Hovered, bHeld ? Down : HoveredRegion.IsValid() ? HoveredRegion : NormalRegion));
+	AtlasStyle.SetPressed(MakeStateBrush(AtlasStyle.Pressed, Down));
 	if (bUseDisabledRegion && DisabledRegion.IsValid())
 	{
 		AtlasStyle.SetDisabled(MakeStateBrush(AtlasStyle.Disabled, DisabledRegion));
+	}
+	else
+	{
+		// Slate dims whatever cannot be used.
+		AtlasStyle.SetDisabled(AtlasStyle.Normal);
 	}
 	SetStyle(AtlasStyle);
 }
@@ -48,6 +60,12 @@ FSlateBrush UMT2AtlasButton::MakeStateBrush(const FSlateBrush& SourceBrush, cons
 {
 	FSlateBrush Result = SourceBrush;
 	Result.SetResourceObject(AtlasTexture);
+	// The default style of a button made by a program is a rounded box with an outline.
+	if (Result.DrawAs == ESlateBrushDrawType::RoundedBox)
+	{
+		Result.DrawAs = ESlateBrushDrawType::Image;
+		Result.TintColor = FLinearColor::White;
+	}
 	const float TextureWidth = FMath::Max(1, AtlasTexture->GetSizeX());
 	const float TextureHeight = FMath::Max(1, AtlasTexture->GetSizeY());
 	Result.SetUVRegion(FBox2f(

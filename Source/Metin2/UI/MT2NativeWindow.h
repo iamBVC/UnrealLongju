@@ -13,7 +13,6 @@
 #include "UI/MT2UserWidget.h"
 #include "MT2NativeWindow.generated.h"
 
-class UBorder;
 class UButton;
 class UCanvasPanel;
 class UCanvasPanelSlot;
@@ -70,6 +69,10 @@ protected:
 	FString BackgroundArt;
 	// Windows without background art get the common board in this size.
 	FVector2D BoardSize = FVector2D::ZeroVector;
+	FVector2D TitlePosition = FVector2D(8.0, 7.0);
+	// 0: the window without its sides.
+	float TitleWidth = 0.0f;
+	float TitleTextOffset = 0.0f;
 	// Centre of the window relative to the centre of the screen.
 	FVector2D StartPosition = FVector2D::ZeroVector;
 
@@ -94,7 +97,7 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UImage>> CellIcons;
 	UPROPERTY(Transient)
-	TObjectPtr<UBorder> QuestionPanel;
+	TObjectPtr<UCanvasPanel> QuestionPanel;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> QuestionText;
 	UPROPERTY(Transient)

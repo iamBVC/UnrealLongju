@@ -129,7 +129,7 @@ void UMT2QuickSlotWidget::SetStackCount(int32 InCount)
 {
 	if (CountText)
 	{
-		CountText->SetText(InCount > 1 ? FText::AsNumber(InCount) : FText::GetEmpty());
+		CountText->SetText(InCount > 1 ? FText::FromString(LexToString(InCount)) : FText::GetEmpty());
 	}
 }
 

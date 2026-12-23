@@ -47,7 +47,7 @@ void UMT2ItemDropDialogWidget::OpenDropDialog(
 	const UMT2ItemTemplate* Template = MT2ItemUtils::ResolveTemplate(this, Vnum);
 	const FText ItemName = MT2ItemUtils::GetDisplayName(Template, Vnum);
 	MessageText->SetText(FText::Format(
-		NSLOCTEXT("MT2", "DropItemQuestion", "Drop {0} x{1} on the ground?"),
+		NSLOCTEXT("MT2", "DropItemQuestion", "Do you want to drop {0} {1}?"),
 		ItemName, FText::AsNumber(PendingCount)));
 	SetVisibility(ESlateVisibility::Visible);
 }
@@ -111,12 +111,13 @@ void UMT2ItemDropDialogWidget::SetDialogHeight(float Height)
 {
 	ConfirmButton->SetIsEnabled(true);
 	BoardWidget->InitializeBoard(FVector2D(340,Height));
-	if (auto* CanvasSlot = Cast<UCanvasPanelSlot>(BoardWidget->Slot)) { CanvasSlot->SetSize(FVector2D(340,Height)); }
-	if (auto* CanvasSlot = Cast<UCanvasPanelSlot>(MessageText->Slot)) { CanvasSlot->SetSize(FVector2D(310,Height-65)); CanvasSlot->SetPosition(FVector2D(0,-14)); }
-	MessageText->SetAutoWrapText(true);
+	if (auto* CanvasSlot = Cast<UCanvasPanelSlot>(BoardWidget->Slot)) { CanvasSlot->SetSize(FVector2D(340,Height)); CanvasSlot->SetPosition(FVector2D(-170,-FMath::CeilToFloat(Height/2))); }
+	// questiondialog.py: message and buttons 14 pixels above and 21 below the middle; higher boards for longer messages.
+	if (auto* CanvasSlot = Cast<UCanvasPanelSlot>(MessageText->Slot)) { CanvasSlot->SetAutoSize(true); CanvasSlot->SetPosition(FVector2D(0,-14)); }
+	MessageText->SetWrapTextAt(310.0f);
 	for (auto* Button : {ConfirmButton.Get(),CancelButton.Get()})
 	{
-		if (auto* CanvasSlot = Cast<UCanvasPanelSlot>(Button->Slot)) { auto Position=CanvasSlot->GetPosition(); Position.Y=Height/2-24; CanvasSlot->SetPosition(Position); }
+		if (auto* CanvasSlot = Cast<UCanvasPanelSlot>(Button->Slot)) { auto Position=CanvasSlot->GetPosition(); Position.Y=FMath::FloorToFloat(Height/2)-42; CanvasSlot->SetPosition(Position); }
 	}
 }
 

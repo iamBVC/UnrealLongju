@@ -15,6 +15,7 @@
 #include "UI/MT2UserWidget.h"
 #include "MT2EmotionPageWidget.generated.h"
 
+class UImage;
 class UCanvasPanel;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FMT2EmotionSlotSignature, EMT2Emotion);
@@ -35,8 +36,13 @@ public:
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
 
 private:
+	void SetCoverRegion(bool bOver);
+
+	UPROPERTY(Transient) TObjectPtr<UImage> Cover;
 	EMT2Emotion Emotion = EMT2Emotion::None;
 };
 

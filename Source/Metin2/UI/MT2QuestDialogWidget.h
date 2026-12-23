@@ -46,10 +46,10 @@ public:
 	// The board sizes itself to its text, so short lines produce a tiny window. These set the floor it
 	// can shrink to; the board still grows past them for longer dialogs. 0 leaves that dimension free.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quest Dialog", meta = (ClampMin = "0.0"))
-	float MinimumWidth = 320.0f;
+	float MinimumWidth = 350.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quest Dialog", meta = (ClampMin = "0.0"))
-	float MinimumHeight = 140.0f;
+	float MinimumHeight = 300.0f;
 
 	// Applies the current minimums, so they can be changed at runtime as well as in the Blueprint.
 	UFUNCTION(BlueprintCallable, Category = "Quest Dialog")

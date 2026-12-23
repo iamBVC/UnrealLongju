@@ -15,8 +15,9 @@
 #include "Components/TextBlock.h"
 #include "UI/MT2UIStyle.h"
 
-void UMT2TitleBarWidget::InitializeTitleBar(float InWidth, const FText& InTitle)
+void UMT2TitleBarWidget::InitializeTitleBar(float InWidth, const FText& InTitle, float InTextOffset)
 {
+	TitleText->SetRenderTranslation(FVector2D(0.0, InTextOffset));
 	Title = InTitle;
 	SetDesiredSizeInViewport(FVector2D(InWidth, 23.0f));
 	RefreshVisuals();
@@ -39,7 +40,7 @@ void UMT2TitleBarWidget::RefreshVisuals()
 {
 	TitleText->SetText(Title);
 	TitleLeft->SetBrush(FMT2UIStyle::TextureBrush(FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_titlebar_left")))));
-	TitleCenter->SetBrush(FMT2UIStyle::TextureBrush(FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_titlebar_center")))));
+	TitleCenter->SetBrush(FMT2UIStyle::TextureBrush(FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_titlebar_center"))), true));
 	TitleRight->SetBrush(FMT2UIStyle::TextureBrush(FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_titlebar_right")))));
 }
 

@@ -28,6 +28,9 @@ class UTexture2D;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FMT2SkillSlotClickedSignature, int32, SkillVnum);
 
+// slot_cover_button of the old client: the gold frame over a usable skill, or the shut lid over a grade not reached.
+enum class EMT2SlotCover : uint8 { None, Frame, Closed };
+
 // One 32x32 skill cell of the character window: slot background, atlas icon, level count text
 // bottom-right, and a plus button shown when the skill can be leveled - the old CSlotWindow cell.
 // Built entirely in native code; the page widget lays these out at the old client's coordinates.
@@ -43,6 +46,7 @@ public:
 	// Level display, old SetSlotCountNew: in-grade level with the M/G prefix look ("M1"..).
 	void SetLevel(int32 SkillLevel, bool bCurrentGrade);
 	void SetPlusVisible(bool bVisible);
+	void SetCover(EMT2SlotCover InCover);
 
 	// Display-only cells still draw the icon, level and cooldown drain and still raise the tooltip,
 	// but never handle clicks or show the plus button, so a host widget keeps its own mouse
@@ -66,6 +70,8 @@ protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+	virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
 	virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 private:
@@ -77,6 +83,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> RootCanvas;
 	UPROPERTY(Transient) TObjectPtr<UMT2AtlasImage> BackgroundImage;
 	UPROPERTY(Transient) TObjectPtr<UMT2AtlasImage> IconImage;
+	UPROPERTY(Transient) TObjectPtr<UMT2AtlasImage> CoverImage;
 	UPROPERTY(Transient) TObjectPtr<UMT2SlotEffectWidget> ActiveEffectWidget;
 	UPROPERTY(Transient) TObjectPtr<UButton> SlotButton;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> CountText;
@@ -85,6 +92,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMT2SkillTooltipWidget> SkillTooltip;
 
 	void RefreshTooltip();
+	void RefreshCover();
 	void BindStatSources();
 	void UnbindStatSources();
 	void ApplyDisplayOnly();
@@ -97,6 +105,7 @@ private:
 	int32 SkillVnum = 0;
 	int32 SkillLevel = 0;
 	int32 DisplayGrade = 0;
+	EMT2SlotCover Cover = EMT2SlotCover::None;
 	bool bOnCooldown = false;
 	bool bActiveSkill = false;
 	bool bDisplayOnly = false;

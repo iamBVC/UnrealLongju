@@ -29,6 +29,7 @@
 #include "Trade/MT2PrivateShopComponent.h"
 #include "UI/MT2CursorCarrySubsystem.h"
 #include "UI/MT2ItemTooltipWidget.h"
+#include "UI/MT2NumberText.h"
 #include "UI/MT2UIStyle.h"
 
 #define LOCTEXT_NAMESPACE "MT2PrivateShop"
@@ -38,6 +39,8 @@ UMT2PrivateShopWidget::UMT2PrivateShopWidget(const FObjectInitializer& ObjectIni
 	Title = LOCTEXT("Title", "Private Shop");
 	BoardSize = FVector2D(184.0, 354.0);
 	StartPosition = FVector2D(-60.0, 0.0);
+	TitlePosition = FVector2D(8.0, 8.0);
+	TitleTextOffset = 1.0f;
 }
 
 UMT2PrivateShopComponent* UMT2PrivateShopWidget::GetShop() const
@@ -59,11 +62,8 @@ void UMT2PrivateShopWidget::Say(const FText& Message) const
 
 void UMT2PrivateShopWidget::BuildContent()
 {
-	UBorder* NameBar = WidgetTree->ConstructWidget<UBorder>();
-	NameBar->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f));
-	NameBar->SetVisibility(ESlateVisibility::HitTestInvisible);
-	FMT2UIStyle::Place(Window, NameBar, FVector2D(13.0, 35.0), FVector2D(157.0, 18.0));
-	NameText = AddLabel(FVector2D(16.0, 37.0), FVector2D(151.0, 15.0), ETextJustify::Left);
+	FMT2UIStyle::PlaceBar3D(*WidgetTree, Window, FVector2D(13.0, 35.0), FVector2D(157.0, 18.0));
+	NameText = AddLabel(FVector2D(16.0, 39.0), FVector2D(151.0, 13.0), ETextJustify::Left);
 	NameText->SetClipping(EWidgetClipping::ClipToBounds);
 
 	const auto CellPosition = [](int32 Cell)
@@ -82,8 +82,11 @@ void UMT2PrivateShopWidget::BuildContent()
 	for (int32 Cell = 0; Cell < CellCount; ++Cell) { AddCell(CellPosition(Cell)); }
 	for (int32 Cell = 0; Cell < CellCount; ++Cell)
 	{
-		CountTexts.Add(AddLabel(CellPosition(Cell) + FVector2D(0.0, CellSize - 13.0), FVector2D(CellSize - 2.0, 12.0), ETextJustify::Right));
-		CountTexts[Cell]->SetShadowOffset(FVector2D(1.0));
+		UMT2NumberText* Count = WidgetTree->ConstructWidget<UMT2NumberText>();
+		Count->SetVisibility(ESlateVisibility::HitTestInvisible);
+		FMT2UIStyle::Place(Window, Count, CellPosition(Cell) + FVector2D(CellSize - 4.0, CellSize - 10.0), FVector2D::ZeroVector,
+			FAnchors(0.0f), FVector2D(1.0, 0.0))->SetAutoSize(true);
+		CountTexts.Add(Count);
 	}
 	OpenButton = AddTextButton(LOCTEXT("Open", "OK"), FVector2D(21.0, 321.0));
 	OpenButton->OnClicked.AddUniqueDynamic(this, &UMT2PrivateShopWidget::HandleOpenClicked);

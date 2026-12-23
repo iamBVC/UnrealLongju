@@ -15,15 +15,12 @@
 #include "MT2ShopWidget.generated.h"
 
 class AMT2Npc;
-class UBorder;
 class UButton;
 class USoundBase;
 class UCanvasPanel;
 class UCanvasPanelSlot;
-class UMT2AtlasImage;
 class UImage;
 class UTextBlock;
-class UVerticalBox;
 
 UENUM()
 enum class EMT2ShopMode : uint8
@@ -69,10 +66,6 @@ private:
 	void PlayTransactionSound();
 
 	UFUNCTION() void HandleCloseClicked();
-	// Loads a Widget Blueprint class by path (the board/title bar assets shared with the inventory).
-	template <typename WidgetType>
-	WidgetType* CreateSharedWidget(const TCHAR* BlueprintPath);
-
 	UFUNCTION() void HandleBuyModeClicked();
 	UFUNCTION() void HandleSellModeClicked();
 	UFUNCTION() void HandleSellConfirmYes();
@@ -99,19 +92,14 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> RootCanvas;
 	UPROPERTY(Transient) TObjectPtr<UCanvasPanelSlot> BoardSlot;
-	// Same board + title bar widgets the inventory/character windows use.
-	UPROPERTY(Transient) TObjectPtr<class UMT2BoardWidget> BoardWidget;
-	UPROPERTY(Transient) TObjectPtr<class UMT2TitleBarWidget> TitleBarWidget;
 	UPROPERTY(Transient) TObjectPtr<UButton> BuyModeButton;
 	UPROPERTY(Transient) TObjectPtr<UButton> SellModeButton;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> BuyModeText;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> SellModeText;
-	UPROPERTY(Transient) TObjectPtr<UBorder> SellConfirmPanel;
+	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> SellConfirmPanel;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> SellConfirmText;
 	UPROPERTY(Transient) TArray<TObjectPtr<UImage>> SlotIcons;
 	UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> SlotCounts;
 
 	TArray<int32> CellToEntry;
 
-	static constexpr float TitleBarHeight = 22.0f;
+	static constexpr float TitleBarBottom = 31.0f;
 };

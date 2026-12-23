@@ -110,7 +110,7 @@ void UMT2InventoryWidget::SetInventoryPage(int32 PageIndex)
 void UMT2InventoryWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
-	TitleBarWidget->InitializeTitleBar(161.0f, FText::FromString(TEXT("Inventory")));
+	TitleBarWidget->InitializeTitleBar(161.0f, FText::FromString(TEXT("Inventory")), -1.0f);
 	TitleBarWidget->OnCloseClicked.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleCloseClicked);
 	EquipmentPanelWidget->OnSlotClicked.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleSlotClicked);
 	EquipmentPanelWidget->OnSlotRightClicked.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleEquipSlotRightClicked);
@@ -150,19 +150,9 @@ void UMT2InventoryWidget::RefreshPageSlots()
 {
 	InventoryGridWidget->SetStartIndex(ActivePage * 45);
 	// Old client tab_button_small_01/02/03 (Windows.dds): the selected page shows the "down" art.
-	static const FMT2AtlasRegion TabUp(324.0f, 227.0f, 356.0f, 246.0f);
-	static const FMT2AtlasRegion TabOver(356.0f, 227.0f, 388.0f, 246.0f);
-	static const FMT2AtlasRegion TabDown(388.0f, 227.0f, 420.0f, 246.0f);
-	UTexture2D* WindowsTexture = FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_WindowsAtlas")));
 	for (int32 Index = 0; Index < PageButtons.Num(); ++Index)
 	{
-		const bool bSelected = Index == ActivePage;
-		FButtonStyle Style = PageButtons[Index]->GetStyle();
-		Style.SetNormal(FMT2UIStyle::AtlasBrush(WindowsTexture, bSelected ? TabDown : TabUp));
-		Style.SetHovered(FMT2UIStyle::AtlasBrush(WindowsTexture, bSelected ? TabDown : TabOver));
-		Style.SetPressed(FMT2UIStyle::AtlasBrush(WindowsTexture, TabDown));
-		PageButtons[Index]->SetStyle(Style);
-		PageButtons[Index]->SetBackgroundColor(FLinearColor::White);
+		FMT2UIStyle::HoldButton(PageButtons[Index], Index == ActivePage);
 	}
 
 	if (UMT2InventoryComponent* Inventory = ResolveInventoryComponent())

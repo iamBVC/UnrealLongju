@@ -46,10 +46,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Atlas")
 	void SetAtlasRegions(UTexture2D* InTexture, const FMT2AtlasRect& InNormal, const FMT2AtlasRect& InHovered, const FMT2AtlasRect& InPressed);
 
+	// ui.py RadioButton: the chosen button of a group keeps its pressed picture.
+	void SetHeld(bool bInHeld);
+
 protected:
 	virtual void SynchronizeProperties() override;
 
 private:
+	bool bHeld = false;
+
 	void RefreshAtlasStyle();
 	FSlateBrush MakeStateBrush(const FSlateBrush& SourceBrush, const FMT2AtlasRect& Region) const;
 };

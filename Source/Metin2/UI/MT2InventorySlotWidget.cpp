@@ -180,6 +180,8 @@ void UMT2InventorySlotWidget::SetItemByVnum(
 		// 1/2/3-cell height; equipment slots already have their full authored dimensions.
 		const float ItemHeight = static_cast<float>(FMath::Clamp(Template->InventorySize, 1, 3));
 		IconImage->SetRenderScale(FVector2D(1.0f, ItemHeight));
+		// The amount stands in the last cell of a tall item.
+		CountText->SetRenderTranslation(FVector2D(0.0f, (ItemHeight - 1.0f) * 32.0f));
 		for (UMT2SlotEffectWidget* Effect : {ActiveEffect.Get(), NewItemEffect.Get()})
 		{
 			if (Effect)

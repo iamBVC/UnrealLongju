@@ -33,6 +33,9 @@
 #include "Player/MT2PlayerController.h"
 #include "Player/MT2PlayerState.h"
 #include "Guild/MT2GuildComponent.h"
+#include "Components/ButtonSlot.h"
+#include "Components/SizeBox.h"
+#include "Components/SizeBoxSlot.h"
 #include "UI/MT2UIStyle.h"
 
 namespace
@@ -55,8 +58,7 @@ void UMT2TargetInfoWidget::NativeConstruct()
 
 void UMT2TargetInfoWidget::EnsurePlayerActionRow()
 {
-	UCanvasPanel* RootCanvas = PanelBackground
-		? Cast<UCanvasPanel>(PanelBackground->GetParent()) : nullptr;
+	UCanvasPanel* RootCanvas = Cast<UCanvasPanel>(TargetNameText->GetParent());
 	if (PlayerActionRow || !RootCanvas || !WidgetTree)
 	{
 		return;
@@ -73,19 +75,27 @@ void UMT2TargetInfoWidget::EnsurePlayerActionRow()
 	// party/friend/guild entries. Visibility conditions (leader, guild authority, already a
 	// friend...) come with their subsystems - for now the full row shows for any player target.
 	const FActionButton Buttons[] = {
-		{TEXT("Message"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleWhisperClicked)},
-		{TEXT("Trade"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleTradeClicked)},
+		{TEXT("Whispering"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleWhisperClicked)},
+		{TEXT("Trading"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleTradeClicked)},
 		{TEXT("Duel"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleDuelClicked)},
 		{TEXT("Emotions"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleEmotionsClicked)},
-		{TEXT("Invite to party"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandlePartyClicked)},
+		{TEXT("Group Invitation"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandlePartyClicked)},
 		{TEXT("Friend"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleFriendClicked)},
-		{TEXT("Guild"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleGuildClicked)},
+		{TEXT("Guild Invitation"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleGuildClicked)},
 	};
 	for (const FActionButton& Entry : Buttons)
 	{
 		UButton* Button = FMT2UIStyle::AtlasButton(
 			*WidgetTree, Public, SmallThinNormal, SmallThinHovered, SmallThinPressed);
-		Button->AddChild(FMT2UIStyle::Label(*WidgetTree, FText::FromString(Entry.Label), 8));
+		UTextBlock* Caption = FMT2UIStyle::Label(*WidgetTree, FText::FromString(Entry.Label));
+		Button->AddChild(Caption);
+		// Long captions run over both sides of the picture, as they did.
+		if (UButtonSlot* CaptionSlot = Cast<UButtonSlot>(Caption->Slot))
+		{
+			CaptionSlot->SetPadding(FMargin(-20.0f, 5.0f, -20.0f, 0.0f));
+			CaptionSlot->SetHorizontalAlignment(HAlign_Center);
+			CaptionSlot->SetVerticalAlignment(VAlign_Top);
+		}
 		if (Entry.HandlerName == GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleDuelClicked))
 		{
 			DuelButton = Button;
@@ -99,15 +109,21 @@ void UMT2TargetInfoWidget::EnsurePlayerActionRow()
 		{
 			PartyButton = Button;
 		}
-		UHorizontalBoxSlot* ButtonSlot = PlayerActionRow->AddChildToHorizontalBox(Button);
-		ButtonSlot->SetPadding(FMargin(1.0f, 0.0f));
+		// 60 wide, 68 apart.
+		USizeBox* Place = WidgetTree->ConstructWidget<USizeBox>();
+		Place->SetWidthOverride(68.0f);
+		Place->SetHeightOverride(20.0f);
+		Place->AddChild(Button);
+		if (USizeBoxSlot* PlaceSlot = Cast<USizeBoxSlot>(Button->Slot))
+		{
+			PlaceSlot->SetPadding(FMargin(4.0f, 0.0f));
+		}
+		PlayerActionRow->AddChildToHorizontalBox(Place);
 	}
 
-	// Centered directly under the 48px board, like the old client's button strip.
 	UCanvasPanelSlot* RowSlot = RootCanvas->AddChildToCanvas(PlayerActionRow);
-	RowSlot->SetAnchors(FAnchors(0.5f, 0.0f));
 	RowSlot->SetAlignment(FVector2D(0.5f, 0.0f));
-	RowSlot->SetPosition(FVector2D(0.0f, 50.0f));
+	RowSlot->SetPosition(FVector2D(0.0f, 33.0f));
 	RowSlot->SetAutoSize(true);
 	PlayerActionRow->SetVisibility(ESlateVisibility::Collapsed);
 }
@@ -329,9 +345,9 @@ void UMT2TargetInfoWidget::RefreshTargetInfo()
 		PlayerActionRow->SetVisibility(
 			bPlayerTarget ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	}
-	if (HealthBar)
+	if (UWidget* Gauge = GaugePanel ? GaugePanel.Get() : HealthBar.Get())
 	{
-		HealthBar->SetVisibility(
+		Gauge->SetVisibility(
 			bPlayerTarget ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
 	}
 	if (bPlayerTarget)
@@ -365,9 +381,11 @@ void UMT2TargetInfoWidget::RefreshTargetInfo()
 			PartyButton->SetVisibility(
 				bCanInvite ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		}
+		ArrangeBoard(true);
 		return;
 	}
 
+	ArrangeBoard(false);
 	if (const UMT2HealthComponent* Health = TargetHealthComponent.Get())
 	{
 		const float CurrentHealth = Health->GetHealth();
@@ -383,6 +401,44 @@ void UMT2TargetInfoWidget::RefreshTargetInfo()
 	}
 }
 
+void UMT2TargetInfoWidget::ArrangeBoard(bool bPlayerTarget)
+{
+	FVector2D Size(200.0 + 7 * TargetNameText->GetText().ToString().Len(), 40.0);
+	if (bPlayerTarget)
+	{
+		int32 Buttons = 0;
+		for (UWidget* Place : PlayerActionRow->GetAllChildren())
+		{
+			const UWidget* Button = CastChecked<USizeBox>(Place)->GetContent();
+			Buttons += Button->GetVisibility() != ESlateVisibility::Collapsed;
+		}
+		Size = FVector2D(FMath::Max(150, Buttons * 75), 65.0);
+		if (UCanvasPanelSlot* RowSlot = Cast<UCanvasPanelSlot>(PlayerActionRow->Slot))
+		{
+			RowSlot->SetPosition(FVector2D(Size.X * 0.5, 33.0));
+		}
+	}
+	auto Place = [](UWidget* Widget, const FVector2D& Position)
+	{
+		if (UCanvasPanelSlot* WidgetSlot = Widget ? Cast<UCanvasPanelSlot>(Widget->Slot) : nullptr)
+		{
+			WidgetSlot->SetPosition(Position);
+		}
+	};
+	if (UCanvasPanelSlot* BoardSlot = BoardWidget ? Cast<UCanvasPanelSlot>(BoardWidget->Slot) : nullptr)
+	{
+		BoardSlot->SetSize(Size);
+	}
+	// The name stands in the middle for players and before the gauge for everything else.
+	if (UCanvasPanelSlot* NameSlot = Cast<UCanvasPanelSlot>(TargetNameText->Slot))
+	{
+		NameSlot->SetAlignment(FVector2D(bPlayerTarget ? 0.5 : 0.0, 0.0));
+		NameSlot->SetPosition(FVector2D(bPlayerTarget ? Size.X * 0.5 : 23.0, NameSlot->GetPosition().Y));
+	}
+	Place(GaugePanel, FVector2D(Size.X - 175.0, 17.0));
+	Place(CloseButton, FVector2D(Size.X - 30.0, 13.0));
+}
+
 FText UMT2TargetInfoWidget::BuildTargetLabel(const AActor* Target) const
 {
 	if (const AMT2Mob* Mob = Cast<AMT2Mob>(Target))
@@ -395,18 +451,17 @@ FText UMT2TargetInfoWidget::BuildTargetLabel(const AActor* Target) const
 		{
 			return FText::FromString(Name);
 		}
-		return FText::Format(NSLOCTEXT("MT2TargetInfo", "MobLabel", "Lv. {0} (Grade {1}) {2}"),
-			FText::AsNumber(Mob->GetMobLevel()),
-			FText::AsNumber(static_cast<int32>(Mob->GetMobRank()) + 1),
-			FText::FromString(Name));
+		// TARGET_LEVEL_PAWN and the others of locale_game.txt.
+		static const TCHAR* const Grades[] = {TEXT("Level 1."), TEXT("Level 2."), TEXT("Level 3."), TEXT("Level 4."), TEXT("Boss"), TEXT("Level 5.")};
+		const int32 Grade = FMath::Clamp(static_cast<int32>(Mob->GetMobRank()), 0, 5);
+		return FText::FromString(FString::Printf(TEXT("Lv.%d (%s) %s"), Mob->GetMobLevel(), Grades[Grade], *Name));
 	}
 
 	if (const AMT2PlayerCharacter* Player = Cast<AMT2PlayerCharacter>(Target))
 	{
 		if (const AMT2PlayerState* State = Player->GetPlayerState<AMT2PlayerState>())
 		{
-			return FText::Format(NSLOCTEXT("MT2TargetInfo", "PlayerLabel", "Lv. {0} {1}"),
-				FText::AsNumber(State->GetCharacterLevel()), FText::FromString(State->GetCharacterName()));
+			return FText::FromString(State->GetCharacterName());
 		}
 	}
 

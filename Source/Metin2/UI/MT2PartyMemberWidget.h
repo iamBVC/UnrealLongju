@@ -30,6 +30,7 @@ public:
 
 protected:
 	virtual void NativeConstruct() override;
+	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 private:
 	UFUNCTION()
@@ -37,10 +38,10 @@ private:
 
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UImage> FaceImage;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> NameText;
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> LevelText;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UProgressBar> HealthBar;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> KickButton;
 
 	TWeakObjectPtr<AMT2PlayerState> MemberState;
 	FString MemberCharacterId;
+	bool bCanBeKicked = false;
 };

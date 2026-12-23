@@ -10,6 +10,7 @@
 #pragma once
 
 #include "Blueprint/UserWidget.h"
+#include "UI/MT2UIStyle.h"
 #include "CoreMinimal.h"
 #include "Items/MT2ItemTypes.h"
 #include "MT2ItemTooltipWidget.generated.h"
@@ -64,7 +65,7 @@ protected:
 	// Per-type body between the description and the shared stat-bonus footer.
 	virtual void BuildTypeSpecific(const UMT2ItemTemplate* Template, const AMT2PlayerState* Viewer) {}
 
-	void AddLine(const FString& Text, const FLinearColor& Color, int32 FontSize = 10);
+	void AddLine(const FString& Text, const FLinearColor& Color, int32 Pixels = FMT2UIStyle::TextPixels);
 	void AddSpace(float Height = 5.0f);
 	// Remaining wear time or time until a timed item disappears.
 	void AddLifetime(const UMT2ItemTemplate* Template, const FMT2ItemInstanceData* InstanceData);

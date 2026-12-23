@@ -12,12 +12,15 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/TextBlock.h"
 #include "UI/MT2QuestLogEntryWidget.h"
+#include "Components/CanvasPanel.h"
+#include "Components/ScrollBox.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/World.h"
 #include "Player/MT2PlayerState.h"
 #include "Quests/MT2QuestManagerComponent.h"
 #include "TimerManager.h"
+#include "UI/MT2UIStyle.h"
 
 TSharedRef<SWidget> UMT2QuestLogWidget::RebuildWidget()
 {
@@ -25,7 +28,13 @@ TSharedRef<SWidget> UMT2QuestLogWidget::RebuildWidget()
 	if (!EntriesBox && WidgetTree)
 	{
 		EntriesBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("EntriesBox"));
-		WidgetTree->RootWidget = EntriesBox;
+		UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("EntriesScroll"));
+		Scroll->SetScrollBarVisibility(ESlateVisibility::Collapsed);
+		Scroll->AddChild(EntriesBox);
+		// uiscript/characterwindow.py Quest_Page: five rows of 60 pixels from (18, 14).
+		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>();
+		WidgetTree->RootWidget = Canvas;
+		FMT2UIStyle::Place(Canvas, Scroll, FVector2D(18.0, 14.0), FVector2D(224.0, 306.0));
 	}
 	return Super::RebuildWidget();
 }
@@ -93,18 +102,15 @@ void UMT2QuestLogWidget::RefreshEntries()
 	{
 		UTextBlock* Empty = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		Empty->SetText(FText::FromString(TEXT("No active quests.")));
-		FSlateFontInfo Font = Empty->GetFont();
-		Font.Size = 8;
-		Empty->SetFont(Font);
-		Empty->SetColorAndOpacity(FSlateColor(FLinearColor(0.6f, 0.6f, 0.6f)));
+		Empty->SetFont(FMT2UIStyle::Font());
+		Empty->SetColorAndOpacity(FMT2UIStyle::ScriptTextColor());
 		if (UVerticalBoxSlot* BoxSlot = EntriesBox->AddChildToVerticalBox(Empty))
 		{
-			BoxSlot->SetPadding(FMargin(6.0f, 8.0f, 6.0f, 0.0f));
+			BoxSlot->SetPadding(FMargin(42.0f, 0.0f, 0.0f, 0.0f));
 		}
 		return;
 	}
 
-	bool bIsFirstRow = true;
 	for (const FMT2QuestJournalEntry& Entry : Entries)
 	{
 		// An entry with no title, summary or counter has nothing to tell the player. That happens when a
@@ -125,8 +131,6 @@ void UMT2QuestLogWidget::RefreshEntries()
 		Row->OnQuestClicked.AddUniqueDynamic(this, &UMT2QuestLogWidget::HandleQuestClicked);
 		if (UVerticalBoxSlot* BoxSlot = EntriesBox->AddChildToVerticalBox(Row))
 		{
-			// The first row clears the panel's title bar, which the entries box sits under.
-			BoxSlot->SetPadding(FMargin(2.0f, bIsFirstRow ? 14.0f : 3.0f, 2.0f, 0.0f));
 			// Auto height: each row takes exactly the space its lines need. Sharing the box's height
 			// instead lets rows overlap once one of them has more than a single line.
 			FSlateChildSize Size;
@@ -134,7 +138,6 @@ void UMT2QuestLogWidget::RefreshEntries()
 			BoxSlot->SetSize(Size);
 			BoxSlot->SetHorizontalAlignment(HAlign_Fill);
 		}
-		bIsFirstRow = false;
 	}
 }
 

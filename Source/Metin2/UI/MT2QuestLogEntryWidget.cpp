@@ -12,28 +12,28 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "Components/ButtonSlot.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/Image.h"
+#include "Components/Overlay.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Config/MT2PathSettings.h"
+#include "UI/MT2UIStyle.h"
 
 namespace
 {
-	// Deliberately small: the quest page is a narrow panel, and the old client's quest list is compact.
-	constexpr int32 TitleFontSize = 9;
-	constexpr int32 DetailFontSize = 8;
-
-	UTextBlock* MakeLine(UWidgetTree& Tree, UVerticalBox& Parent, int32 FontSize,
-		const FLinearColor& Colour, float TopPadding)
+	UTextBlock* MakeLine(UWidgetTree& Tree, UVerticalBox& Parent)
 	{
 		UTextBlock* Text = Tree.ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		FSlateFontInfo Font = Text->GetFont();
-		Font.Size = FontSize;
-		Text->SetFont(Font);
-		Text->SetColorAndOpacity(FSlateColor(Colour));
+		Text->SetFont(FMT2UIStyle::Font());
+		Text->SetColorAndOpacity(FMT2UIStyle::ScriptTextColor());
 		Text->SetAutoWrapText(true);
 		if (UVerticalBoxSlot* BoxSlot = Parent.AddChildToVerticalBox(Text))
 		{
-			BoxSlot->SetPadding(FMargin(0.0f, TopPadding, 0.0f, 0.0f));
+			// The lines of the old page are 16 pixels apart.
+			BoxSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 4.0f));
 			FSlateChildSize Size;
 			Size.SizeRule = ESlateSizeRule::Automatic;
 			BoxSlot->SetSize(Size);
@@ -54,19 +54,38 @@ TSharedRef<SWidget> UMT2QuestLogEntryWidget::RebuildWidget()
 		Style.Normal.TintColor = FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.0f));
 		Style.Hovered.TintColor = FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.10f));
 		Style.Pressed.TintColor = FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.18f));
+		Style.SetNormalPadding(FMargin(0.0f)).SetPressedPadding(FMargin(0.0f));
 		ClickButton->SetStyle(Style);
 		ClickButton->OnClicked.AddUniqueDynamic(this, &UMT2QuestLogEntryWidget::HandleClicked);
 
 		Lines = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Lines"));
-		if (UButtonSlot* ButtonSlot = Cast<UButtonSlot>(ClickButton->AddChild(Lines)))
+		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+		UOverlay* Icon = WidgetTree->ConstructWidget<UOverlay>();
+		// quest/slot_base.sub with the letter of the running quests on it.
+		Icon->AddChildToOverlay(FMT2UIStyle::AtlasImage(*WidgetTree,
+			FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_QuestAtlas"))), FMT2AtlasRegion(0.0f, 96.0f, 32.0f, 128.0f)));
+		if (UTexture2D* Letter = FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("ymir_work_icon_item_T_scroll_open"))))
 		{
-			ButtonSlot->SetPadding(FMargin(6.0f, 3.0f));
+			Icon->AddChildToOverlay(FMT2UIStyle::Image(*WidgetTree, Letter));
+		}
+		if (UHorizontalBoxSlot* IconSlot = Row->AddChildToHorizontalBox(Icon))
+		{
+			IconSlot->SetPadding(FMargin(0.0f, 6.0f, 10.0f, 22.0f));
+			IconSlot->SetVerticalAlignment(VAlign_Top);
+		}
+		if (UHorizontalBoxSlot* LinesSlot = Row->AddChildToHorizontalBox(Lines))
+		{
+			LinesSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		}
+		if (UButtonSlot* ButtonSlot = Cast<UButtonSlot>(ClickButton->AddChild(Row)))
+		{
+			ButtonSlot->SetPadding(FMargin(0.0f));
 			ButtonSlot->SetHorizontalAlignment(HAlign_Fill);
 		}
 
-		TitleText = MakeLine(*WidgetTree, *Lines, TitleFontSize, FLinearColor(1.0f, 0.85f, 0.45f), 0.0f);
-		SummaryText = MakeLine(*WidgetTree, *Lines, DetailFontSize, FLinearColor(0.85f, 0.85f, 0.85f), 1.0f);
-		CounterText = MakeLine(*WidgetTree, *Lines, DetailFontSize, FLinearColor(0.75f, 0.8f, 1.0f), 1.0f);
+		TitleText = MakeLine(*WidgetTree, *Lines);
+		SummaryText = MakeLine(*WidgetTree, *Lines);
+		CounterText = MakeLine(*WidgetTree, *Lines);
 
 		WidgetTree->RootWidget = ClickButton;
 		ApplyEntry();
@@ -92,7 +111,6 @@ void UMT2QuestLogEntryWidget::ApplyEntry()
 	if (TitleText)
 	{
 		TitleText->SetText(Title);
-		TitleText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.85f, 0.45f)));
 	}
 	if (SummaryText)
 	{
@@ -103,7 +121,7 @@ void UMT2QuestLogEntryWidget::ApplyEntry()
 	if (CounterText)
 	{
 		// Counter is -1 when the quest shows no progress figure.
-		CounterText->SetText(FText::FromString(FString::Printf(TEXT("Progress: %d"), Counter)));
+		CounterText->SetText(FText::FromString(FString::Printf(TEXT("Progress : %d"), Counter)));
 		CounterText->SetVisibility(
 			Counter >= 0 ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}

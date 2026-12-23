@@ -9,6 +9,11 @@
 
 #include "UI/MT2QuestDialogWidget.h"
 
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/SizeBoxSlot.h"
+#include "UI/MT2ThinBoard.h"
+
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -25,9 +30,43 @@
 
 namespace
 {
-	const FLinearColor DialogTitleColor(1.0f, 0.89f, 0.42f);
-	const FLinearColor DialogBodyColor(0.9f, 0.9f, 0.85f);
-	const FLinearColor DialogOptionColor(0.6f, 0.85f, 1.0f);
+	const FLinearColor DialogTitleColor = FLinearColor::FromSRGBColor(FColor(255, 230, 186));
+	const FLinearColor DialogBodyColor = FLinearColor::White;
+	constexpr float DialogLineHeight = 16.0f;
+
+	// uiQuest.py BarButton: a translucent bar with its caption.
+	UButton* MakeBarButton(UWidgetTree& Tree, const FText& Caption)
+	{
+		auto Bar = [](uint8 Red, uint8 Green, uint8 Blue)
+		{
+			FSlateBrush Brush;
+			Brush.TintColor = FLinearColor::FromSRGBColor(FColor(Red, Green, Blue)).CopyWithNewOpacity(64.0f / 255.0f);
+			return Brush;
+		};
+		UButton* Button = Tree.ConstructWidget<UButton>();
+		Button->IsFocusable = false;
+		FButtonStyle Style = Button->GetStyle();
+		Style.SetNormal(Bar(0x99, 0x99, 0x99)).SetHovered(Bar(0xDD, 0xDD, 0xFF)).SetPressed(Bar(0xAA, 0xAA, 0xCC));
+		Style.SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0));
+		Button->SetStyle(Style);
+		UTextBlock* Text = FMT2UIStyle::Label(Tree, Caption);
+		Text->SetColorAndOpacity(FLinearColor::White);
+		Button->AddChild(Text);
+		FMT2UIStyle::PlaceCaption(Text, 26.0f);
+		return Button;
+	}
+
+	// The bars are 26 pixels high and 32 apart.
+	void AddBar(UWidgetTree& Tree, UVerticalBox* Box, UButton* Bar, float Width)
+	{
+		USizeBox* Size = Tree.ConstructWidget<USizeBox>();
+		Size->SetMinDesiredWidth(Width);
+		Size->SetHeightOverride(26.0f);
+		Size->AddChild(Bar);
+		UVerticalBoxSlot* Slot = Box->AddChildToVerticalBox(Size);
+		Slot->SetHorizontalAlignment(HAlign_Center);
+		Slot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+	}
 }
 
 TSharedRef<SWidget> UMT2QuestDialogWidget::RebuildWidget()
@@ -37,43 +76,41 @@ TSharedRef<SWidget> UMT2QuestDialogWidget::RebuildWidget()
 		UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("DialogRoot"));
 		WidgetTree->RootWidget = Root;
 
-		UBorder* Board = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("DialogBoard"));
-		Board->SetBrushColor(FLinearColor(0.03f, 0.03f, 0.04f, 0.92f));
-		Board->SetPadding(FMargin(14.0f, 10.0f));
-		// Centered-right like the old quest window (it sits beside the NPC, not fullscreen).
-		if (UCanvasPanelSlot* BoardSlot = Root->AddChildToCanvas(Board))
-		{
-			BoardSlot->SetAnchors(FAnchors(0.5f, 0.45f));
-			BoardSlot->SetAlignment(FVector2D(0.5, 0.5));
-			BoardSlot->SetAutoSize(true);
-		}
+		// uiscript/questdialog.py: a thin board in the middle of the screen, 20 pixels around the text.
+		UOverlay* Board = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("DialogBoard"));
+		UCanvasPanelSlot* BoardSlot = FMT2UIStyle::Place(Root, Board, FVector2D::ZeroVector, FVector2D::ZeroVector, FAnchors(0.5f), FVector2D(0.5));
+		BoardSlot->SetAutoSize(true);
+		UOverlaySlot* BackSlot = Board->AddChildToOverlay(WidgetTree->ConstructWidget<UMT2ThinBoard>());
+		BackSlot->SetHorizontalAlignment(HAlign_Fill);
+		BackSlot->SetVerticalAlignment(VAlign_Fill);
 
 		// The board auto-sizes to its content, so a size box between the two provides the floor without
 		// capping how large a long dialog may grow.
 		BoardSizeBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("DialogSizeBox"));
-		Board->SetContent(BoardSizeBox);
+		Board->AddChildToOverlay(BoardSizeBox);
 
 		UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("DialogContent"));
 		BoardSizeBox->AddChild(Content);
+		if (USizeBoxSlot* ContentSlot = Cast<USizeBoxSlot>(Content->Slot))
+		{
+			ContentSlot->SetPadding(FMargin(20.0f, 21.0f, 20.0f, 20.0f));
+		}
 		ApplyMinimumSize();
 
 		TitleText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("DialogTitle"));
-		FSlateFontInfo TitleFont = TitleText->GetFont();
-		TitleFont.Size = 12;
-		TitleText->SetFont(TitleFont);
+		TitleText->SetFont(FMT2UIStyle::Font());
+		TitleText->SetLineHeightPercentage(DialogLineHeight / FMT2UIStyle::LineHeight());
 		TitleText->SetColorAndOpacity(FSlateColor(DialogTitleColor));
 		Content->AddChildToVerticalBox(TitleText);
 
 		BodyText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("DialogBody"));
-		FSlateFontInfo BodyFont = BodyText->GetFont();
-		BodyFont.Size = 10;
-		BodyText->SetFont(BodyFont);
+		BodyText->SetFont(FMT2UIStyle::Font());
 		BodyText->SetColorAndOpacity(FSlateColor(DialogBodyColor));
-		BodyText->SetAutoWrapText(true);
-		BodyText->SetWrapTextAt(340.0f);
+		BodyText->SetWrapTextAt(310.0f);
+		BodyText->SetLineHeightPercentage(DialogLineHeight / FMT2UIStyle::LineHeight());
 		if (UVerticalBoxSlot* BodySlot = Content->AddChildToVerticalBox(BodyText))
 		{
-			BodySlot->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 10.0f));
+			BodySlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 4.0f));
 		}
 
 		OptionsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("DialogOptions"));
@@ -83,16 +120,26 @@ TSharedRef<SWidget> UMT2QuestDialogWidget::RebuildWidget()
 			UEditableTextBox::StaticClass(), TEXT("DialogInput"));
 		InputBox->OnTextCommitted.AddUniqueDynamic(this, &UMT2QuestDialogWidget::HandleInputCommitted);
 		InputBox->SetVisibility(ESlateVisibility::Collapsed);
-		Content->AddChildToVerticalBox(InputBox);
+		FEditableTextBoxStyle InputStyle = InputBox->GetWidgetStyle();
+		FSlateBrush InputBack;
+		InputBack.TintColor = FLinearColor(0.0f, 0.0f, 0.0f, 0.5f);
+		InputStyle.SetBackgroundImageNormal(InputBack).SetBackgroundImageHovered(InputBack).SetBackgroundImageFocused(InputBack);
+		InputStyle.SetFont(FMT2UIStyle::Font()).SetPadding(FMargin(3.0f, 3.0f));
+		InputStyle.SetForegroundColor(FLinearColor::White).SetFocusedForegroundColor(FLinearColor::White);
+		InputBox->SetWidgetStyle(InputStyle);
+		USizeBox* InputSize = WidgetTree->ConstructWidget<USizeBox>();
+		InputSize->SetWidthOverride(200.0f);
+		InputSize->SetHeightOverride(18.0f);
+		InputSize->AddChild(InputBox);
+		UVerticalBoxSlot* InputSlot = Content->AddChildToVerticalBox(InputSize);
+		InputSlot->SetHorizontalAlignment(HAlign_Center);
+		InputSlot->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 8.0f));
 
-		InputConfirmButton = WidgetTree->ConstructWidget<UButton>(
-			UButton::StaticClass(), TEXT("DialogInputConfirm"));
+		InputConfirmButton = MakeBarButton(*WidgetTree, FText::FromString(TEXT("OK")));
 		InputConfirmButton->OnClicked.AddUniqueDynamic(this, &UMT2QuestDialogWidget::HandleInputConfirmed);
-		InputConfirmButton->AddChild(FMT2UIStyle::Label(
-			*WidgetTree, FText::FromString(TEXT("OK")), 10, ETextJustify::Center));
 		InputConfirmButton->SetVisibility(ESlateVisibility::Collapsed);
 		ApplyWidgetSound(InputConfirmButton);
-		Content->AddChildToVerticalBox(InputConfirmButton);
+		AddBar(*WidgetTree, Content, InputConfirmButton, 100.0f);
 
 		SetVisibility(ESlateVisibility::Collapsed);
 		SetIsFocusable(true);
@@ -144,35 +191,20 @@ void UMT2QuestDialogWidget::ShowDialog(const FMT2DialogPayload& Payload)
 	}
 
 	TArray<FString> Options = Payload.Options;
+	const float OptionWidth = Options.IsEmpty() ? 100.0f : 200.0f;
 	if (Options.IsEmpty() && !Payload.bRequestsTextInput)
 	{
-		Options.Add(TEXT("Close"));
+		Options.Add(TEXT("OK"));
 	}
 	for (int32 Index = 0; Index < Options.Num(); ++Index)
 	{
-		UButton* OptionButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		FButtonStyle Style;
-		Style.Normal.DrawAs = ESlateBrushDrawType::NoDrawType;
-		Style.Hovered.DrawAs = ESlateBrushDrawType::Box;
-		Style.Hovered.TintColor = FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.08f));
-		Style.Pressed = Style.Hovered;
-		OptionButton->SetStyle(Style);
+		UButton* OptionButton = MakeBarButton(*WidgetTree, FText::FromString(Options[Index]));
 		OptionButton->OnClicked.AddUniqueDynamic(this, &UMT2QuestDialogWidget::HandleOptionClicked);
-
-		UTextBlock* Label = FMT2UIStyle::Label(*WidgetTree,
-			FText::FromString(FString::Printf(TEXT("%s"), *Options[Index])), 10, ETextJustify::Left);
-		Label->SetColorAndOpacity(FSlateColor(DialogOptionColor));
-		OptionButton->AddChild(Label);
-		if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(Label->Slot))
-		{
-			LabelSlot->SetPadding(FMargin(4.0f, 2.0f));
-			LabelSlot->SetHorizontalAlignment(HAlign_Left);
-		}
 
 		// Option buttons are built per dialog, long after NativeConstruct walked the tree, and their
 		// custom style carries no sound of its own.
 		ApplyWidgetSound(OptionButton);
-		OptionsBox->AddChildToVerticalBox(OptionButton);
+		AddBar(*WidgetTree, OptionsBox, OptionButton, OptionWidth);
 		OptionButtons.Add(OptionButton);
 	}
 

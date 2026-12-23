@@ -10,6 +10,7 @@
 #include "UI/MT2EquipmentPanelWidget.h"
 
 #include "Components/Button.h"
+#include "UI/MT2UIStyle.h"
 
 void UMT2EquipmentPanelWidget::NativeConstruct()
 {
@@ -45,7 +46,7 @@ void UMT2EquipmentPanelWidget::RefreshTabs()
 {
 	for (int32 Index = 0; Index < PageButtons.Num(); ++Index)
 	{
-		PageButtons[Index]->SetBackgroundColor(Index == ActivePage ? FLinearColor(1.0f, 0.86f, 0.55f, 1.0f) : FLinearColor::White);
+		FMT2UIStyle::HoldButton(PageButtons[Index], Index == ActivePage);
 	}
 }
 

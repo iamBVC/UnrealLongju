@@ -25,6 +25,7 @@
 #include "Stats/MT2CombatStatsComponent.h"
 #include "Stats/MT2PrimaryStatsComponent.h"
 #include "UI/MT2AtlasImage.h"
+#include "UI/MT2NumberText.h"
 #include "UI/MT2SkillTooltipWidget.h"
 #include "UI/MT2SlotEffectWidget.h"
 #include "UI/MT2UIStyle.h"
@@ -77,6 +78,9 @@ TSharedRef<SWidget> UMT2SkillSlotWidget::RebuildWidget()
 		CooldownBar->SetVisibility(ESlateVisibility::Collapsed);
 		FMT2UIStyle::Place(RootCanvas, CooldownBar, FVector2D(0.0, 0.0), FVector2D(32.0, 32.0));
 
+		CoverImage = WidgetTree->ConstructWidget<UMT2AtlasImage>(UMT2AtlasImage::StaticClass(), TEXT("SlotCover"));
+		FMT2UIStyle::Place(RootCanvas, CoverImage, FVector2D(0.0, 0.0), FVector2D(32.0, 32.0));
+
 		SlotButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("SlotButton"));
 		FButtonStyle TransparentStyle;
 		TransparentStyle.Normal.DrawAs = ESlateBrushDrawType::NoDrawType;
@@ -86,18 +90,18 @@ TSharedRef<SWidget> UMT2SkillSlotWidget::RebuildWidget()
 		SlotButton->OnClicked.AddUniqueDynamic(this, &UMT2SkillSlotWidget::HandleSlotClicked);
 		FMT2UIStyle::Place(RootCanvas, SlotButton, FVector2D(0.0, 0.0), FVector2D(32.0, 32.0));
 
-		// Bottom-left, so the plus button hanging off the bottom-right corner never covers it.
-		CountText = FMT2UIStyle::Label(*WidgetTree, FText::GetEmpty(), 8, ETextJustify::Left);
-		CountText->SetShadowOffset(FVector2D(1.0, 1.0));
-		CountText->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.9f));
-		FMT2UIStyle::Place(RootCanvas, CountText, FVector2D(2.0, 20.0), FVector2D(28.0, 11.0));
+		// CSlotWindow: number line 4 px from the right edge and 10 px above the lower one.
+		CountText = WidgetTree->ConstructWidget<UMT2NumberText>();
+		CountText->SetVisibility(ESlateVisibility::HitTestInvisible);
+		FMT2UIStyle::Place(RootCanvas, CountText, FVector2D(28.0, 22.0), FVector2D::ZeroVector,
+			FAnchors(0.0f), FVector2D(1.0, 0.0))->SetAutoSize(true);
 
 		PlusButton = FMT2UIStyle::AtlasButton(
 			*WidgetTree, WindowsTexture, PlusUpRegion, PlusOverRegion, PlusDownRegion);
 		PlusButton->OnClicked.AddUniqueDynamic(this, &UMT2SkillSlotWidget::HandlePlusClicked);
 		PlusButton->SetVisibility(ESlateVisibility::Collapsed);
-		// The old client hangs the level-up button off the slot's bottom-right corner.
-		FMT2UIStyle::Place(RootCanvas, PlusButton, FVector2D(21.0, 21.0), FVector2D(13.0, 13.0));
+		// CSlotWindow::OnRender: x + 1, y + 19.
+		FMT2UIStyle::Place(RootCanvas, PlusButton, FVector2D(1.0, 19.0), FVector2D(13.0, 13.0));
 
 		// The mode can be set before the cell is built, so re-apply it now the widgets exist.
 		ApplyDisplayOnly();
@@ -106,6 +110,7 @@ TSharedRef<SWidget> UMT2SkillSlotWidget::RebuildWidget()
 			SetSkill(Definition, DisplayGrade);
 			SetLevel(SkillLevel, bCurrentGradeCell);
 		}
+		RefreshCover();
 	}
 	return Super::RebuildWidget();
 }
@@ -184,6 +189,7 @@ void UMT2SkillSlotWidget::SetEmpty()
 {
 	SkillVnum = 0;
 	SkillDefinition.Reset();
+	SetCover(EMT2SlotCover::None);
 	SetToolTip(nullptr);
 	if (CooldownBar)
 	{
@@ -221,9 +227,6 @@ void UMT2SkillSlotWidget::SetLevel(int32 InSkillLevel, bool bCurrentGrade)
 		return;
 	}
 
-	// Non-current grades render dimmed with no count - like the old page where only the reached
-	// grade's cell is lit.
-	IconImage->SetRenderOpacity(bCurrentGrade ? 1.0f : 0.45f);
 	if (!bCurrentGrade || SkillLevel <= 0)
 	{
 		CountText->SetText(FText::GetEmpty());
@@ -241,6 +244,36 @@ void UMT2SkillSlotWidget::SetLevel(int32 InSkillLevel, bool bCurrentGrade)
 	case EMT2SkillMastery::PerfectMaster: Display = TEXT("P"); break;
 	}
 	CountText->SetText(FText::FromString(Display));
+}
+
+void UMT2SkillSlotWidget::SetCover(EMT2SlotCover InCover)
+{
+	Cover = InCover;
+	RefreshCover();
+}
+
+void UMT2SkillSlotWidget::RefreshCover()
+{
+	if (!CoverImage)
+	{
+		return;
+	}
+	// slot_cover_button_01 (up), _02 (over) and _04 (disabled) lie side by side in public.dds.
+	const float Left = Cover == EMT2SlotCover::Closed ? 128.0f : IsHovered() ? 64.0f : 32.0f;
+	CoverImage->SetAtlas(FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_PublicAtlas"))), FMT2AtlasRect(Left, 348.0f, 32.0f, 32.0f));
+	CoverImage->SetVisibility(Cover == EMT2SlotCover::None ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+}
+
+void UMT2SkillSlotWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
+	RefreshCover();
+}
+
+void UMT2SkillSlotWidget::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
+{
+	Super::NativeOnMouseLeave(InMouseEvent);
+	RefreshCover();
 }
 
 void UMT2SkillSlotWidget::SetPlusVisible(bool bVisible)

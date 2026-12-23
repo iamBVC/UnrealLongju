@@ -37,12 +37,15 @@ private:
 	class UMT2GuildComponent* ResolveGuild() const;
 	void BindGuild();
 	void BuildMemberRows(const FMT2GuildSnapshot& Snapshot);
+	void RefreshRanks(const FMT2GuildSnapshot& Snapshot);
+	bool bHadGuild = false;
 	void SelectPage(int32 PageIndex);
 	UFUNCTION() void HandleGuildChanged();
 	UFUNCTION() void HandleCreate();
 	UFUNCTION() void HandleLeave();
 	UFUNCTION() void HandleDisband();
 	UFUNCTION() void HandleClose();
+	UFUNCTION() void HandleUnavailable();
 	UFUNCTION() void HandleInfoTab();
 	UFUNCTION() void HandleBoardTab();
 	UFUNCTION() void HandleMemberTab();

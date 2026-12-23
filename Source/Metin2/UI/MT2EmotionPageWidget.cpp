@@ -22,12 +22,15 @@
 namespace
 {
 	const FMT2AtlasRegion SlotBaseRegion(0.0f, 348.0f, 32.0f, 380.0f);
+	// slot_cover_button_01/02.sub: the frame over a usable slot.
+	const FMT2AtlasRegion CoverRegion(32.0f, 348.0f, 64.0f, 380.0f);
+	const FMT2AtlasRegion CoverOverRegion(64.0f, 348.0f, 96.0f, 380.0f);
 	constexpr int32 Columns = 6;
 	constexpr int32 Rows = 3;
 	constexpr float CellSize = 32.0f;
-	constexpr float BarX = 7.0f;
+	constexpr float BarX = 12.0f;
 	constexpr float BarWidth = 223.0f;
-	constexpr float GridX = 22.0f;
+	constexpr float GridX = 30.0f;
 	constexpr float GridOffsetY = 22.0f;
 }
 
@@ -45,10 +48,34 @@ TSharedRef<SWidget> UMT2EmotionSlotWidget::RebuildWidget()
 			UImage* Icon = WidgetTree->ConstructWidget<UImage>();
 			Icon->SetBrush(Definition->MakeIconBrush());
 			FMT2UIStyle::Place(Canvas, Icon, FVector2D::ZeroVector, Size);
+			Cover = FMT2UIStyle::AtlasImage(*WidgetTree,
+				FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_PublicAtlas"))), CoverRegion);
+			FMT2UIStyle::Place(Canvas, Cover, FVector2D::ZeroVector, Size);
 			SetToolTipText(Definition->DisplayName);
 		}
 	}
 	return Super::RebuildWidget();
+}
+
+void UMT2EmotionSlotWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
+	SetCoverRegion(true);
+}
+
+void UMT2EmotionSlotWidget::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
+{
+	Super::NativeOnMouseLeave(InMouseEvent);
+	SetCoverRegion(false);
+}
+
+void UMT2EmotionSlotWidget::SetCoverRegion(bool bOver)
+{
+	if (Cover)
+	{
+		Cover->SetBrush(FMT2UIStyle::AtlasBrush(FMT2UIStyle::LoadTexture(
+			UMT2PathSettings::Path(TEXT("UI_PublicAtlas"))), bOver ? CoverOverRegion : CoverRegion));
+	}
 }
 
 FReply UMT2EmotionSlotWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
@@ -72,8 +99,8 @@ TSharedRef<SWidget> UMT2EmotionPageWidget::RebuildWidget()
 	{
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>();
 		WidgetTree->RootWidget = Canvas;
-		BuildGrid(Canvas, NSLOCTEXT("MT2EmotionPage", "Alone", "Normal Emotion"), 5.0f, false);
-		BuildGrid(Canvas, NSLOCTEXT("MT2EmotionPage", "WithPartner", "Mutual Emotion"), 152.0f, true);
+		BuildGrid(Canvas, NSLOCTEXT("MT2EmotionPage", "Alone", "Normal Emotion"), 11.0f, false);
+		BuildGrid(Canvas, NSLOCTEXT("MT2EmotionPage", "WithPartner", "Mutual Emotion"), 158.0f, true);
 	}
 	return Super::RebuildWidget();
 }
@@ -81,9 +108,9 @@ TSharedRef<SWidget> UMT2EmotionPageWidget::RebuildWidget()
 void UMT2EmotionPageWidget::BuildGrid(UCanvasPanel* Canvas, const FText& Title, float Top, bool bWithPartner)
 {
 	FMT2UIStyle::PlaceHorizontalBar(*WidgetTree, Canvas, FVector2D(BarX, Top), BarWidth);
-	UTextBlock* Label = FMT2UIStyle::Label(*WidgetTree, Title, 10, ETextJustify::Left);
-	Label->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.89f, 0.678f)));
-	FMT2UIStyle::Place(Canvas, Label, FVector2D(BarX + 7.0, Top + 2.0), FVector2D(200.0, 13.0));
+	UTextBlock* Label = FMT2UIStyle::Label(*WidgetTree, Title, FMT2UIStyle::TextPixels, ETextJustify::Left);
+	Label->SetColorAndOpacity(FMT2UIStyle::ScriptTextColor());
+	FMT2UIStyle::Place(Canvas, Label, FVector2D(BarX + 3.0, Top + 3.0), FVector2D(200.0, 13.0));
 
 	const TArray<FMT2EmotionDefinition> Emotions = MT2Emotions::GetAll().FilterByPredicate(
 		[bWithPartner](const FMT2EmotionDefinition& Entry) { return Entry.HasPartner() == bWithPartner; });

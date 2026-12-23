@@ -46,7 +46,7 @@ public:
 	// Exact default size from uiscript/whisperdialog.py. This is deliberately compact: a whisper is
 	// a focused conversation window, not a second global-chat panel.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Layout")
-	FVector2D WindowSize = FVector2D(280.0, 200.0);
+	FVector2D WindowSize = FVector2D(300.0, 200.0);
 
 	// The old dialog coloured its own lines and the companion's differently in the chat log.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Style")
@@ -60,8 +60,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Style")
 	FLinearColor OfflineNoticeColor = FLinearColor(1.0f, 0.7f, 0.5f);
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Style")
-	int32 LineFontSize = 8;
 
 	// The band at the top of the window that drags it, matching the old dialog's movable title bar.
 	// Anything below it belongs to the log and the buttons.

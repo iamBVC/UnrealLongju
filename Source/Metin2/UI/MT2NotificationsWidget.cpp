@@ -146,7 +146,7 @@ void UMT2NotificationsWidget::RefreshNotifications()
 		}
 
 		UTextBlock* Text = FMT2UIStyle::Label(
-			*WidgetTree, FText::FromString(Label), LabelFontSize, ETextJustify::Center);
+			*WidgetTree, FText::FromString(Label), FMT2UIStyle::TextPixels, ETextJustify::Center);
 		Text->SetColorAndOpacity(FSlateColor(LabelColor));
 		Text->SetAutoWrapText(true);
 		if (UVerticalBoxSlot* TextSlot = Stack->AddChildToVerticalBox(Text))

@@ -42,6 +42,7 @@ UMT2DragonSoulWidget::UMT2DragonSoulWidget(const FObjectInitializer& ObjectIniti
 	Title = LOCTEXT("Title", "Dragon Stone Alchemy");
 	BackgroundArt = TEXT("dragon_soul_bg");
 	StartPosition = FVector2D(120.0, 0.0);
+	TitleWidth = 271.0f;
 }
 
 UMT2DragonSoulComponent* UMT2DragonSoulWidget::GetStones(const UUserWidget& Widget)
@@ -99,7 +100,7 @@ void UMT2DragonSoulWidget::BuildContent()
 		default: Tab->OnClicked.AddUniqueDynamic(this, &UMT2DragonSoulWidget::HandleType5); break;
 		}
 	}
-	TypeText = AddLabel(FVector2D(18.0, 313.0), FVector2D(250.0, 16.0), ETextJustify::Left);
+	TypeText = AddLabel(FVector2D(18.0, 316.0), FVector2D(250.0, 16.0), ETextJustify::Left);
 
 	const FText GradeNames[] = {LOCTEXT("Rough", "Rough"), LOCTEXT("Cut", "Cut"), LOCTEXT("Rare", "Rare"),
 		LOCTEXT("Antique", "Antique"), LOCTEXT("Legendary", "Legendary")};

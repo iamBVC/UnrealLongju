@@ -114,14 +114,21 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> DuelLabel;
 	TWeakObjectPtr<UMT2DuelComponent> BoundDuels;
 
+	/** Size and places of uitarget.py for the current target. */
+	void ArrangeBoard(bool bPlayerTarget);
+
 	TWeakObjectPtr<UMT2CombatComponent> BoundCombatComponent;
 	TWeakObjectPtr<AActor> TargetActor;
 	TWeakObjectPtr<UMT2HealthComponent> TargetHealthComponent;
 	TWeakObjectPtr<AMT2PlayerState> TargetPlayerState;
 	TWeakObjectPtr<AMT2PlayerState> LocalPartyPlayerState;
 
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UBorder> PanelBackground;
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> BoardWidget;
+
+	// The frame of the gauge with HealthBar inside.
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> GaugePanel;
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> TargetNameText;

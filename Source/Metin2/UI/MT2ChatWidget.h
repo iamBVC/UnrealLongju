@@ -108,6 +108,13 @@ private:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UCanvasPanel> InputControls;
 
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<class UMT2ChatBackdrop> ChatBackdrop;
+
+	// The bar above the lines, there while writing.
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> ChatBar;
+
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UEditableTextBox> InputBox;
 

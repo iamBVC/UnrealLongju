@@ -21,6 +21,7 @@ void UMT2FriendAddDialogWidget::NativeConstruct()
 	SetIsFocusable(true);
 	ConfirmButton->OnClicked.AddUniqueDynamic(this, &UMT2FriendAddDialogWidget::HandleConfirmClicked);
 	CancelButton->OnClicked.AddUniqueDynamic(this, &UMT2FriendAddDialogWidget::HandleCancelClicked);
+	if (CloseButton) { CloseButton->OnClicked.AddUniqueDynamic(this, &UMT2FriendAddDialogWidget::HandleCancelClicked); }
 	NameBox->OnTextCommitted.AddUniqueDynamic(this, &UMT2FriendAddDialogWidget::HandleNameCommitted);
 	SetVisibility(ESlateVisibility::Collapsed);
 }

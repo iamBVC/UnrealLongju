@@ -32,17 +32,6 @@ namespace
 		return Texture ? FVector2D(Texture->GetSurfaceWidth(), Texture->GetSurfaceHeight()) : FVector2D(32.0);
 	}
 
-	UButton* MakeAnswerButton(UWidgetTree& Tree, const FText& Label)
-	{
-		// The original client's middle_button_01 to 03.
-		UButton* Button = FMT2UIStyle::AtlasButton(Tree, FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_PublicAtlas"))),
-			FMT2AtlasRegion(194.0f, 142.0f, 255.0f, 163.0f), FMT2AtlasRegion(88.0f, 181.0f, 149.0f, 202.0f),
-			FMT2AtlasRegion(149.0f, 181.0f, 210.0f, 202.0f));
-		UTextBlock* Text = FMT2UIStyle::Label(Tree, Label, 10);
-		Button->AddChild(Text);
-		CastChecked<UButtonSlot>(Text->Slot)->SetPadding(FMargin(0.0f));
-		return Button;
-	}
 }
 
 UTexture2D* UMT2NativeWindow::LoadArtTexture(const FString& Name)
@@ -78,33 +67,27 @@ TSharedRef<SWidget> UMT2NativeWindow::RebuildWidget()
 		if (UClass* TitleClass = LoadClass<UMT2TitleBarWidget>(nullptr, UMT2PathSettings::Path(TEXT("UI_MT2TitleBar"))))
 		{
 			UMT2TitleBarWidget* TitleBar = WidgetTree->ConstructWidget<UMT2TitleBarWidget>(TitleClass);
-			TitleBar->InitializeTitleBar(Size.X - 16.0, Title);
+			TitleBar->InitializeTitleBar(Size.X - 16.0, Title, TitleTextOffset);
 			TitleBar->OnCloseClicked.AddUniqueDynamic(this, &UMT2NativeWindow::HandleCloseClicked);
-			FMT2UIStyle::Place(Window, TitleBar, FVector2D(8.0, 7.0), FVector2D(Size.X - 16.0, 22.0));
+			FMT2UIStyle::Place(Window, TitleBar, TitlePosition, FVector2D(TitleWidth > 0.0f ? TitleWidth : Size.X - 15.0, 23.0));
 		}
 		BuildContent();
 
-		QuestionPanel = WidgetTree->ConstructWidget<UBorder>();
-		QuestionPanel->SetBrushColor(FLinearColor(0.05f, 0.05f, 0.06f, 0.98f));
-		QuestionPanel->SetPadding(FMargin(10.0f));
-		QuestionPanel->SetVisibility(ESlateVisibility::Collapsed);
-		UCanvasPanelSlot* PanelSlot = FMT2UIStyle::Place(Root, QuestionPanel, FVector2D::ZeroVector, FVector2D::ZeroVector, FAnchors(0.5f), FVector2D(0.5));
-		PanelSlot->SetAutoSize(true);
-		PanelSlot->SetZOrder(100);
-		UCanvasPanel* Question = WidgetTree->ConstructWidget<UCanvasPanel>();
-		QuestionPanel->SetContent(Question);
-		QuestionText = FMT2UIStyle::Label(*WidgetTree, FText::GetEmpty(), 10);
-		QuestionText->SetAutoWrapText(true);
-		FMT2UIStyle::Place(Question, QuestionText, FVector2D::ZeroVector, FVector2D(300.0, 52.0));
+		const FMT2Question Question = FMT2UIStyle::Question(*WidgetTree, Root);
+		QuestionPanel = Question.Panel;
+		QuestionText = Question.Message;
+		Question.Yes->OnClicked.AddUniqueDynamic(this, &UMT2NativeWindow::HandleYes);
+		Question.No->OnClicked.AddUniqueDynamic(this, &UMT2NativeWindow::HandleNo);
 		AnswerBox = WidgetTree->ConstructWidget<UEditableTextBox>();
 		AnswerBox->OnTextCommitted.AddUniqueDynamic(this, &UMT2NativeWindow::HandleAnswerCommitted);
-		FMT2UIStyle::Place(Question, AnswerBox, FVector2D(20.0, 24.0), FVector2D(260.0, 26.0));
-		UButton* Yes = MakeAnswerButton(*WidgetTree, NSLOCTEXT("MT2NativeWindow", "Yes", "Yes"));
-		Yes->OnClicked.AddUniqueDynamic(this, &UMT2NativeWindow::HandleYes);
-		FMT2UIStyle::Place(Question, Yes, FVector2D(60.0, 58.0), FVector2D(80.0, 24.0));
-		UButton* No = MakeAnswerButton(*WidgetTree, NSLOCTEXT("MT2NativeWindow", "No", "No"));
-		No->OnClicked.AddUniqueDynamic(this, &UMT2NativeWindow::HandleNo);
-		FMT2UIStyle::Place(Question, No, FVector2D(160.0, 58.0), FVector2D(80.0, 24.0));
+		FEditableTextBoxStyle AnswerStyle = AnswerBox->GetWidgetStyle();
+		FSlateBrush AnswerBack;
+		AnswerBack.TintColor = FLinearColor(0.0f, 0.0f, 0.0f, 0.6f);
+		AnswerStyle.SetBackgroundImageNormal(AnswerBack).SetBackgroundImageHovered(AnswerBack).SetBackgroundImageFocused(AnswerBack);
+		AnswerStyle.SetFont(FMT2UIStyle::Font()).SetPadding(FMargin(3.0f, 3.0f));
+		AnswerStyle.SetForegroundColor(FMT2UIStyle::TextColor()).SetFocusedForegroundColor(FMT2UIStyle::TextColor());
+		AnswerBox->SetWidgetStyle(AnswerStyle);
+		FMT2UIStyle::Place(Question.Panel, AnswerBox, FVector2D(70.0, 40.0), FVector2D(200.0, 18.0));
 
 		SetVisibility(ESlateVisibility::Collapsed);
 		SetIsFocusable(true);
@@ -153,7 +136,7 @@ void UMT2NativeWindow::SetCellHeight(int32 Cell, int32 HeightInCells)
 
 UButton* UMT2NativeWindow::AddTextButton(const FText& Label, const FVector2D& Position)
 {
-	UButton* Button = MakeAnswerButton(*WidgetTree, Label);
+	UButton* Button = FMT2UIStyle::MiddleButton(*WidgetTree, Label);
 	FMT2UIStyle::Place(Window, Button, Position, FVector2D(61.0, 21.0));
 	return Button;
 }
@@ -168,7 +151,7 @@ UImage* UMT2NativeWindow::AddImage(UTexture2D* Texture, const FVector2D& Positio
 
 UTextBlock* UMT2NativeWindow::AddLabel(const FVector2D& Position, const FVector2D& Size, ETextJustify::Type Justification)
 {
-	UTextBlock* Label = FMT2UIStyle::Label(*WidgetTree, FText::GetEmpty(), 9, Justification);
+	UTextBlock* Label = FMT2UIStyle::Label(*WidgetTree, FText::GetEmpty(), FMT2UIStyle::TextPixels, Justification);
 	Label->SetVisibility(ESlateVisibility::HitTestInvisible);
 	FMT2UIStyle::Place(Window, Label, Position, Size);
 	return Label;
@@ -180,14 +163,9 @@ UButton* UMT2NativeWindow::AddButton(const FString& Normal, const FString& Hover
 	UButton* Button = FMT2UIStyle::TextureButton(*WidgetTree, LoadArt(Normal), LoadArt(Hovered), LoadArt(Pressed));
 	if (!Label.IsEmpty())
 	{
-		UTextBlock* Text = FMT2UIStyle::Label(*WidgetTree, Label, 8);
+		UTextBlock* Text = FMT2UIStyle::Label(*WidgetTree, Label);
 		Button->AddChild(Text);
-		if (UButtonSlot* TextSlot = Cast<UButtonSlot>(Text->Slot))
-		{
-			TextSlot->SetPadding(FMargin(0.0f));
-			TextSlot->SetHorizontalAlignment(HAlign_Center);
-			TextSlot->SetVerticalAlignment(VAlign_Center);
-		}
+		FMT2UIStyle::PlaceCaption(Text, GetArtSize(LoadArt(Normal)).Y);
 	}
 	FMT2UIStyle::Place(Window, Button, Position, GetArtSize(LoadArt(Normal)));
 	return Button;
@@ -207,6 +185,7 @@ void UMT2NativeWindow::Ask(const FText& Question, TFunction<void()> OnYes, TFunc
 	PendingAnswer = MoveTemp(OnYes);
 	PendingRefusal = MoveTemp(OnNo);
 	QuestionText->SetText(Question);
+	CastChecked<UCanvasPanelSlot>(QuestionText->Slot)->SetPosition(FVector2D(170.0, 39.0));
 	AnswerBox->SetVisibility(ESlateVisibility::Collapsed);
 	QuestionPanel->SetVisibility(ESlateVisibility::Visible);
 }
@@ -214,6 +193,7 @@ void UMT2NativeWindow::Ask(const FText& Question, TFunction<void()> OnYes, TFunc
 void UMT2NativeWindow::AskText(const FText& Question, const FString& InitialText, TFunction<void(const FString&)> OnYes, TFunction<void()> OnNo)
 {
 	Ask(Question, [this, OnYes = MoveTemp(OnYes)] { OnYes(AnswerBox->GetText().ToString()); }, MoveTemp(OnNo));
+	CastChecked<UCanvasPanelSlot>(QuestionText->Slot)->SetPosition(FVector2D(170.0, 24.0));
 	AnswerBox->SetText(FText::FromString(InitialText));
 	AnswerBox->SetVisibility(ESlateVisibility::Visible);
 	AnswerBox->SetKeyboardFocus();

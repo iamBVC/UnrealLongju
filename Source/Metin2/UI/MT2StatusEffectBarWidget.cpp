@@ -30,10 +30,12 @@
 #include "Skills/MT2SkillComponent.h"
 #include "Skills/MT2SkillDefinition.h"
 #include "TimerManager.h"
+#include "UI/MT2UIStyle.h"
 
 namespace
 {
-	constexpr float StatusIconSize = 48.0f;
+	// uiAffectShower.py: pictures of 32 pixels at 0.7, 25 apart.
+	constexpr float StatusIconSize = 22.0f;
 
 	int64 MakeEffectVisualKey(const FMT2StatusEffect& Effect)
 	{
@@ -138,11 +140,12 @@ void UMT2StatusEffectBarWidget::RefreshLoveIcon()
 		LoveIcon = NewObject<UImage>(this);
 		if (UHorizontalBoxSlot* IconSlot = EffectsBox->AddChildToHorizontalBox(LoveIcon))
 		{
-			IconSlot->SetPadding(FMargin(2.0f, 0.0f));
+			IconSlot->SetPadding(FMargin(0.0f, 0.0f, 3.0f, 0.0f));
 			IconSlot->SetVerticalAlignment(VAlign_Top);
 		}
 	}
 	LoveIcon->SetBrushFromTexture(Texture, true);
+	LoveIcon->SetDesiredSizeOverride(FVector2D(StatusIconSize));
 	LoveIcon->SetVisibility(ESlateVisibility::Visible);
 	LoveIcon->SetToolTipText(FText::FromString(FString::Printf(
 		TEXT("%s\nLove points: %d%%"), *Marriage->GetSnapshot().SpouseName, Marriage->GetSnapshot().LovePercent)));
@@ -264,36 +267,17 @@ void UMT2StatusEffectBarWidget::RefreshEffects()
 				IconBox->AddChild(Image);
 				Entry->AddChildToOverlay(IconBox);
 
-				// Magnitude badge ("+30%", "+600") in the bottom-right corner, on top of the icon.
-				UTextBlock* Badge = NewObject<UTextBlock>(this);
-				Badge->SetVisibility(ESlateVisibility::HitTestInvisible);
-				FSlateFontInfo Font = Badge->GetFont();
-				Font.Size = 8;
-				Badge->SetFont(Font);
-				Badge->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-				Badge->SetShadowOffset(FVector2D(1.0f, 1.0f));
-				Badge->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 1.0f));
-				if (UOverlaySlot* BadgeSlot = Entry->AddChildToOverlay(Badge))
-				{
-					BadgeSlot->SetHorizontalAlignment(HAlign_Center);
-					BadgeSlot->SetVerticalAlignment(VAlign_Bottom);
-				}
-
 				if (UHorizontalBoxSlot* BoxSlot = EffectsBox->AddChildToHorizontalBox(Entry))
 				{
-					BoxSlot->SetPadding(FMargin(2.0f, 0.0f));
+					BoxSlot->SetPadding(FMargin(0.0f, 0.0f, 3.0f, 0.0f));
 				}
 			}
 
-			// Child 0 = icon size box (the visible, hit-test host for the hover tooltip), child 1 = badge.
+			// Child 0 = icon size box (the visible, hit-test host for the hover tooltip).
 			// The image inside the box is hit-test invisible, so the tooltip must live on the box itself.
 			if (UWidget* IconBox = Entry->GetChildAt(0))
 			{
 				IconBox->SetToolTipText(Tooltip);
-			}
-			if (UTextBlock* Badge = Cast<UTextBlock>(Entry->GetChildAt(1)))
-			{
-				Badge->SetText(Definition->GetMagnitudeLabel(Effect));
 			}
 		}
 	}

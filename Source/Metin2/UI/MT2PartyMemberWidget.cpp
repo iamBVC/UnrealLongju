@@ -9,7 +9,9 @@
 
 #include "UI/MT2PartyMemberWidget.h"
 
-#include "Characters/MT2CharacterAppearanceSettings.h"
+#include "Config/MT2PathSettings.h"
+#include "InputCoreTypes.h"
+#include "UI/MT2UIStyle.h"
 #include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/ProgressBar.h"
@@ -22,17 +24,26 @@ void UMT2PartyMemberWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 	KickButton->OnClicked.AddUniqueDynamic(this, &UMT2PartyMemberWidget::HandleKickClicked);
+	KickButton->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+FReply UMT2PartyMemberWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	// The shield opens the actions for this member next to its row (uiparty.py __ShowStateButton).
+	if (bCanBeKicked && InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton &&
+		FaceImage->GetCachedGeometry().IsUnderLocation(InMouseEvent.GetScreenSpacePosition()))
+	{
+		KickButton->SetVisibility(KickButton->IsVisible() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+		return FReply::Handled();
+	}
+	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 }
 
 void UMT2PartyMemberWidget::SetMember(const FMT2PartyMemberData& Member, bool bCanKick)
 {
 	MemberState = Member.PlayerState;
 	MemberCharacterId = Member.CharacterId;
-	NameText->SetText(FText::FromString(Member.bLeader
-		? FString::Printf(TEXT("%s  [Leader]"), *Member.CharacterName)
-		: Member.CharacterName));
-	LevelText->SetText(FText::Format(
-		NSLOCTEXT("MT2Party", "MemberLevel", "Lv {0}"), FText::AsNumber(Member.Level)));
+	NameText->SetText(FText::FromString(Member.CharacterName));
 	HealthBar->SetPercent(Member.MaxHealth > 0.0f
 		? FMath::Clamp(Member.Health / Member.MaxHealth, 0.0f, 1.0f) : 0.0f);
 	HealthBar->SetToolTipText(FText::Format(
@@ -40,14 +51,22 @@ void UMT2PartyMemberWidget::SetMember(const FMT2PartyMemberData& Member, bool bC
 		FText::AsNumber(FMath::RoundToInt(Member.Health)),
 		FText::AsNumber(FMath::RoundToInt(Member.MaxHealth))));
 
-	const FMT2CharacterAppearanceAsset* Appearance =
-		GetDefault<UMT2CharacterAppearanceSettings>()->FindAppearance(Member.Appearance);
-	if (UTexture2D* FaceTexture = Appearance ? Appearance->FaceTexture.LoadSynchronous() : nullptr)
+	// party_state_leader_01.sub and party_state_normal_01.sub
+	const float Left = Member.bLeader ? 178.0f : 244.0f;
+	FaceImage->SetBrush(FMT2UIStyle::AtlasBrush(FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_WindowsAtlas"))),
+		FMT2AtlasRegion(Left, 295.0f, Left + 22.0f, 331.0f)));
+	const FText Tip = FText::Format(Member.bLeader
+		? NSLOCTEXT("MT2Party", "LeaderTip", "Group leader, level {0}") : NSLOCTEXT("MT2Party", "MemberTip", "Level {0}"),
+		FText::AsNumber(Member.Level));
+	if (!FaceImage->GetToolTipText().EqualTo(Tip))
 	{
-		FaceImage->SetBrushFromTexture(FaceTexture, true);
+		FaceImage->SetToolTipText(Tip);
 	}
-	KickButton->SetVisibility(bCanKick
-		? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	bCanBeKicked = bCanKick;
+	if (!bCanKick)
+	{
+		KickButton->SetVisibility(ESlateVisibility::Collapsed);
+	}
 }
 
 void UMT2PartyMemberWidget::HandleKickClicked()

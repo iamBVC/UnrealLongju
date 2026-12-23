@@ -26,7 +26,9 @@
 #include "Engine/World.h"
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
+#include "UI/MT2ChatBackdrop.h"
 #include "UI/MT2EmpireFlagImage.h"
+#include "UI/MT2UIStyle.h"
 
 namespace
 {
@@ -126,6 +128,14 @@ void UMT2ChatWidget::UpdateHistoryVisibility(double Now)
 	};
 	const float ChatOpacity = bIsOpen || bHistoryPinned ? 1.f : Opacity(HistoryVisibleUntil - Now);
 	SetChatBranchOpacity(HistoryPanel ? static_cast<UWidget*>(HistoryPanel) : HistoryBox.Get(), ChatOpacity);
+	if (ChatBar)
+	{
+		ChatBar->SetRenderOpacity(bIsOpen ? 1.0f : 0.0f);
+	}
+	if (ChatBackdrop)
+	{
+		ChatBackdrop->SetWriting(bIsOpen);
+	}
 	if (RewardHistoryBox)
 	{
 		RewardHistoryBox->SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -199,12 +209,8 @@ void UMT2ChatWidget::AddLine(const FString& Line)
 	UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Text->SetText(FText::FromString(Line));
 	Text->SetAutoWrapText(true);
-	FSlateFontInfo Font = Text->GetFont();
-	Font.Size = 10;
-	Text->SetFont(Font);
-	Text->SetColorAndOpacity(FSlateColor(FLinearColor(0.94f, 0.93f, 0.82f, 1.0f)));
-	Text->SetShadowOffset(FVector2D(1.0f));
-	Text->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.8f));
+	Text->SetFont(FMT2UIStyle::Font());
+	Text->SetColorAndOpacity(FSlateColor(FLinearColor::FromSRGBColor(FColor(255, 200, 200)))); // colorinfo.py CHAT_RGB_INFO
 	HistoryBox->AddChild(Text);
 	BottomAlignHistory(HistoryBox);
 	HistoryBox->ScrollToEnd();
@@ -224,12 +230,8 @@ void UMT2ChatWidget::AddRewardLine(const FString& Line)
 	UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Text->SetText(FText::FromString(Line));
 	Text->SetAutoWrapText(true);
-	FSlateFontInfo Font = Text->GetFont();
-	Font.Size = 10;
-	Text->SetFont(Font);
+	Text->SetFont(FMT2UIStyle::Font());
 	Text->SetColorAndOpacity(FSlateColor(FLinearColor(0.92f, 0.78f, 0.25f, 1.0f)));
-	Text->SetShadowOffset(FVector2D(1.0f));
-	Text->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.8f));
 	RewardHistoryBox->AddChild(Text);
 	BottomAlignHistory(RewardHistoryBox);
 	RewardHistoryBox->ScrollToEnd();
@@ -261,15 +263,11 @@ void UMT2ChatWidget::AddGlobalLine(
 	UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Text->SetText(FText::FromString(FString::Printf(TEXT("[%s] : %s"), *SenderName, *Message)));
 	Text->SetAutoWrapText(true);
-	FSlateFontInfo Font = Text->GetFont();
-	Font.Size = 10;
-	Text->SetFont(Font);
+	Text->SetFont(FMT2UIStyle::Font());
 	const FLinearColor TextColor = bWorldBroadcast
-		? FLinearColor::FromSRGBColor(FColor(0x60, 0xC0, 0x60))
-		: FLinearColor(0.94f, 0.93f, 0.82f, 1.0f);
+		? FLinearColor::FromSRGBColor(FColor(167, 255, 212)) // CHAT_RGB_SHOUT
+		: FLinearColor::White;
 	Text->SetColorAndOpacity(FSlateColor(TextColor));
-	Text->SetShadowOffset(FVector2D(1.0f));
-	Text->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.8f));
 	if (UHorizontalBoxSlot* TextSlot = Row->AddChildToHorizontalBox(Text))
 	{
 		TextSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -371,11 +369,7 @@ void UMT2ChatWidget::EnsureSuggestionsPanel()
 	for (const FMT2ChatCommandInfo& Info : ChatCommands)
 	{
 		UTextBlock* Row = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		FSlateFontInfo Font = Row->GetFont();
-		Font.Size = 9;
-		Row->SetFont(Font);
-		Row->SetShadowOffset(FVector2D(1.0));
-		Row->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.8f));
+		Row->SetFont(FMT2UIStyle::Font());
 		SuggestionsBox->AddChildToVerticalBox(Row);
 		SuggestionTexts.Add(Row);
 	}

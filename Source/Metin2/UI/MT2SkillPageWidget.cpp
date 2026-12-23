@@ -49,15 +49,9 @@ namespace
 	// locale windows.dds label_uppt.sub (the "points" label plate).
 	const FMT2AtlasRegion PointsLabelRegion(405.0f, 89.0f, 480.0f, 103.0f);
 
-	const FLinearColor TitleTextColor(1.0f, 0.89f, 0.678f);
-
 	UTextBlock* MakeBarText(UWidgetTree& Tree, const FText& Text)
 	{
-		UTextBlock* Label = FMT2UIStyle::Label(Tree, Text, 10, ETextJustify::Left);
-		Label->SetColorAndOpacity(FSlateColor(TitleTextColor));
-		Label->SetShadowOffset(FVector2D(1.0, 1.0));
-		Label->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.9f));
-		return Label;
+		return FMT2UIStyle::Label(Tree, Text, FMT2UIStyle::TextPixels, ETextJustify::Left);
 	}
 }
 
@@ -76,14 +70,13 @@ TSharedRef<SWidget> UMT2SkillPageWidget::RebuildWidget()
 		FMT2UIStyle::PlaceHorizontalBar(*WidgetTree, PageCanvas, FVector2D(BarX, ActiveBarY), BarWidth);
 
 		GroupNameText = MakeBarText(*WidgetTree, FText::GetEmpty());
-		FMT2UIStyle::Place(PageCanvas, GroupNameText, FVector2D(BarX + 7.0, ActiveBarY + 2.0), FVector2D(120.0, 13.0));
+		FMT2UIStyle::Place(PageCanvas, GroupNameText, FVector2D(BarX + 7.0, ActiveBarY + 4.0), FVector2D(120.0, 13.0));
 
 		auto MakeGroupButton = [&](const TCHAR* Name, TObjectPtr<UTextBlock>& OutText) -> UButton*
 		{
 			UButton* Button = FMT2UIStyle::AtlasButton(
 				*WidgetTree, WindowsTexture, GroupButtonUpRegion, GroupButtonOverRegion, GroupButtonDownRegion);
-			OutText = FMT2UIStyle::Label(*WidgetTree, FText::GetEmpty(), 9, ETextJustify::Center);
-			OutText->SetColorAndOpacity(FSlateColor(TitleTextColor));
+			OutText = FMT2UIStyle::Label(*WidgetTree, FText::GetEmpty(), FMT2UIStyle::TextPixels, ETextJustify::Center);
 			Button->AddChild(OutText);
 			if (UButtonSlot* ButtonSlot = Cast<UButtonSlot>(OutText->Slot))
 			{
@@ -106,9 +99,9 @@ TSharedRef<SWidget> UMT2SkillPageWidget::RebuildWidget()
 				PointsLabelRegion.Left, PointsLabelRegion.Top,
 				PointsLabelRegion.Size().X, PointsLabelRegion.Size().Y));
 			FMT2UIStyle::Place(PageCanvas, Label, FVector2D(BarX + 145.0, ActiveBarY + 3.0), FVector2D(75.0, 14.0));
-			ActivePointsText = FMT2UIStyle::Label(*WidgetTree, FText::AsNumber(0), 9, ETextJustify::Center);
+			ActivePointsText = FMT2UIStyle::Label(*WidgetTree, FText::AsNumber(0), FMT2UIStyle::TextPixels, ETextJustify::Center);
 			FMT2UIStyle::Place(PageCanvas, ActivePointsText,
-				FVector2D(BarX + 145.0 + 47.0, ActiveBarY + 3.0), FVector2D(28.0, 14.0));
+				FVector2D(BarX + 145.0 + 48.0, ActiveBarY + 4.0), FVector2D(28.0, 14.0));
 		}
 
 		// ---- Skill board + the 8x3 active cells ----
@@ -145,18 +138,8 @@ TSharedRef<SWidget> UMT2SkillPageWidget::RebuildWidget()
 		// ---- Support skills ----
 		FMT2UIStyle::PlaceHorizontalBar(*WidgetTree, PageCanvas, FVector2D(BarX, SupportBarY), BarWidth);
 		UTextBlock* SupportTitle = MakeBarText(*WidgetTree,
-			NSLOCTEXT("MT2SkillPage", "SupportSkills", "Support Skills"));
-		FMT2UIStyle::Place(PageCanvas, SupportTitle, FVector2D(BarX + 7.0, SupportBarY + 2.0), FVector2D(120.0, 13.0));
-		{
-			UMT2AtlasImage* Label = WidgetTree->ConstructWidget<UMT2AtlasImage>(UMT2AtlasImage::StaticClass());
-			Label->SetAtlas(LocaleWindowsTexture, FMT2AtlasRect(
-				PointsLabelRegion.Left, PointsLabelRegion.Top,
-				PointsLabelRegion.Size().X, PointsLabelRegion.Size().Y));
-			FMT2UIStyle::Place(PageCanvas, Label, FVector2D(BarX + 145.0, SupportBarY + 3.0), FVector2D(75.0, 14.0));
-			SupportPointsText = FMT2UIStyle::Label(*WidgetTree, FText::AsNumber(0), 9, ETextJustify::Center);
-			FMT2UIStyle::Place(PageCanvas, SupportPointsText,
-				FVector2D(BarX + 145.0 + 47.0, SupportBarY + 3.0), FVector2D(28.0, 14.0));
-		}
+			NSLOCTEXT("MT2SkillPage", "SupportSkills", "Standard Skills"));
+		FMT2UIStyle::Place(PageCanvas, SupportTitle, FVector2D(BarX + 7.0, SupportBarY + 4.0), FVector2D(120.0, 13.0));
 
 		SupportSlots.Reset();
 		for (int32 Index = 0; Index < SupportSlotCount; ++Index)
@@ -269,11 +252,6 @@ void UMT2SkillPageWidget::RefreshSkills()
 	{
 		ActivePointsText->SetText(FText::AsNumber(bHorsePage ? State->GetUnspentHorseSkillPoints() : SkillPoints));
 	}
-	if (SupportPointsText)
-	{
-		// One shared pool for now (the old game split active/support points).
-		SupportPointsText->SetText(FText::AsNumber(SkillPoints));
-	}
 
 	const EMT2SkillGroup SkillGroup = Skills->GetSkillGroup();
 	const EMT2CharacterRace Race = State->GetCharacterAppearance().Race;
@@ -343,6 +321,7 @@ void UMT2SkillPageWidget::RefreshSkills()
 			}
 			Cell->SetSkill(Definition, bHorsePage ? CurrentGrade : Grade);
 			Cell->SetLevel(Level, bHorsePage || Grade == CurrentGrade);
+			Cell->SetCover(!bHorsePage && Grade != CurrentGrade ? EMT2SlotCover::Closed : EMT2SlotCover::Frame);
 			Cell->SetPlusVisible(Grade == 0 && Skills->CanLearnSkillByPoint(Definition->Vnum));
 		}
 	}
@@ -359,6 +338,7 @@ void UMT2SkillPageWidget::RefreshSkills()
 		}
 		Cell->SetSkill(Definition, 0);
 		Cell->SetLevel(Skills->GetSkillLevel(Definition->Vnum), true);
+		Cell->SetCover(Skills->GetSkillLevel(Definition->Vnum) > 0 ? EMT2SlotCover::Frame : EMT2SlotCover::None);
 		Cell->SetPlusVisible(Skills->CanLearnSkillByPoint(Definition->Vnum));
 	}
 }

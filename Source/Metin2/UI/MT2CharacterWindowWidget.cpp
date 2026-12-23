@@ -33,11 +33,16 @@
 
 namespace
 {
+	// Place of the skill, emotion and mission pages in the window.
+	const FVector2D PageOrigin(0.0, 24.0);
+	const FVector2D PageSize(253.0, 304.0);
+
 	void SetNumber(UTextBlock* Text, int64 Value)
 	{
 		if (Text)
 		{
-			Text->SetText(FText::AsNumber(Value));
+			// The original window writes plain digits, without thousands separators.
+			Text->SetText(FText::AsCultureInvariant(LexToString(Value)));
 		}
 	}
 }
@@ -63,8 +68,8 @@ void UMT2CharacterWindowWidget::NativeConstruct()
 		SkillPageWidget = CreateWidget<UMT2SkillPageWidget>(GetOwningPlayer(), UMT2SkillPageWidget::StaticClass());
 		if (UCanvasPanelSlot* PageSlot = SkillsPage->AddChildToCanvas(SkillPageWidget))
 		{
-			PageSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
-			PageSlot->SetOffsets(FMargin(0.0f));
+			PageSlot->SetPosition(PageOrigin);
+			PageSlot->SetSize(PageSize);
 		}
 	}
 
@@ -75,8 +80,8 @@ void UMT2CharacterWindowWidget::NativeConstruct()
 		EmotionPageWidget = CreateWidget<UMT2EmotionPageWidget>(GetOwningPlayer(), UMT2EmotionPageWidget::StaticClass());
 		if (UCanvasPanelSlot* PageSlot = EmotionsPage->AddChildToCanvas(EmotionPageWidget))
 		{
-			PageSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
-			PageSlot->SetOffsets(FMargin(0.0f));
+			PageSlot->SetPosition(PageOrigin);
+			PageSlot->SetSize(PageSize);
 		}
 	}
 
@@ -86,8 +91,8 @@ void UMT2CharacterWindowWidget::NativeConstruct()
 		QuestLogWidget = CreateWidget<UMT2QuestLogWidget>(GetOwningPlayer(), UMT2QuestLogWidget::StaticClass());
 		if (UCanvasPanelSlot* PageSlot = QuestsPage->AddChildToCanvas(QuestLogWidget))
 		{
-			PageSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
-			PageSlot->SetOffsets(FMargin(0.0f));
+			PageSlot->SetPosition(PageOrigin);
+			PageSlot->SetSize(PageSize);
 		}
 	}
 
@@ -128,10 +133,24 @@ void UMT2CharacterWindowWidget::SetActivePage(EMT2CharacterWindowPage Page)
 	SkillsTabButton->SetIsEnabled(Page != EMT2CharacterWindowPage::Skills);
 	EmotionsTabButton->SetIsEnabled(Page != EMT2CharacterWindowPage::Emotions);
 	QuestsTabButton->SetIsEnabled(Page != EMT2CharacterWindowPage::Quests);
+	if (UMT2AtlasImage* Tabs = Cast<UMT2AtlasImage>(TabBackground))
+	{
+		// tab_1.sub to tab_4.sub: one picture of the four tabs for each open page.
+		const int32 Index = int32(Page);
+		Tabs->SetAtlasRegion(FMT2AtlasRect(253.0f * (Index % 2), 37.0f * (Index / 2), 253.0f, 37.0f));
+	}
 	const TCHAR* Title = Page == EMT2CharacterWindowPage::Stats ? TEXT("Character")
-		: Page == EMT2CharacterWindowPage::Skills ? TEXT("Skills")
-		: Page == EMT2CharacterWindowPage::Emotions ? TEXT("Emotions") : TEXT("Quests");
-	TitleBarWidget->InitializeTitleBar(185.0f, FText::FromString(Title));
+		: Page == EMT2CharacterWindowPage::Skills ? TEXT("Skill")
+		: Page == EMT2CharacterWindowPage::Emotions ? TEXT("Emotion") : TEXT("Missions");
+	// Only the status page leaves room for the portrait.
+	const bool bPortrait = Page == EMT2CharacterWindowPage::Stats;
+	const float TitleWidth = bPortrait ? 185.0f : 238.0f;
+	if (UCanvasPanelSlot* TitleSlot = Cast<UCanvasPanelSlot>(TitleBarWidget->Slot))
+	{
+		TitleSlot->SetPosition(FVector2D(bPortrait ? 61.0 : 8.0, 7.0));
+		TitleSlot->SetSize(FVector2D(TitleWidth, 23.0));
+	}
+	TitleBarWidget->InitializeTitleBar(TitleWidth, FText::FromString(Title));
 	RefreshStats();
 }
 
@@ -221,17 +240,18 @@ void UMT2CharacterWindowWidget::RefreshStats()
 
 	const FMT2CombatStats CombatStats = Character->GetCombatStatsComponent()
 		? Character->GetCombatStatsComponent()->GetCalculatedStats() : FMT2CombatStats();
-	AttackValueText->SetText(FText::FromString(FString::Printf(TEXT("%d-%d"),
-		FMath::RoundToInt(CombatStats.DamageMin), FMath::RoundToInt(CombatStats.DamageMax))));
+	const int32 DamageMin = FMath::RoundToInt(CombatStats.DamageMin), DamageMax = FMath::RoundToInt(CombatStats.DamageMax);
+	AttackValueText->SetText(FText::FromString(DamageMin == DamageMax
+		? LexToString(DamageMin) : FString::Printf(TEXT("%d-%d"), DamageMin, DamageMax)));
 	SetNumber(DefenseValueText, FMath::RoundToInt(CombatStats.Defense));
 	SetNumber(AttackSpeedValueText, CombatStats.AttackSpeed);
 	SetNumber(MovementSpeedValueText, FMath::RoundToInt(Character->GetMovementSpeedComponent()
 		? Character->GetMovementSpeedComponent()->GetMovementSpeed() : CombatStats.MovementSpeed));
 	SetNumber(MagicAttackValueText, FMath::RoundToInt(CombatStats.MagicAttack));
 	SetNumber(MagicDefenseValueText, FMath::RoundToInt(CombatStats.MagicDefense));
-	FNumberFormattingOptions PercentFormat;
-	PercentFormat.MaximumFractionalDigits = 1;
-	EvasionValueText->SetText(FText::AsPercent(CombatStats.Evasion / 100.0f, &PercentFormat));
+	SetNumber(EvasionValueText, FMath::RoundToInt(CombatStats.Evasion));
+	// Nothing changes the casting speed yet, so it keeps the starting value of the original.
+	SetNumber(CastingSpeedValueText, 100);
 }
 
 void UMT2CharacterWindowWidget::BindPlayerState()

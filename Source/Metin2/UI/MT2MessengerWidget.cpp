@@ -27,7 +27,9 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Components/ScrollBoxSlot.h"
 #include "Components/PanelSlot.h"
+#include "Components/ButtonSlot.h"
 #include "Components/SizeBox.h"
+#include "Components/SizeBoxSlot.h"
 #include "Components/TextBlock.h"
 #include "Marriage/MT2MarriageComponent.h"
 #include "Messenger/MT2MessengerComponent.h"
@@ -81,6 +83,10 @@ void UMT2MessengerWidget::NativeConstruct()
 	if (WhisperButton)
 	{
 		WhisperButton->OnClicked.AddUniqueDynamic(this, &UMT2MessengerWidget::HandleWhisperButtonClicked);
+	}
+	if (GuildButton)
+	{
+		GuildButton->OnClicked.AddUniqueDynamic(this, &UMT2MessengerWidget::HandleGuildButtonClicked);
 	}
 	if (RemoveButton)
 	{
@@ -275,6 +281,30 @@ void UMT2MessengerWidget::BuildFriendRows()
 	UpdateActionButtons();
 }
 
+void UMT2MessengerWidget::AddRow(UWidget* Content, const FMargin& Inset)
+{
+	// Rows are 16 pixels high and 20 apart.
+	USizeBox* Row = WidgetTree->ConstructWidget<USizeBox>();
+	Row->SetHeightOverride(20.0f);
+	Row->AddChild(Content);
+	if (USizeBoxSlot* RowSlot = Cast<USizeBoxSlot>(Content->Slot))
+	{
+		RowSlot->SetPadding(Inset);
+		RowSlot->SetHorizontalAlignment(HAlign_Fill);
+		RowSlot->SetVerticalAlignment(VAlign_Top);
+	}
+	if (UButton* Button = Cast<UButton>(Content))
+	{
+		if (UButtonSlot* Inner = Button->GetContent() ? Cast<UButtonSlot>(Button->GetContent()->Slot) : nullptr)
+		{
+			Inner->SetPadding(FMargin(0));
+			Inner->SetHorizontalAlignment(HAlign_Left);
+			Inner->SetVerticalAlignment(VAlign_Top);
+		}
+	}
+	FriendsBox->AddChild(Row);
+}
+
 void UMT2MessengerWidget::BuildGroup(
 	int32 GroupIndex, const FString& Title, const TArray<FMT2FriendEntry>& Members)
 {
@@ -293,24 +323,20 @@ void UMT2MessengerWidget::BuildGroup(
 	{
 		Chevron->SetAtlas(Atlas, bOpen ? FMT2AtlasRect(389, 135, 15, 15) : FMT2AtlasRect(374, 135, 15, 15));
 	}
-	if (GuildButton)
-	{
-		GuildButton->OnClicked.AddUniqueDynamic(this, &UMT2MessengerWidget::HandleGuildButtonClicked);
-	}
 	if (UHorizontalBoxSlot* ChevronSlot = HeaderBox->AddChildToHorizontalBox(Chevron))
 	{
-		ChevronSlot->SetPadding(FMargin(2.0f, 0.0f, 6.0f, 0.0f));
-		ChevronSlot->SetVerticalAlignment(VAlign_Center);
+		ChevronSlot->SetPadding(FMargin(0.0f, 0.0f, 5.0f, 0.0f));
+		ChevronSlot->SetVerticalAlignment(VAlign_Top);
 	}
 	UTextBlock* HeaderLabel = FMT2UIStyle::Label(
-		*WidgetTree, FText::FromString(Title), RowFontSize, ETextJustify::Left);
-	HeaderLabel->SetColorAndOpacity(FSlateColor(GroupHeaderColor));
+		*WidgetTree, FText::FromString(Title), FMT2UIStyle::TextPixels, ETextJustify::Left);
 	if (UHorizontalBoxSlot* LabelSlot = HeaderBox->AddChildToHorizontalBox(HeaderLabel))
 	{
 		LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-		LabelSlot->SetVerticalAlignment(VAlign_Center);
+		LabelSlot->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 0.0f));
+		LabelSlot->SetVerticalAlignment(VAlign_Top);
 	}
-	FriendsBox->AddChild(Header);
+	AddRow(Header);
 	GroupButtons.Add(Header);
 
 	if (!bOpen)
@@ -322,22 +348,9 @@ void UMT2MessengerWidget::BuildGroup(
 	if (Members.IsEmpty())
 	{
 		UTextBlock* Empty = FMT2UIStyle::Label(
-			*WidgetTree, FText::FromString(TEXT("Empty")), RowFontSize, ETextJustify::Left);
-		Empty->SetColorAndOpacity(FSlateColor(OfflineColor));
-		// Indented under its group like a member row would be. The panel FriendsBox is bound to may be
-		// any type, so the padding goes on whichever slot it hands back.
-		UWidget* EmptyRow = Empty;
-		if (UPanelSlot* EmptySlot = FriendsBox->AddChild(EmptyRow))
-		{
-			if (UVerticalBoxSlot* BoxSlot = Cast<UVerticalBoxSlot>(EmptySlot))
-			{
-				BoxSlot->SetPadding(FMargin(MemberIndent + 8.0f, 0.0f, 0.0f, 0.0f));
-			}
-			else if (UScrollBoxSlot* ScrollSlot = Cast<UScrollBoxSlot>(EmptySlot))
-			{
-				ScrollSlot->SetPadding(FMargin(MemberIndent + 8.0f, 0.0f, 0.0f, 0.0f));
-			}
-		}
+			*WidgetTree, FText::FromString(TEXT("Empty")), FMT2UIStyle::TextPixels, ETextJustify::Left);
+		// In line with the name of its group.
+		AddRow(Empty, FMargin(20.0f, 1.0f, 0.0f, 0.0f));
 		return;
 	}
 
@@ -363,11 +376,10 @@ void UMT2MessengerWidget::BuildGroup(
 		{
 			Lamp->SetAtlas(Atlas, Friend.bOnline ? FMT2AtlasRect(359, 135, 15, 16) : FMT2AtlasRect(344, 135, 15, 16));
 		}
-		Lamp->SetDesiredSizeOverride(LampSize);
 		if (UHorizontalBoxSlot* LampSlot = RowBox->AddChildToHorizontalBox(Lamp))
 		{
-			LampSlot->SetPadding(FMargin(MemberIndent, 0.0f, 6.0f, 0.0f));
-			LampSlot->SetVerticalAlignment(VAlign_Center);
+			LampSlot->SetPadding(FMargin(MemberIndent, 0.0f, 5.0f, 0.0f));
+			LampSlot->SetVerticalAlignment(VAlign_Top);
 		}
 
 		FString RowText = Friend.CharacterName;
@@ -376,17 +388,17 @@ void UMT2MessengerWidget::BuildGroup(
 			RowText += FString::Printf(TEXT("  [%d]"), Friend.UnreadCount);
 		}
 		UTextBlock* Label = FMT2UIStyle::Label(
-			*WidgetTree, FText::FromString(RowText), RowFontSize, ETextJustify::Left);
-		Label->SetColorAndOpacity(FSlateColor(Friend.bOnline ? OnlineColor : OfflineColor));
+			*WidgetTree, FText::FromString(RowText), FMT2UIStyle::TextPixels, ETextJustify::Left);
 		if (UHorizontalBoxSlot* LabelSlot = RowBox->AddChildToHorizontalBox(Label))
 		{
 			LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-			LabelSlot->SetVerticalAlignment(VAlign_Center);
+			LabelSlot->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 0.0f));
+			LabelSlot->SetVerticalAlignment(VAlign_Top);
 		}
 
 		FriendButtons.Add(Row);
 		FriendButtonIds.Add(Friend.CharacterId);
-		FriendsBox->AddChild(Row);
+		AddRow(Row);
 	}
 }
 

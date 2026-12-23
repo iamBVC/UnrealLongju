@@ -17,6 +17,7 @@ class AMT2Party;
 class AMT2PlayerState;
 class UMT2PartyMemberWidget;
 class UButton;
+class UPanelWidget;
 class UVerticalBox;
 
 UCLASS()
@@ -43,10 +44,15 @@ private:
 	UFUNCTION() void HandleMembershipChanged(bool bInParty);
 	UFUNCTION() void HandleDisbandClicked();
 	UFUNCTION() void HandleLeaveClicked();
+	UFUNCTION() void HandleMenuClicked();
+	void PlaceMenu(int32 MemberCount);
 
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UVerticalBox> MemberList;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> DisbandButton;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> LeavePartyButton;
+	// Opens the menu under the list, as the button of uiparty.py.
+	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UButton> PartyMenuButton;
+	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UPanelWidget> PartyMenu;
 	UPROPERTY(EditDefaultsOnly, Category = "Party")
 	TSoftClassPtr<UMT2PartyMemberWidget> MemberWidgetClass;
 	UPROPERTY(Transient)

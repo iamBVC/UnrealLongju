@@ -29,7 +29,8 @@ public:
 	FMT2TitleBarCloseSignature OnCloseClicked;
 
 	UFUNCTION(BlueprintCallable, Category = "Title Bar")
-	void InitializeTitleBar(float InWidth, const FText& InTitle);
+	// The scripts place the titles of some windows a pixel higher or lower.
+	void InitializeTitleBar(float InWidth, const FText& InTitle, float InTextOffset = 0.0f);
 
 protected:
 	virtual void NativeConstruct() override;

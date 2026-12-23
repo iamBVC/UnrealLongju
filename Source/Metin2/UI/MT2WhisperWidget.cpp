@@ -151,7 +151,7 @@ void UMT2WhisperWidget::BuildChatLog()
 			: FString::Printf(TEXT("You : %s"), *Message.Body);
 
 		UTextBlock* Label = FMT2UIStyle::Label(
-			*WidgetTree, FText::FromString(Line), LineFontSize, ETextJustify::Left);
+			*WidgetTree, FText::FromString(Line), FMT2UIStyle::TextPixels, ETextJustify::Left);
 		Label->SetColorAndOpacity(FSlateColor(bFromCompanion ? CompanionLineColor : OwnLineColor));
 		Label->SetAutoWrapText(true);
 		ChatLogBox->AddChild(Label);
@@ -161,7 +161,7 @@ void UMT2WhisperWidget::BuildChatLog()
 		{
 			UTextBlock* Notice = FMT2UIStyle::Label(*WidgetTree,
 				FText::FromString(TEXT("This message was sent while you were offline.")),
-				LineFontSize - 1, ETextJustify::Left);
+				FMT2UIStyle::TextPixels, ETextJustify::Left);
 			Notice->SetColorAndOpacity(FSlateColor(OfflineNoticeColor));
 			Notice->SetAutoWrapText(true);
 			ChatLogBox->AddChild(Notice);

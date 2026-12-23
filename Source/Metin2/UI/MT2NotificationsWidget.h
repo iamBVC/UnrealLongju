@@ -53,8 +53,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Notifications|Style")
 	float EntryWidth = 72.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Notifications|Style")
-	int32 LabelFontSize = 8;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Notifications|Style")
 	FLinearColor QuestLabelColor = FLinearColor(1.0f, 0.85f, 0.45f);

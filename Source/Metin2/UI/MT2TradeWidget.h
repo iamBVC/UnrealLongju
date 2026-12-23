@@ -38,13 +38,13 @@ private:
 	TArray<UMT2InventorySlotWidget*> OwnSlots() const;
 	TArray<UMT2InventorySlotWidget*> PartnerSlots() const;
 
-	UPROPERTY(meta=(BindWidget)) TObjectPtr<UTextBlock> OwnNameText;
-	UPROPERTY(meta=(BindWidget)) TObjectPtr<UTextBlock> PartnerNameText;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<class UMT2TitleBarWidget> TitleBarWidget;
+	// The lamps that show who has accepted.
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<class UMT2AtlasImage> OwnAcceptLight;
+	UPROPERTY(meta=(BindWidgetOptional)) TObjectPtr<class UMT2AtlasImage> PartnerAcceptLight;
 	UPROPERTY(meta=(BindWidget)) TObjectPtr<UEditableTextBox> OwnYangInput;
 	UPROPERTY(meta=(BindWidget)) TObjectPtr<UTextBlock> PartnerYangText;
-	UPROPERTY(meta=(BindWidget)) TObjectPtr<UTextBlock> StatusText;
 	UPROPERTY(meta=(BindWidget)) TObjectPtr<UButton> AcceptButton;
-	UPROPERTY(meta=(BindWidget)) TObjectPtr<UButton> CancelButton;
 	UPROPERTY(meta=(BindWidget)) TObjectPtr<UMT2InventorySlotWidget> OwnSlot00;
 	UPROPERTY(meta=(BindWidget)) TObjectPtr<UMT2InventorySlotWidget> OwnSlot01;
 	UPROPERTY(meta=(BindWidget)) TObjectPtr<UMT2InventorySlotWidget> OwnSlot02;

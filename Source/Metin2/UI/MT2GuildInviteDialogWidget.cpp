@@ -31,7 +31,7 @@ UMT2GuildComponent* UMT2GuildInviteDialogWidget::ResolveGuild() const
 void UMT2GuildInviteDialogWidget::OpenInvite(const FString& InviterName, const FString& GuildName)
 {
 	MessageText->SetText(FText::Format(
-		NSLOCTEXT("MT2Guild", "Invite", "{0} invited you to join {1}."),
+		NSLOCTEXT("MT2Guild", "Invite", "{0} has invited you. Do you want to join the guild {1}?"),
 		FText::FromString(InviterName), FText::FromString(GuildName)));
 	SetVisibility(ESlateVisibility::Visible);
 }

@@ -17,6 +17,9 @@
 #include "Items/MT2ItemUtils.h"
 #include "Player/MT2PlayerState.h"
 #include "Trade/MT2TradeComponent.h"
+#include "UI/MT2TitleBarWidget.h"
+#include "UI/MT2UIStyle.h"
+#include "UI/MT2AtlasImage.h"
 #include "UI/MT2CursorCarrySubsystem.h"
 
 TArray<UMT2InventorySlotWidget*> UMT2TradeWidget::OwnSlots() const
@@ -95,7 +98,7 @@ void UMT2TradeWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 	AcceptButton->OnClicked.AddUniqueDynamic(this, &UMT2TradeWidget::HandleAccept);
-	CancelButton->OnClicked.AddUniqueDynamic(this, &UMT2TradeWidget::HandleCancel);
+	if (TitleBarWidget) { TitleBarWidget->OnCloseClicked.AddUniqueDynamic(this, &UMT2TradeWidget::HandleCancel); }
 	OwnYangInput->OnTextCommitted.AddUniqueDynamic(this, &UMT2TradeWidget::HandleYangCommitted);
 	for (int32 Index=0; Index<OwnSlots().Num(); ++Index)
 	{
@@ -135,13 +138,17 @@ void UMT2TradeWidget::RefreshTrade()
 	if (!Trade) { BoundTrade = ResolveTrade(); Trade = BoundTrade.Get(); }
 	SetVisibility(Trade && Trade->IsTrading() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	if (!Trade || !Trade->IsTrading()) return;
-	AMT2PlayerState* State = GetOwningPlayer()->GetPlayerState<AMT2PlayerState>();
-	OwnNameText->SetText(FText::FromString(State ? State->GetCharacterName() : TEXT("You")));
-	PartnerNameText->SetText(FText::FromString(Trade->GetPartnerName()));
-	OwnYangInput->SetText(FText::AsNumber(Trade->GetOwnYang()));
+	if (TitleBarWidget)
+	{
+		TitleBarWidget->InitializeTitleBar(266.0f, FText::Format(NSLOCTEXT("MT2Trade", "Title", "Trade with {0}"), FText::FromString(Trade->GetPartnerName())), -1.0f);
+	}
+	OwnYangInput->SetText(FMT2UIStyle::Number(Trade->GetOwnYang()));
 	OwnYangInput->SetIsReadOnly(Trade->IsLocked());
-	PartnerYangText->SetText(FText::Format(NSLOCTEXT("MT2Trade","PartnerYang","{0} Yang"), FText::AsNumber(Trade->GetPartnerYang())));
-	StatusText->SetText(Trade->HasAccepted() ? NSLOCTEXT("MT2Trade","Accepted","Accepted - waiting for partner") : FText::GetEmpty());
+	PartnerYangText->SetText(FMT2UIStyle::Number(Trade->GetPartnerYang()));
+	// accept_button_on.sub and accept_button_off.sub
+	auto Light = [](UMT2AtlasImage* Lamp, bool bOn) { if (Lamp) { Lamp->SetAtlasRegion(FMT2AtlasRect(bOn ? 484.0f : 464.0f, 295.0f, 20.0f, 20.0f)); } };
+	Light(OwnAcceptLight, Trade->HasAccepted());
+	Light(PartnerAcceptLight, Trade->HasPartnerAccepted());
 	AcceptButton->SetIsEnabled(!Trade->HasAccepted());
 	const TArray<FMT2TradeOfferEntry>& Own = Trade->GetOwnOffer(); const TArray<FMT2TradeOfferEntry>& Other = Trade->GetPartnerOffer();
 	RefreshOfferGrid(Own, OwnSlots());
@@ -158,6 +165,12 @@ void UMT2TradeWidget::HandleOwnSlotClicked(int32 Index, EMT2InventorySlotKind)
 	}
 }
 void UMT2TradeWidget::HandleOwnSlotRightClicked(int32 Index, EMT2InventorySlotKind) { if (BoundTrade.IsValid()) BoundTrade->ServerRemoveOfferSlot(Index); }
-void UMT2TradeWidget::HandleYangCommitted(const FText& Text, ETextCommit::Type) { if (BoundTrade.IsValid()) BoundTrade->ServerSetYang(FCString::Atoi64(*Text.ToString())); }
+void UMT2TradeWidget::HandleYangCommitted(const FText& Text, ETextCommit::Type) 
+{
+	// The field shows the points between the thousands.
+	FString Digits;
+	for (const TCHAR Character : Text.ToString()) { if (FChar::IsDigit(Character)) { Digits.AppendChar(Character); } }
+	if (BoundTrade.IsValid()) { BoundTrade->ServerSetYang(FCString::Atoi64(*Digits)); }
+}
 void UMT2TradeWidget::HandleAccept() { if (BoundTrade.IsValid()) BoundTrade->ServerAccept(); }
 void UMT2TradeWidget::HandleCancel() { if (BoundTrade.IsValid()) BoundTrade->ServerCancel(); }

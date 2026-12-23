@@ -10,10 +10,10 @@
 #pragma once
 
 #include "Blueprint/UserWidget.h"
+#include "UI/MT2UIStyle.h"
 #include "CoreMinimal.h"
 #include "MT2SkillTooltipWidget.generated.h"
 
-class UBorder;
 class UMT2SkillDefinition;
 class UVerticalBox;
 
@@ -33,13 +33,13 @@ protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 
 private:
-	void AddLine(const FString& Text, const FLinearColor& Color, int32 FontSize = 9);
+	void AddLine(const FString& Text, const FLinearColor& Color, int32 Pixels = FMT2UIStyle::TextPixels);
+	void AddSpace();
 	void AppendLevelLimit(const UMT2SkillDefinition* Definition);
 	// One level's worth of lines (affects, duration, cooldown, cost), lit for the current level and
 	// greyed for the next-level preview.
 	void AppendLevelBlock(const UMT2SkillDefinition* Definition, int32 Level, const FLinearColor& Color);
 	void AppendRequirements(const UMT2SkillDefinition* Definition);
 
-	UPROPERTY(Transient) TObjectPtr<UBorder> RootBorder;
 	UPROPERTY(Transient) TObjectPtr<UVerticalBox> LinesBox;
 };

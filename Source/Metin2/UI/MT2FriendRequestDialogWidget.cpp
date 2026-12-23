@@ -27,7 +27,7 @@ void UMT2FriendRequestDialogWidget::OpenRequest(
 {
 	PendingRequesterId = RequesterId;
 	MessageText->SetText(FText::FromString(
-		FString::Printf(TEXT("%s sent you a friend request"), *RequesterName)));
+		FString::Printf(TEXT("%s added you as a friend. Accept?"), *RequesterName)));
 	SetVisibility(ESlateVisibility::Visible);
 }
 

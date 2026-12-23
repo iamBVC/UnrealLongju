@@ -9,8 +9,9 @@
 
 #include "UI/MT2SkillTooltipWidget.h"
 
+#include "Components/Spacer.h"
+
 #include "Blueprint/WidgetTree.h"
-#include "Components/Border.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -20,30 +21,36 @@
 #include "Skills/MT2SkillDefinition.h"
 #include "Skills/MT2SkillFormula.h"
 #include "Skills/MT2SkillTypes.h"
+#include "UI/MT2UIStyle.h"
 
 namespace
 {
-	const FLinearColor TitleColor(1.0f, 0.89f, 0.42f);
-	const FLinearColor BodyColor(0.85f, 0.85f, 0.85f);
-	// uitooltip.py ENABLE_COLOR / DISABLE_COLOR: the reached level is lit, the next one greyed.
-	const FLinearColor StatColor(0.6f, 0.85f, 1.0f);
-	const FLinearColor NextLevelColor(0.45f, 0.45f, 0.45f);
-	const FLinearColor CostColor(0.7f, 0.7f, 0.55f);
-	const FLinearColor NegativeColor(0.85f, 0.3f, 0.3f);
-	const FLinearColor RequirementColor(0.66f, 0.66f, 0.85f);
+	FLinearColor Shade(float Red, float Green, float Blue)
+	{
+		return FLinearColor::FromSRGBColor(FLinearColor(Red, Green, Blue).ToFColor(false));
+	}
+
+	// Colours of uitooltip.py.
+	const FLinearColor TitleColor = Shade(0.9490f, 0.9058f, 0.7568f);
+	const FLinearColor BodyColor = Shade(0.7607f, 0.7607f, 0.7607f);
+	const FLinearColor StatColor = BodyColor;
+	const FLinearColor NegativeColor = Shade(0.9f, 0.4745f, 0.4627f);
+	const FLinearColor NextLevelColor = NegativeColor;
+	const FLinearColor RequirementColor = FLinearColor::FromSRGBColor(FColor(0x8E, 0xC2, 0x92));
+	constexpr float TooltipWidth = 200.0f;
 
 	// uitooltip.py AFFECT_NAME_DICT: the POINT_ON name -> the label the old tooltip prints.
 	// "HP" is the attack line - negative HP polys are damage, positive ones are a heal.
 	const TCHAR* GetAffectLabel(const FString& PointOnName, bool bHeal)
 	{
-		if (PointOnName == TEXT("HP")) return bHeal ? TEXT("Heal: ") : TEXT("Attack Power: ");
-		if (PointOnName == TEXT("ATT_GRADE")) return TEXT("Attack Value: ");
+		if (PointOnName == TEXT("HP")) return bHeal ? TEXT("Restore HP: ") : TEXT("Attack Value: ");
+		if (PointOnName == TEXT("ATT_GRADE")) return TEXT("Attack Value: +");
 		if (PointOnName == TEXT("DEF_GRADE")) return TEXT("Defence: ");
-		if (PointOnName == TEXT("ATT_SPEED")) return TEXT("Attack Speed: ");
-		if (PointOnName == TEXT("MOV_SPEED")) return TEXT("Movement Speed: ");
-		if (PointOnName == TEXT("DODGE")) return TEXT("Evasion Chance: ");
-		if (PointOnName == TEXT("RESIST_NORMAL")) return TEXT("Melee Resistance: ");
-		if (PointOnName == TEXT("REFLECT_MELEE")) return TEXT("Melee Reflection: ");
+		if (PointOnName == TEXT("ATT_SPEED")) return TEXT("Attack Speed: +");
+		if (PointOnName == TEXT("MOV_SPEED")) return TEXT("Moving Speed: +");
+		if (PointOnName == TEXT("DODGE")) return TEXT("Opponent Attack Value: -");
+		if (PointOnName == TEXT("RESIST_NORMAL")) return TEXT("Resistance against Body Damage: ");
+		if (PointOnName == TEXT("REFLECT_MELEE")) return TEXT("Chance to reflect close combat attack: ");
 		return nullptr;
 	}
 
@@ -59,31 +66,27 @@ TSharedRef<SWidget> UMT2SkillTooltipWidget::RebuildWidget()
 {
 	if (WidgetTree && !WidgetTree->RootWidget)
 	{
-		RootBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("TooltipBorder"));
-		RootBorder->SetBrushColor(FLinearColor(0.02f, 0.02f, 0.03f, 0.92f));
-		RootBorder->SetPadding(FMargin(8.0f, 6.0f));
 		LinesBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("TooltipLines"));
-		RootBorder->SetContent(LinesBox);
-		WidgetTree->RootWidget = RootBorder;
+		WidgetTree->RootWidget = FMT2UIStyle::TooltipBoard(*WidgetTree, LinesBox, TooltipWidth);
 	}
 	return Super::RebuildWidget();
 }
 
-void UMT2SkillTooltipWidget::AddLine(const FString& Text, const FLinearColor& Color, int32 FontSize)
+void UMT2SkillTooltipWidget::AddLine(const FString& Text, const FLinearColor& Color, int32 Pixels)
 {
 	UTextBlock* Line = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Line->SetText(FText::FromString(Text));
-	FSlateFontInfo Font = Line->GetFont();
-	Font.Size = FontSize;
-	Line->SetFont(Font);
+	Line->SetFont(FMT2UIStyle::Font(Pixels));
 	Line->SetColorAndOpacity(FSlateColor(Color));
-	Line->SetAutoWrapText(true);
-	if (UVerticalBoxSlot* LineSlot = LinesBox->AddChildToVerticalBox(Line))
-	{
-		LineSlot->SetPadding(FMargin(0.0f, 1.0f));
-	}
-	// Old tooltips are ~200px wide; wrapping keeps long descriptions in shape.
-	Line->SetWrapTextAt(220.0f);
+	Line->SetWrapTextAt(TooltipWidth - 16.0f);
+	FMT2UIStyle::AddTooltipLine(LinesBox, Line);
+}
+
+void UMT2SkillTooltipWidget::AddSpace()
+{
+	USpacer* Spacer = WidgetTree->ConstructWidget<USpacer>();
+	Spacer->SetSize(FVector2D(1.0f, 5.0f));
+	LinesBox->AddChildToVerticalBox(Spacer);
 }
 
 void UMT2SkillTooltipWidget::SetSkill(const UMT2SkillDefinition* Definition, int32 SkillLevel)
@@ -101,29 +104,32 @@ void UMT2SkillTooltipWidget::SetSkill(const UMT2SkillDefinition* Definition, int
 	const EMT2SkillMastery Mastery = MT2SkillMastery::FromLevel(SkillLevel);
 	const int32 Grade = FMath::Min(static_cast<int32>(Mastery), 2);
 	const FString Name = Definition->GetGradeDisplayName(static_cast<EMT2SkillMastery>(Grade)).ToString();
-	AddLine(Name.IsEmpty() ? Definition->InternalName : Name, TitleColor, 11);
+	AddLine(Name.IsEmpty() ? Definition->InternalName : Name, TitleColor);
 
 	AppendLevelLimit(Definition);
 
 	if (!Definition->Description.IsEmpty())
 	{
+		AddSpace();
 		AddLine(Definition->Description.ToString(), BodyColor);
 	}
 
 	// Current level.
 	if (SkillLevel > 0)
 	{
+		AddSpace();
 		const bool bMaxed = SkillLevel >= Definition->GetLearnableMaxLevel();
 		AddLine(bMaxed
-			? FString::Printf(TEXT("Level: %d (Master)"), SkillLevel)
-			: FString::Printf(TEXT("Level: %d"), SkillLevel), BodyColor);
+			? FString::Printf(TEXT("Current Level: %d (Master)"), SkillLevel)
+			: FString::Printf(TEXT("Current Level: %d"), SkillLevel), BodyColor);
 		AppendLevelBlock(Definition, SkillLevel, StatColor);
 	}
 
 	// Next level, greyed - the old tooltip always previews what one more point buys.
 	if (SkillLevel < Definition->GetLearnableMaxLevel())
 	{
-		AddLine(FString::Printf(TEXT("Next level: %d/%d"),
+		AddSpace();
+		AddLine(FString::Printf(TEXT("Next Level: %d (Max. %d)"),
 			SkillLevel + 1, Definition->GetLearnableMaxLevel()), NextLevelColor);
 		AppendLevelBlock(Definition, SkillLevel + 1, NextLevelColor);
 	}
@@ -140,7 +146,8 @@ void UMT2SkillTooltipWidget::AppendLevelLimit(const UMT2SkillDefinition* Definit
 	const AMT2PlayerState* State = GetOwningPlayerState<AMT2PlayerState>();
 	const int32 PlayerLevel = State ? State->GetCharacterLevel() : 0;
 	// Old tooltip paints an unmet requirement red.
-	AddLine(FString::Printf(TEXT("Required level: %d"), Definition->LevelLimit),
+	AddSpace();
+	AddLine(FString::Printf(TEXT("From Level: %d"), Definition->LevelLimit),
 		PlayerLevel < Definition->LevelLimit ? NegativeColor : BodyColor);
 }
 
@@ -206,21 +213,21 @@ void UMT2SkillTooltipWidget::AppendLevelBlock(
 		const float Duration = Apply.DurationByLevel.GetRichCurveConst()->Eval(Level);
 		if (Duration > 0.0f)
 		{
-			AddLine(FString::Printf(TEXT("Duration: %.0fs"), Duration), Color);
+			AddLine(FString::Printf(TEXT("Duration: %.0f Sek."), Duration), Color);
 		}
 	}
 
 	const float Cooldown = Definition->CooldownByLevel.GetRichCurveConst()->Eval(Level);
 	if (Cooldown > 0.0f)
 	{
-		AddLine(FString::Printf(TEXT("Cooldown: %.0fs"), Cooldown), Color);
+		AddLine(FString::Printf(TEXT("Recharge: %.0f"), Cooldown), Color);
 	}
 	const float SPCost = Definition->SPCostByLevel.GetRichCurveConst()->Eval(Level);
 	if (SPCost > 0.0f)
 	{
 		// Old AppendNeedSP / AppendNeedHP: USE_HP_AS_COST skills spend HP instead.
 		AddLine(FString::Printf(TEXT("%s: %.0f"),
-			Definition->HasSkillFlag(EMT2SkillFlag::UseHPAsCost) ? TEXT("Required HP") : TEXT("Required SP"),
+			Definition->HasSkillFlag(EMT2SkillFlag::UseHPAsCost) ? TEXT("Needed HP") : TEXT("Needed SP"),
 			SPCost), Color);
 	}
 }

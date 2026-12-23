@@ -11,6 +11,7 @@
 #include "Config/MT2PathSettings.h"
 
 #include "Components/Button.h"
+#include "Components/CanvasPanelSlot.h"
 #include "Components/VerticalBox.h"
 #include "Party/MT2Party.h"
 #include "Player/MT2PlayerState.h"
@@ -35,6 +36,14 @@ void UMT2PartyPanelWidget::NativeConstruct()
 		this, &UMT2PartyPanelWidget::HandleDisbandClicked);
 	LeavePartyButton->OnClicked.AddUniqueDynamic(
 		this, &UMT2PartyPanelWidget::HandleLeaveClicked);
+	if (PartyMenuButton)
+	{
+		PartyMenuButton->OnClicked.AddUniqueDynamic(this, &UMT2PartyPanelWidget::HandleMenuClicked);
+	}
+	if (PartyMenu)
+	{
+		PartyMenu->SetVisibility(ESlateVisibility::Collapsed);
+	}
 	RefreshPartyBinding();
 	// BoundParty starts null, so a solo player does not enter the pointer-change branch above.
 	// Always perform the initial population/collapse explicitly.
@@ -148,6 +157,8 @@ void UMT2PartyPanelWidget::RebuildMembers()
 	LeavePartyButton->SetVisibility(bLocalLeader
 		? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
 
+	PlaceMenu(Members->Num());
+
 	TSet<FString> ActiveKeys;
 	for (const FMT2PartyMemberData& Member : *Members)
 	{
@@ -186,6 +197,27 @@ void UMT2PartyPanelWidget::RebuildMembers()
 	}
 	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	SetRenderOpacity(Members->Num() < 2 ? 0.0f : 1.0f);
+}
+
+void UMT2PartyPanelWidget::PlaceMenu(int32 MemberCount)
+{
+	// Rows of 36 pixels with 2 between them, then the menu button (20) and its board.
+	const float Top = MemberCount * 38.0f;
+	for (const TPair<UWidget*, float>& Entry : {TPair<UWidget*, float>(PartyMenuButton, Top), TPair<UWidget*, float>(PartyMenu, Top + 22.0f)})
+	{
+		if (UCanvasPanelSlot* EntrySlot = Entry.Key ? Cast<UCanvasPanelSlot>(Entry.Key->Slot) : nullptr)
+		{
+			EntrySlot->SetPosition(FVector2D(EntrySlot->GetPosition().X, Entry.Value));
+		}
+	}
+}
+
+void UMT2PartyPanelWidget::HandleMenuClicked()
+{
+	if (PartyMenu)
+	{
+		PartyMenu->SetVisibility(PartyMenu->IsVisible() ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+	}
 }
 
 void UMT2PartyPanelWidget::HandlePartyChanged(AMT2Party*, AMT2Party*)

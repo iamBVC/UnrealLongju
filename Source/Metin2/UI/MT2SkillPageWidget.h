@@ -67,7 +67,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> GroupButton1Text;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> GroupButton2Text;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> ActivePointsText;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> SupportPointsText;
 
 	// [skill 0..7][grade 0..2] - the 24 active cells of the old board.
 	UPROPERTY(Transient) TArray<TObjectPtr<UMT2SkillSlotWidget>> ActiveSlots;

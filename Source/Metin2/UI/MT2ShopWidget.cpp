@@ -8,6 +8,8 @@
 */
 
 #include "UI/MT2ShopWidget.h"
+
+#include "UI/MT2NumberText.h"
 #include "Config/MT2PathSettings.h"
 #include "Audio/MT2SoundPlaybackSubsystem.h"
 
@@ -41,42 +43,10 @@
 namespace
 {
 	const FMT2AtlasRegion ShopSlotBaseRegion(0.0f, 348.0f, 32.0f, 380.0f);
-	constexpr float ShopCellSize = 34.0f;
-	constexpr float ShopCellStride = 35.0f;
-	const FLinearColor ModeSelectedColor(1.0f, 0.89f, 0.42f);
-	const FLinearColor ModeIdleColor(0.7f, 0.7f, 0.7f);
-
-	// Public.dds middle_button_01/02/03 - the old shop dialog's Buy/Sell buttons (61x21).
-	const FMT2AtlasRegion MiddleButtonUp(194.0f, 142.0f, 255.0f, 163.0f);
-	const FMT2AtlasRegion MiddleButtonOver(88.0f, 181.0f, 149.0f, 202.0f);
-	const FMT2AtlasRegion MiddleButtonDown(149.0f, 181.0f, 210.0f, 202.0f);
-
-	UButton* MakeTextButton(UWidgetTree& Tree, const FText& Label, TObjectPtr<UTextBlock>& OutLabel)
-	{
-		UTexture2D* PublicTexture = FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_PublicAtlas")));
-		UButton* Button = FMT2UIStyle::AtlasButton(
-			Tree, PublicTexture, MiddleButtonUp, MiddleButtonOver, MiddleButtonDown);
-		OutLabel = FMT2UIStyle::Label(Tree, Label, 10);
-		Button->AddChild(OutLabel);
-		if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(OutLabel->Slot))
-		{
-			LabelSlot->SetHorizontalAlignment(HAlign_Center);
-			LabelSlot->SetVerticalAlignment(VAlign_Center);
-		}
-		return Button;
-	}
-}
-
-template <typename WidgetType>
-WidgetType* UMT2ShopWidget::CreateSharedWidget(const TCHAR* BlueprintPath)
-{
-	UClass* WidgetClass = LoadClass<WidgetType>(nullptr, BlueprintPath);
-	if (!WidgetClass)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[MT2Shop] Missing shared widget Blueprint %s"), BlueprintPath);
-		return nullptr;
-	}
-	return WidgetTree->ConstructWidget<WidgetType>(WidgetClass);
+	constexpr float ShopCellSize = 32.0f;
+	// uiscript/shopdialog.py with the two buttons.
+	const FVector2D ShopSize(184.0, 358.0);
+	const FVector2D ShopGrid(12.0, 34.0);
 }
 
 TSharedRef<SWidget> UMT2ShopWidget::RebuildWidget()
@@ -90,122 +60,58 @@ TSharedRef<SWidget> UMT2ShopWidget::RebuildWidget()
 		WidgetTree->RootWidget = RootCanvas;
 
 		UTexture2D* PublicTexture = FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_PublicAtlas")));
-
-		// The grid's real drawn width is (Columns-1) strides plus one full cell; the board adds an
-		// even margin on both sides so the grid and the buttons sit centered.
-		const float GridWidth = (Columns - 1) * ShopCellStride + ShopCellSize;
-		const float GridHeight = (Rows - 1) * ShopCellStride + ShopCellSize;
-		const float BoardWidth = GridWidth + 24.0f;
-		const float GridLeft = (BoardWidth - GridWidth) * 0.5f;
-		const float GridTop = TitleBarHeight + 12.0f;
-		// Buy/Sell row below the grid; the board ends just under it.
-		constexpr float ModeButtonWidth = 78.0f;
-		constexpr float ModeButtonHeight = 21.0f;
-		constexpr float ModeButtonGap = 10.0f;
-		const float ButtonsY = GridTop + GridHeight + 8.0f;
-		const float ButtonsLeft = (BoardWidth - (ModeButtonWidth * 2.0f + ModeButtonGap)) * 0.5f;
-		const float BoardHeight = ButtonsY + ModeButtonHeight + 12.0f;
-
-		// Same carved board + title bar the inventory and character windows use.
 		UCanvasPanel* Inner = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("ShopInner"));
-		BoardSlot = RootCanvas->AddChildToCanvas(Inner);
-		BoardSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-		BoardSlot->SetAlignment(FVector2D(0.5, 0.5));
-		BoardSlot->SetSize(FVector2D(BoardWidth, BoardHeight));
-
-		BoardWidget = CreateSharedWidget<UMT2BoardWidget>(UMT2PathSettings::Path(TEXT("UI_MT2Board")));
-		if (BoardWidget)
+		// uiShop.py: beside the inventory, near the upper side of the screen.
+		BoardSlot = FMT2UIStyle::Place(RootCanvas, Inner, FVector2D(-400.0, 10.0), ShopSize, FAnchors(1.0f, 0.0f));
+		if (UWidget* Board = FMT2UIStyle::Board(*WidgetTree))
 		{
-			if (UCanvasPanelSlot* BoardBackSlot = FMT2UIStyle::Place(
-				Inner, BoardWidget, FVector2D::ZeroVector, FVector2D(BoardWidth, BoardHeight)))
-			{
-				BoardBackSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
-				BoardBackSlot->SetOffsets(FMargin(0.0f));
-				BoardBackSlot->SetZOrder(-10);
-			}
+			FMT2UIStyle::Place(Inner, Board, FVector2D::ZeroVector, ShopSize);
 		}
-
-		TitleBarWidget = CreateSharedWidget<UMT2TitleBarWidget>(UMT2PathSettings::Path(TEXT("UI_MT2TitleBar")));
-		if (TitleBarWidget)
+		if (UMT2TitleBarWidget* TitleBar = FMT2UIStyle::TitleBar(*WidgetTree, NSLOCTEXT("MT2Shop", "Title", "Shop")))
 		{
-			TitleBarWidget->InitializeTitleBar(BoardWidth - 16.0f, FText::FromString(TEXT("Shop")));
-			TitleBarWidget->OnCloseClicked.AddUniqueDynamic(this, &UMT2ShopWidget::HandleCloseClicked);
-			FMT2UIStyle::Place(Inner, TitleBarWidget, FVector2D(8.0, 6.0),
-				FVector2D(BoardWidth - 16.0f, TitleBarHeight));
+			TitleBar->OnCloseClicked.AddUniqueDynamic(this, &UMT2ShopWidget::HandleCloseClicked);
+			FMT2UIStyle::Place(Inner, TitleBar, FVector2D(8.0, 8.0), FVector2D(169.0, 23.0));
 		}
 
 		// Item grid.
 		for (int32 Index = 0; Index < Columns * Rows; ++Index)
 		{
-			const int32 Column = Index % Columns;
-			const int32 Row = Index / Columns;
-			const FVector2D CellPos(GridLeft + Column * ShopCellStride, GridTop + Row * ShopCellStride);
-
-			UMT2AtlasImage* Background = WidgetTree->ConstructWidget<UMT2AtlasImage>(UMT2AtlasImage::StaticClass());
-			Background->SetAtlas(PublicTexture, FMT2AtlasRect(
-				ShopSlotBaseRegion.Left, ShopSlotBaseRegion.Top,
-				ShopSlotBaseRegion.Size().X, ShopSlotBaseRegion.Size().Y));
+			const FVector2D CellPos = ShopGrid + FVector2D(Index % Columns, Index / Columns) * ShopCellSize;
+			UImage* Background = FMT2UIStyle::AtlasImage(*WidgetTree, PublicTexture, ShopSlotBaseRegion);
 			// Never hit-testable: only the item icons carry hover/tooltips, so a tall item's icon is
 			// hoverable over its whole height instead of just its top cell.
 			Background->SetVisibility(ESlateVisibility::HitTestInvisible);
-			FMT2UIStyle::Place(Inner, Background, CellPos, FVector2D(ShopCellSize, ShopCellSize));
+			FMT2UIStyle::Place(Inner, Background, CellPos, FVector2D(ShopCellSize));
 
 			// Visible (hit-testable) so hovering the ICON - not the empty slot - shows the tooltip.
 			// UImage doesn't handle mouse buttons, so clicks still bubble up to this widget.
 			UImage* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
 			Icon->SetVisibility(ESlateVisibility::Hidden);
-			if (UCanvasPanelSlot* IconSlot = FMT2UIStyle::Place(Inner, Icon,
-				CellPos + FVector2D(1.0, 1.0), FVector2D(ShopCellSize - 2.0, ShopCellSize - 2.0)))
-			{
-				IconSlot->SetZOrder(10);
-			}
+			FMT2UIStyle::Place(Inner, Icon, CellPos, FVector2D(ShopCellSize))->SetZOrder(10);
 			SlotIcons.Add(Icon);
 
-			UTextBlock* Count = FMT2UIStyle::Label(*WidgetTree, FText::GetEmpty(), 8, ETextJustify::Right);
-			Count->SetShadowOffset(FVector2D(1.0));
-			if (UCanvasPanelSlot* CountSlot = FMT2UIStyle::Place(Inner, Count,
-				CellPos + FVector2D(0.0, ShopCellSize - 12.0), FVector2D(ShopCellSize - 2.0, 10.0)))
-			{
-				CountSlot->SetZOrder(11);
-			}
+			UMT2NumberText* Count = WidgetTree->ConstructWidget<UMT2NumberText>();
+			Count->SetVisibility(ESlateVisibility::HitTestInvisible);
+			UCanvasPanelSlot* CountSlot = FMT2UIStyle::Place(Inner, Count,
+				CellPos + FVector2D(ShopCellSize - 4.0, ShopCellSize - 10.0), FVector2D::ZeroVector, FAnchors(0.0f), FVector2D(1.0, 0.0));
+			CountSlot->SetAutoSize(true);
+			CountSlot->SetZOrder(11);
 			SlotCounts.Add(Count);
-
 		}
 
-		// Buy / Sell mode buttons, centered under the grid.
-		BuyModeButton = MakeTextButton(*WidgetTree, FText::FromString(TEXT("Buy")), BuyModeText);
+		BuyModeButton = FMT2UIStyle::MiddleButton(*WidgetTree, FText::FromString(TEXT("Buy")));
 		BuyModeButton->OnClicked.AddUniqueDynamic(this, &UMT2ShopWidget::HandleBuyModeClicked);
-		FMT2UIStyle::Place(Inner, BuyModeButton, FVector2D(ButtonsLeft, ButtonsY),
-			FVector2D(ModeButtonWidth, ModeButtonHeight));
-		SellModeButton = MakeTextButton(*WidgetTree, FText::FromString(TEXT("Sell")), SellModeText);
+		FMT2UIStyle::Place(Inner, BuyModeButton, FVector2D(21.0, 325.0), FVector2D(61.0, 21.0));
+		SellModeButton = FMT2UIStyle::MiddleButton(*WidgetTree, FText::FromString(TEXT("Sell")));
 		SellModeButton->OnClicked.AddUniqueDynamic(this, &UMT2ShopWidget::HandleSellModeClicked);
-		FMT2UIStyle::Place(Inner, SellModeButton,
-			FVector2D(ButtonsLeft + ModeButtonWidth + ModeButtonGap, ButtonsY),
-			FVector2D(ModeButtonWidth, ModeButtonHeight));
+		FMT2UIStyle::Place(Inner, SellModeButton, FVector2D(104.0, 325.0), FVector2D(61.0, 21.0));
 
-		// Sell-confirmation popup (hidden until a sell is requested).
-		SellConfirmPanel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("SellConfirm"));
-		SellConfirmPanel->SetBrushColor(FLinearColor(0.05f, 0.05f, 0.06f, 0.98f));
-		SellConfirmPanel->SetPadding(FMargin(10.0f));
-		SellConfirmPanel->SetVisibility(ESlateVisibility::Collapsed);
-		if (UCanvasPanelSlot* ConfirmSlot = RootCanvas->AddChildToCanvas(SellConfirmPanel))
-		{
-			ConfirmSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-			ConfirmSlot->SetAlignment(FVector2D(0.5, 0.5));
-			ConfirmSlot->SetAutoSize(true);
-			ConfirmSlot->SetZOrder(100);
-		}
-		UCanvasPanel* ConfirmInner = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
-		SellConfirmPanel->SetContent(ConfirmInner);
-		SellConfirmText = FMT2UIStyle::Label(*WidgetTree, FText::GetEmpty(), 10, ETextJustify::Center);
-		FMT2UIStyle::Place(ConfirmInner, SellConfirmText, FVector2D(0.0, 0.0), FVector2D(220.0, 34.0));
-		TObjectPtr<UTextBlock> YesLabel, NoLabel;
-		UButton* YesButton = MakeTextButton(*WidgetTree, FText::FromString(TEXT("Yes")), YesLabel);
-		YesButton->OnClicked.AddUniqueDynamic(this, &UMT2ShopWidget::HandleSellConfirmYes);
-		FMT2UIStyle::Place(ConfirmInner, YesButton, FVector2D(20.0, 40.0), FVector2D(80.0, 24.0));
-		UButton* NoButton = MakeTextButton(*WidgetTree, FText::FromString(TEXT("No")), NoLabel);
-		NoButton->OnClicked.AddUniqueDynamic(this, &UMT2ShopWidget::HandleSellConfirmNo);
-		FMT2UIStyle::Place(ConfirmInner, NoButton, FVector2D(120.0, 40.0), FVector2D(80.0, 24.0));
+		// Shown when a sale is requested.
+		const FMT2Question Question = FMT2UIStyle::Question(*WidgetTree, RootCanvas);
+		SellConfirmPanel = Question.Panel;
+		SellConfirmText = Question.Message;
+		Question.Yes->OnClicked.AddUniqueDynamic(this, &UMT2ShopWidget::HandleSellConfirmYes);
+		Question.No->OnClicked.AddUniqueDynamic(this, &UMT2ShopWidget::HandleSellConfirmNo);
 
 		SetVisibility(ESlateVisibility::Collapsed);
 		SetIsFocusable(true);
@@ -274,14 +180,8 @@ void UMT2ShopWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 
 void UMT2ShopWidget::RefreshModeButtons()
 {
-	if (BuyModeText)
-	{
-		BuyModeText->SetColorAndOpacity(FSlateColor(ShopMode == EMT2ShopMode::Buy ? ModeSelectedColor : ModeIdleColor));
-	}
-	if (SellModeText)
-	{
-		SellModeText->SetColorAndOpacity(FSlateColor(ShopMode == EMT2ShopMode::Sell ? ModeSelectedColor : ModeIdleColor));
-	}
+	FMT2UIStyle::HoldButton(BuyModeButton, ShopMode == EMT2ShopMode::Buy);
+	FMT2UIStyle::HoldButton(SellModeButton, ShopMode == EMT2ShopMode::Sell);
 }
 
 void UMT2ShopWidget::RefreshEntries()
@@ -292,12 +192,6 @@ void UMT2ShopWidget::RefreshEntries()
 	{
 		return;
 	}
-	if (TitleBarWidget)
-	{
-		TitleBarWidget->InitializeTitleBar(
-			Columns * ShopCellStride + 8.0f, FText::FromString(Npc->GetMobDisplayName()));
-	}
-
 	UGameInstance* GameInstance = GetGameInstance();
 	UMT2VnumRegistrySubsystem* Registry = GameInstance
 		? GameInstance->GetSubsystem<UMT2VnumRegistrySubsystem>() : nullptr;
@@ -317,7 +211,7 @@ void UMT2ShopWidget::RefreshEntries()
 		// Reset to a single cell; a taller item below would otherwise leave a stale hover area.
 		if (UCanvasPanelSlot* IconSlot = Cast<UCanvasPanelSlot>(SlotIcons[Cell]->Slot))
 		{
-			IconSlot->SetSize(FVector2D(ShopCellSize - 2.0, ShopCellSize - 2.0));
+			IconSlot->SetSize(FVector2D(ShopCellSize));
 		}
 	}
 
@@ -366,10 +260,9 @@ void UMT2ShopWidget::RefreshEntries()
 		}
 		if (UCanvasPanelSlot* IconSlot = Cast<UCanvasPanelSlot>(SlotIcons[TopCell]->Slot))
 		{
-			const float IconHeight = (ShopCellSize - 2.0f) + ShopCellStride * (SizeCells - 1);
-			IconSlot->SetSize(FVector2D(ShopCellSize - 2.0, IconHeight));
+			IconSlot->SetSize(FVector2D(ShopCellSize, ShopCellSize * SizeCells));
 		}
-		SlotCounts[TopCell]->SetText(Entry.Count > 1 ? FText::AsNumber(Entry.Count) : FText::GetEmpty());
+		SlotCounts[TopCell]->SetText(Entry.Count > 1 ? FText::FromString(FString::FromInt(Entry.Count)) : FText::GetEmpty());
 	}
 }
 
@@ -407,8 +300,9 @@ void UMT2ShopWidget::RequestSellFromInventory(int32 InventorySlot, int32 Vnum, i
 	PendingSellCount = FMath::Max(Count, 1);
 	if (SellConfirmText)
 	{
-		SellConfirmText->SetText(FText::FromString(
-			FString::Printf(TEXT("Sell %s for %lld Yang?"), *Name, Payout)));
+		const FString Goods = PendingSellCount > 1 ? FString::Printf(TEXT("%s %d"), *Name, PendingSellCount) : Name;
+		SellConfirmText->SetText(FText::FromString(FString::Printf(
+			TEXT("Do you want to sell %s for %s?"), *Goods, *FMT2UIStyle::Money(Payout).ToString())));
 	}
 	SetSellConfirmVisible(true);
 }
@@ -489,12 +383,11 @@ FReply UMT2ShopWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, cons
 	// Left-click on the title bar starts dragging the window.
 	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton && BoardSlot)
 	{
-		const FVector2D BoardLocal = BoardSlot->GetPosition();
-		// Board is centered; convert the mouse to viewport space and test the title band.
+		// The board hangs from the upper right corner of the screen.
 		const FVector2D Local = InGeometry.AbsoluteToLocal(InMouseEvent.GetScreenSpacePosition());
-		const FVector2D BoardTopLeft = InGeometry.GetLocalSize() * 0.5f + BoardLocal - BoardSlot->GetSize() * 0.5f;
+		const FVector2D BoardTopLeft = FVector2D(InGeometry.GetLocalSize().X, 0.0) + BoardSlot->GetPosition();
 		const FVector2D InBoard = Local - BoardTopLeft;
-		if (InBoard.X >= 0 && InBoard.X <= BoardSlot->GetSize().X && InBoard.Y >= 0 && InBoard.Y <= TitleBarHeight)
+		if (InBoard.X >= 0 && InBoard.X <= BoardSlot->GetSize().X && InBoard.Y >= 0 && InBoard.Y <= TitleBarBottom)
 		{
 			bDragging = true;
 			DragStartMouse = InMouseEvent.GetScreenSpacePosition();

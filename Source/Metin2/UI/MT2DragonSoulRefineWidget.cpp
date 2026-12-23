@@ -53,6 +53,9 @@ UMT2DragonSoulRefineWidget::UMT2DragonSoulRefineWidget(const FObjectInitializer&
 	Title = LOCTEXT("Title", "Refinement Window");
 	BackgroundArt = TEXT("dragon_soul_refine_bg");
 	StartPosition = FVector2D(-190.0, 0.0);
+	TitlePosition = FVector2D(5.0, 7.0);
+	TitleWidth = 275.0f;
+	TitleTextOffset = 1.0f;
 }
 
 void UMT2DragonSoulRefineWidget::BuildContent()
@@ -72,7 +75,7 @@ void UMT2DragonSoulRefineWidget::BuildContent()
 	KindButtons[0]->OnClicked.AddUniqueDynamic(this, &UMT2DragonSoulRefineWidget::HandleGrade);
 	KindButtons[1]->OnClicked.AddUniqueDynamic(this, &UMT2DragonSoulRefineWidget::HandleStep);
 	KindButtons[2]->OnClicked.AddUniqueDynamic(this, &UMT2DragonSoulRefineWidget::HandleStrength);
-	FeeText = AddLabel(FVector2D(102.0, 178.0), FVector2D(150.0, 16.0), ETextJustify::Right);
+	FeeText = AddLabel(FVector2D(102.0, 181.0), FVector2D(150.0, 16.0), ETextJustify::Right);
 	RefineButton = AddButton(TEXT("l_button01"), TEXT("l_button02"), TEXT("l_button03"), FVector2D(188.0, 200.0), LOCTEXT("Refine", "Refine"));
 	RefineButton->OnClicked.AddUniqueDynamic(this, &UMT2DragonSoulRefineWidget::HandleRefine);
 }

@@ -50,13 +50,10 @@ private:
 	bool bInteractionLocked = false;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UHorizontalBox> ComparisonBox;
+	TObjectPtr<UHorizontalBox> ResultBox;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UVerticalBox> RequirementsBox;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UHorizontalBox> MaterialsBox;
+	TObjectPtr<UVerticalBox> MaterialsBox;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> CostText;

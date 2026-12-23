@@ -19,7 +19,7 @@ TSharedRef<SWidget> UMT2PrivateShopSignWidget::RebuildWidget()
 {
 	if (WidgetTree && !WidgetTree->RootWidget)
 	{
-		SignText = FMT2UIStyle::Label(*WidgetTree, FText::GetEmpty(), 9);
+		SignText = FMT2UIStyle::Label(*WidgetTree, FText::GetEmpty());
 		WidgetTree->RootWidget = FMT2UIStyle::ThinBoard(*WidgetTree, SignText, FMargin(10.0f, 3.0f));
 		SetVisibility(ESlateVisibility::Visible);
 	}

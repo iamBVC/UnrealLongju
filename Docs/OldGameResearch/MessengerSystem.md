@@ -75,6 +75,7 @@ Companion GM presentation is resolved from checked authority where available; do
 ## Generate the UI scaffold
 
 ```text
+# Replaces the layout of Scripts/LegacyUI/unreal.py: apply that one again afterwards.
 UnrealEditor-Cmd.exe <project.uproject> -run=MT2GenerateUIBlueprints -Messenger
 ```
 

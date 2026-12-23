@@ -8,6 +8,13 @@
 */
 
 #include "UI/MT2RefinementDialogWidget.h"
+
+#include "Components/Image.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Items/MT2ItemUtils.h"
+#include "UI/MT2ThinBoard.h"
+#include "UI/MT2TitleBarWidget.h"
 #include "Items/Templates/MT2ItemRefinementScrollTemplate.h"
 
 
@@ -38,21 +45,37 @@
 
 namespace
 {
-	const FLinearColor RefinementBodyColor(0.82f, 0.82f, 0.78f);
-	const FLinearColor RefinementGoodColor(0.55f, 0.85f, 0.55f);
-	const FLinearColor RefinementBadColor(0.95f, 0.45f, 0.40f);
-
-	UTextBlock* AddLabel(
-		UWidgetTree& Tree, UVerticalBox* Parent, const FText& Text,
-		const FLinearColor& Color = RefinementBodyColor, int32 FontSize = 10)
+	UTextBlock* AddLabel(UWidgetTree& Tree, UVerticalBox* Parent, const FText& Text, const FLinearColor& Color)
 	{
-		UTextBlock* Label = FMT2UIStyle::Label(Tree, Text, FontSize);
+		UTextBlock* Label = FMT2UIStyle::Label(Tree, Text);
 		Label->SetColorAndOpacity(FSlateColor(Color));
-		Label->SetShadowOffset(FVector2D(1.0f));
-		Parent->AddChildToVerticalBox(Label);
+		UVerticalBoxSlot* Slot = Parent->AddChildToVerticalBox(Label);
+		Slot->SetPadding(FMargin(0.0f, 2.0f, 5.0f, 0.0f));
+		Slot->SetHorizontalAlignment(HAlign_Center);
 		return Label;
 	}
 
+	// The cell of an item with the empty slots under it.
+	UWidget* ItemCell(UWidgetTree& Tree, const UMT2ItemTemplate* Template, UWidget* Tooltip)
+	{
+		const int32 Height = Template ? FMath::Clamp(Template->InventorySize, 1, 3) : 1;
+		USizeBox* Box = Tree.ConstructWidget<USizeBox>();
+		Box->SetWidthOverride(32.0f);
+		Box->SetHeightOverride(32.0f * Height);
+		UCanvasPanel* Cell = Tree.ConstructWidget<UCanvasPanel>();
+		Box->AddChild(Cell);
+		for (int32 Index = 0; Index < Height; ++Index)
+		{
+			FMT2UIStyle::Place(Cell, FMT2UIStyle::AtlasImage(Tree, FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_PublicAtlas"))),
+				FMT2AtlasRegion(0.0f, 348.0f, 32.0f, 380.0f)), FVector2D(0.0, 32.0 * Index), FVector2D(32.0));
+		}
+		if (UTexture2D* Icon = Template ? Template->Icon.LoadSynchronous() : nullptr)
+		{
+			FMT2UIStyle::Place(Cell, FMT2UIStyle::Image(Tree, Icon), FVector2D::ZeroVector, FVector2D(32.0, 32.0 * Height));
+		}
+		Box->SetToolTip(Tooltip);
+		return Box;
+	}
 }
 
 TSharedRef<SWidget> UMT2RefinementDialogWidget::RebuildWidget()
@@ -63,80 +86,62 @@ TSharedRef<SWidget> UMT2RefinementDialogWidget::RebuildWidget()
 			UCanvasPanel::StaticClass(), TEXT("RefinementRoot"));
 		WidgetTree->RootWidget = Root;
 
+		// uiscript/refinedialog.py: board and title bar; the rows push the lower part down.
+		UOverlay* Window = WidgetTree->ConstructWidget<UOverlay>();
+		FMT2UIStyle::Place(Root, Window, FVector2D(-400.0, 72.0), FVector2D::ZeroVector, FAnchors(1.0f, 0.0f))->SetAutoSize(true);
+		const auto Fill = [Window](UWidget* Widget, const FMargin& Inset, EVerticalAlignment Vertical)
+		{
+			if (UOverlaySlot* Layer = Widget ? Window->AddChildToOverlay(Widget) : nullptr)
+			{
+				Layer->SetPadding(Inset);
+				Layer->SetHorizontalAlignment(HAlign_Fill);
+				Layer->SetVerticalAlignment(Vertical);
+			}
+		};
+		// The board lets the mouse through; nothing behind it may be clicked.
+		UBorder* Base = WidgetTree->ConstructWidget<UBorder>();
+		Base->SetBrushColor(FLinearColor::Transparent);
+		Fill(Base, FMargin(0.0f), VAlign_Fill);
+		Fill(FMT2UIStyle::Board(*WidgetTree), FMargin(0.0f), VAlign_Fill);
+		if (UMT2TitleBarWidget* TitleBar = FMT2UIStyle::TitleBar(*WidgetTree, NSLOCTEXT("MT2", "RefinementTitle", "Upgrades"), -1.0f))
+		{
+			TitleBar->OnCloseClicked.AddUniqueDynamic(this, &UMT2RefinementDialogWidget::HandleCancelClicked);
+			USizeBox* TitleHeight = WidgetTree->ConstructWidget<USizeBox>();
+			TitleHeight->SetHeightOverride(23.0f);
+			TitleHeight->AddChild(TitleBar);
+			Fill(TitleHeight, FMargin(8.0f, 8.0f, 7.0f, 0.0f), VAlign_Top);
+		}
+
 		UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(
 			UVerticalBox::StaticClass(), TEXT("RefinementContent"));
-		UWidget* Board = FMT2UIStyle::ThinBoard(
-			*WidgetTree, Content, FMargin(12.0f, 9.0f));
-		if (UCanvasPanelSlot* BoardPanelSlot = Root->AddChildToCanvas(Board))
-		{
-			BoardPanelSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-			BoardPanelSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-			BoardPanelSlot->SetAutoSize(true);
-		}
-
-		AddLabel(*WidgetTree, Content, NSLOCTEXT("MT2", "RefinementTitle", "Upgrades"),
-			UMT2ItemTooltipWidget::TitleColor, 13);
-
-		ComparisonBox = WidgetTree->ConstructWidget<UHorizontalBox>(
-			UHorizontalBox::StaticClass(), TEXT("RefinementComparison"));
-		if (UVerticalBoxSlot* ComparisonSlot =
-			Content->AddChildToVerticalBox(ComparisonBox))
-		{
-			ComparisonSlot->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 8.0f));
-			ComparisonSlot->SetHorizontalAlignment(HAlign_Center);
-		}
-
-		RequirementsBox = WidgetTree->ConstructWidget<UVerticalBox>(
-			UVerticalBox::StaticClass(), TEXT("RefinementRequirements"));
-		Content->AddChildToVerticalBox(RequirementsBox);
-		CostText = AddLabel(*WidgetTree, RequirementsBox, FText::GetEmpty());
-		MaterialsBox = WidgetTree->ConstructWidget<UHorizontalBox>(
-			UHorizontalBox::StaticClass(), TEXT("RefinementMaterials"));
-		if (UVerticalBoxSlot* MaterialsSlot = RequirementsBox->AddChildToVerticalBox(MaterialsBox))
-		{
-			MaterialsSlot->SetHorizontalAlignment(HAlign_Center);
-			MaterialsSlot->SetPadding(FMargin(0.0f, 4.0f));
-		}
-
-		ChanceText = AddLabel(
-			*WidgetTree, Content, FText::GetEmpty(), RefinementGoodColor, 11);
-		FailureText = AddLabel(
-			*WidgetTree, Content, FText::GetEmpty(), RefinementBadColor, 10);
+		Fill(Content, FMargin(15.0f, 38.0f, 10.0f, 14.0f), VAlign_Top);
+		ResultBox = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("RefinementResult"));
+		Content->AddChildToVerticalBox(ResultBox)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+		MaterialsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("RefinementMaterials"));
+		Content->AddChildToVerticalBox(MaterialsBox);
+		CostText = AddLabel(*WidgetTree, Content, FText::GetEmpty(), FMT2UIStyle::ScriptTextColor());
+		ChanceText = AddLabel(*WidgetTree, Content, FText::GetEmpty(), FMT2UIStyle::ScriptTextColor());
+		FailureText = AddLabel(*WidgetTree, Content, FText::GetEmpty(), UMT2ItemTooltipWidget::NegativeColor);
 
 		UHorizontalBox* Buttons = WidgetTree->ConstructWidget<UHorizontalBox>(
 			UHorizontalBox::StaticClass(), TEXT("RefinementButtons"));
-		if (UVerticalBoxSlot* ButtonsSlot = Content->AddChildToVerticalBox(Buttons))
+		UVerticalBoxSlot* ButtonsSlot = Content->AddChildToVerticalBox(Buttons);
+		ButtonsSlot->SetPadding(FMargin(0.0f, 9.0f, 5.0f, 0.0f));
+		ButtonsSlot->SetHorizontalAlignment(HAlign_Center);
+		ConfirmButton = FMT2UIStyle::MiddleButton(*WidgetTree, NSLOCTEXT("MT2", "RefineOk", "OK"));
+		ConfirmButton->OnClicked.AddUniqueDynamic(this, &UMT2RefinementDialogWidget::HandleConfirmClicked);
+		const auto AddButton = [this, Buttons](UButton* Button)
 		{
-			ButtonsSlot->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 0.0f));
-			ButtonsSlot->SetHorizontalAlignment(HAlign_Center);
-		}
-
-		const auto AddButton = [this, Buttons](const TCHAR* Name, const FText& Text)
-		{
-			UButton* Button = WidgetTree->ConstructWidget<UButton>(
-				UButton::StaticClass(), Name);
-			UTextBlock* Label = FMT2UIStyle::Label(*WidgetTree, Text, 10);
-			Button->AddChild(Label);
-			if (UButtonSlot* ButtonSlot = Cast<UButtonSlot>(Label->Slot))
-			{
-				ButtonSlot->SetPadding(FMargin(18.0f, 4.0f));
-			}
-			if (UHorizontalBoxSlot* HorizontalSlot =
-				Buttons->AddChildToHorizontalBox(Button))
-			{
-				HorizontalSlot->SetPadding(FMargin(4.0f, 0.0f));
-			}
-			return Button;
+			USizeBox* Size = WidgetTree->ConstructWidget<USizeBox>();
+			Size->SetWidthOverride(61.0f);
+			Size->SetHeightOverride(21.0f);
+			Size->AddChild(Button);
+			return Buttons->AddChildToHorizontalBox(Size);
 		};
-
-		ConfirmButton = AddButton(
-			TEXT("ConfirmRefinement"), NSLOCTEXT("MT2", "RefineOk", "OK"));
-		UButton* CancelButton = AddButton(
-			TEXT("CancelRefinement"), NSLOCTEXT("MT2", "RefineCancel", "Cancel"));
-		ConfirmButton->OnClicked.AddUniqueDynamic(
-			this, &UMT2RefinementDialogWidget::HandleConfirmClicked);
-		CancelButton->OnClicked.AddUniqueDynamic(
-			this, &UMT2RefinementDialogWidget::HandleCancelClicked);
+		AddButton(ConfirmButton)->SetPadding(FMargin(0.0f, 0.0f, 9.0f, 0.0f));
+		UButton* CancelButton = FMT2UIStyle::MiddleButton(*WidgetTree, NSLOCTEXT("MT2", "RefineCancel", "Cancel"));
+		CancelButton->OnClicked.AddUniqueDynamic(this, &UMT2RefinementDialogWidget::HandleCancelClicked);
+		AddButton(CancelButton);
 
 		SetIsFocusable(true);
 		SetVisibility(ESlateVisibility::Collapsed);
@@ -168,7 +173,7 @@ void UMT2RefinementDialogWidget::OpenRefinement(
 
 void UMT2RefinementDialogWidget::RebuildPreview()
 {
-	ComparisonBox->ClearChildren();
+	ResultBox->ClearChildren();
 	MaterialsBox->ClearChildren();
 	CostText->SetText(FText::GetEmpty());
 
@@ -204,41 +209,28 @@ void UMT2RefinementDialogWidget::RebuildPreview()
 	}
 
 	const AMT2PlayerState* State = Player->GetPlayerState<AMT2PlayerState>();
-	const auto AddTooltip = [this, State](const FText& Heading,
-		const UMT2ItemTemplate* Template, const FMT2ItemSlot& Item)
-	{
-		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(
-			UVerticalBox::StaticClass());
-		AddLabel(*WidgetTree, Column, Heading, UMT2ItemTooltipWidget::TitleColor, 10);
-		if (UMT2ItemTooltipWidget* Tooltip = UMT2ItemTooltipWidget::Create(
-			GetOwningPlayer(), Template, Item.Count, State, -1,
-			&Item.GetBonuses(), &Item.GetMetinSockets(), Item.GetSkillVnum()))
-		{
-			Column->AddChildToVerticalBox(Tooltip);
-		}
-		if (UHorizontalBoxSlot* ColumnSlot =
-			ComparisonBox->AddChildToHorizontalBox(Column))
-		{
-			ColumnSlot->SetPadding(FMargin(5.0f, 0.0f));
-			ColumnSlot->SetVerticalAlignment(VAlign_Top);
-		}
-	};
-
-	AddTooltip(NSLOCTEXT("MT2", "RefinementCurrent", "Current"),
-		CurrentTemplate, CurrentItem);
+	// The item as it will be.
 	FMT2ItemSlot FutureItem = CurrentItem;
 	FutureItem.Vnum = FutureTemplate->Vnum;
-	AddTooltip(NSLOCTEXT("MT2", "RefinementFuture", "After upgrade"),
-		FutureTemplate, FutureItem);
+	if (UHorizontalBoxSlot* CellSlot = ResultBox->AddChildToHorizontalBox(ItemCell(*WidgetTree, FutureTemplate, nullptr)))
+	{
+		CellSlot->SetPadding(FMargin(0.0f, 0.0f, 3.0f, 0.0f));
+		CellSlot->SetVerticalAlignment(VAlign_Center);
+	}
+	if (UMT2ItemTooltipWidget* Tooltip = UMT2ItemTooltipWidget::Create(GetOwningPlayer(), FutureTemplate, FutureItem.Count, State, -1,
+		&FutureItem.GetBonuses(), &FutureItem.GetMetinSockets(), FutureItem.GetSkillVnum()))
+	{
+		UHorizontalBoxSlot* TooltipSlot = ResultBox->AddChildToHorizontalBox(Tooltip);
+		TooltipSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		TooltipSlot->SetVerticalAlignment(VAlign_Top);
+	}
 
 	const FMT2RefinementRecipe& Recipe = CurrentTemplate->RefinementRecipe;
 	const int64 CurrentYang = State ? State->GetYang() : 0;
 	CostText->SetText(
-		FText::Format(NSLOCTEXT("MT2", "RefinementYang",
-			"Cost: {0} Yang ({1} available)"),
-			FText::AsNumber(Recipe.YangCost), FText::AsNumber(CurrentYang)));
+		FText::Format(NSLOCTEXT("MT2", "RefinementYang", "Costs for Advancement: {0} Yang"), FText::FromString(LexToString(Recipe.YangCost))));
 	CostText->SetColorAndOpacity(FSlateColor(
-		CurrentYang >= Recipe.YangCost ? RefinementBodyColor : RefinementBadColor));
+		CurrentYang >= Recipe.YangCost ? FMT2UIStyle::ScriptTextColor() : UMT2ItemTooltipWidget::NegativeColor));
 
 	bool bHasMaterials = true;
 	const auto CountAvailableMaterial =
@@ -257,54 +249,31 @@ void UMT2RefinementDialogWidget::RebuildPreview()
 	};
 	const AMT2Npc* Npc = PendingBlacksmith.Get();
 	const bool bMoneyOnly = PendingScrollSlot == INDEX_NONE && Npc && Npc->GetMobVnum() >= 20074 && Npc->GetMobVnum() <= 20076;
-	UClass* MaterialSlotClass = nullptr;
-	if (!bMoneyOnly && !Recipe.Materials.IsEmpty())
-	{
-		const FString SlotPath = UMT2PathSettings::Format(TEXT("WidgetClassTemplate"),
-			TEXT("%s%s"), TEXT("MT2InventorySlot"), TEXT("MT2InventorySlot"));
-		MaterialSlotClass = LoadClass<UMT2InventorySlotWidget>(nullptr, *SlotPath);
-		if (!MaterialSlotClass)
-		{
-			UE_LOG(LogTemp, Error, TEXT("Refinement material widget is missing: %s"), *SlotPath);
-			bHasMaterials = false;
-		}
-	}
 	if (!bMoneyOnly) for (const FMT2RefinementMaterial& Material : Recipe.Materials)
 	{
 		const int32 Owned = CountAvailableMaterial(Material.GetItemVnum());
 		const UMT2ItemTemplate* MaterialTemplate = Registry
 			? Registry->ResolveItemTemplateClass(Material.GetItemVnum()).GetDefaultObject() : nullptr;
-		if (MaterialSlotClass)
-		{
-			UMT2InventorySlotWidget* ItemIcon = WidgetTree->ConstructWidget<UMT2InventorySlotWidget>(MaterialSlotClass);
-			ItemIcon->TakeWidget();
-			ItemIcon->InitializeSlot(INDEX_NONE, EMT2InventorySlotKind::Item, FText::GetEmpty());
-			ItemIcon->SetItemByVnum(Material.GetItemVnum(), Material.Count);
-			if (UTextBlock* Count = Cast<UTextBlock>(ItemIcon->GetWidgetFromName(TEXT("CountText"))))
-			{
-				Count->SetText(FText::AsNumber(Material.Count));
-				Count->SetColorAndOpacity(FSlateColor(Owned >= Material.Count ? FLinearColor::White : RefinementBadColor));
-			}
-			// Reserve the icon's full inventory height, but keep its source cell at 32x32.
-			USizeBox* Cell = WidgetTree->ConstructWidget<USizeBox>();
-			Cell->SetWidthOverride(32.0f);
-			Cell->SetHeightOverride(32.0f * (MaterialTemplate ? FMath::Clamp(MaterialTemplate->InventorySize, 1, 3) : 1));
-			UCanvasPanel* IconCanvas = WidgetTree->ConstructWidget<UCanvasPanel>();
-			Cell->AddChild(IconCanvas);
-			if (UCanvasPanelSlot* IconSlot = IconCanvas->AddChildToCanvas(ItemIcon))
-			{
-				IconSlot->SetPosition(FVector2D::ZeroVector);
-				IconSlot->SetSize(FVector2D(32.0f));
-			}
-			// The wrapper keeps inventory tooltips without allowing clicks, drops or drags.
-			Cell->SetToolTip(ItemIcon->GetToolTip());
-			ItemIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
-			if (UHorizontalBoxSlot* CellSlot = MaterialsBox->AddChildToHorizontalBox(Cell))
-			{
-				CellSlot->SetPadding(FMargin(2.0f, 0.0f));
-				CellSlot->SetVerticalAlignment(VAlign_Top);
-			}
-		}
+		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+		MaterialsBox->AddChildToVerticalBox(Row)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 2.0f));
+		Row->AddChildToHorizontalBox(ItemCell(*WidgetTree, MaterialTemplate, MaterialTemplate
+			? UMT2ItemTooltipWidget::Create(GetOwningPlayer(), MaterialTemplate, Material.Count, State) : nullptr))->SetPadding(FMargin(0.0f, 0.0f, 3.0f, 0.0f));
+		UOverlay* Line = WidgetTree->ConstructWidget<UOverlay>();
+		UHorizontalBoxSlot* LineSlot = Row->AddChildToHorizontalBox(Line);
+		LineSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		UOverlaySlot* BackSlot = Line->AddChildToOverlay(WidgetTree->ConstructWidget<UMT2ThinBoard>());
+		BackSlot->SetHorizontalAlignment(HAlign_Fill);
+		BackSlot->SetVerticalAlignment(VAlign_Fill);
+		UTextBlock* Name = FMT2UIStyle::Label(*WidgetTree, FText::FromString(FString::Printf(TEXT("%s x %02d"),
+			*MT2ItemUtils::GetDisplayName(MaterialTemplate, Material.GetItemVnum()).ToString(), Material.Count)));
+		FSlateFontInfo Outlined = Name->GetFont();
+		Outlined.OutlineSettings = FFontOutlineSettings(1, FLinearColor::Black);
+		Name->SetFont(Outlined);
+		// Missing materials are red.
+		Name->SetColorAndOpacity(Owned >= Material.Count ? FLinearColor::FromSRGBColor(FColor(0xDD, 0xDD, 0xDD)) : UMT2ItemTooltipWidget::NegativeColor);
+		UOverlaySlot* NameSlot = Line->AddChildToOverlay(Name);
+		NameSlot->SetPadding(FMargin(15.0f, 0.0f, 8.0f, 0.0f));
+		NameSlot->SetVerticalAlignment(VAlign_Center);
 		bHasMaterials &= Owned >= Material.Count;
 	}
 
@@ -316,7 +285,7 @@ void UMT2RefinementDialogWidget::RebuildPreview()
 	const int32 Chance = Scroll ? Scroll->GetSuccessPercent(*CurrentTemplate)
 		: FMath::Clamp(Recipe.SuccessPercent, 0, 100);
 	ChanceText->SetText(FText::Format(
-		NSLOCTEXT("MT2", "RefinementChance", "Success chance: {0}%"),
+		NSLOCTEXT("MT2", "RefinementChance", "Chance for Advancement {0}%"),
 		FText::AsNumber(Chance)));
 	FailureText->SetText(Chance >= 100
 		? FText::GetEmpty()
@@ -328,6 +297,7 @@ void UMT2RefinementDialogWidget::RebuildPreview()
 			"Failure lowers refinement by one level (never below +0).")
 		: NSLOCTEXT("MT2", "RefinementBlacksmithFailure",
 			"Failure destroys the item."));
+	FailureText->SetVisibility(FailureText->GetText().IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	ConfirmButton->SetIsEnabled(
 		State && CurrentYang >= Recipe.YangCost && bHasMaterials);
 }

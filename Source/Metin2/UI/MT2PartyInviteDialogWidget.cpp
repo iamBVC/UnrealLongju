@@ -26,7 +26,7 @@ void UMT2PartyInviteDialogWidget::OpenInvite(int32 InviteId, const FString& Invi
 {
 	PendingInviteId = InviteId;
 	MessageText->SetText(FText::Format(
-		NSLOCTEXT("MT2Party", "InviteQuestion", "{0} invited you to a party."),
+		NSLOCTEXT("MT2Party", "InviteQuestion", "{0} has invited you to join his group. Accept?"),
 		FText::FromString(InviterName)));
 	SetVisibility(ESlateVisibility::Visible);
 }

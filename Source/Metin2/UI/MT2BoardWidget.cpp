@@ -15,11 +15,11 @@
 
 namespace
 {
-	void ApplyTexture(UImage* Image, const TCHAR* Path)
+	void ApplyTexture(UImage* Image, const TCHAR* Path, bool bTileX = false, bool bTileY = false)
 	{
 		if (Image)
 		{
-			Image->SetBrush(FMT2UIStyle::TextureBrush(FMT2UIStyle::LoadTexture(Path)));
+			Image->SetBrush(FMT2UIStyle::TextureBrush(FMT2UIStyle::LoadTexture(Path), bTileX, bTileY));
 		}
 	}
 }
@@ -37,11 +37,11 @@ void UMT2BoardWidget::NativePreConstruct()
 
 void UMT2BoardWidget::ApplyVisuals()
 {
-	ApplyTexture(BoardBase, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_base")));
-	ApplyTexture(BoardTop, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_line_top")));
-	ApplyTexture(BoardBottom, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_line_bottom")));
-	ApplyTexture(BoardLeft, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_line_left")));
-	ApplyTexture(BoardRight, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_line_right")));
+	ApplyTexture(BoardBase, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_base")), true, true);
+	ApplyTexture(BoardTop, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_line_top")), true);
+	ApplyTexture(BoardBottom, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_line_bottom")), true);
+	ApplyTexture(BoardLeft, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_line_left")), false, true);
+	ApplyTexture(BoardRight, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_line_right")), false, true);
 	ApplyTexture(BoardLT, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_corner_lefttop")));
 	ApplyTexture(BoardRT, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_corner_righttop")));
 	ApplyTexture(BoardLB, UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_board_corner_leftbottom")));

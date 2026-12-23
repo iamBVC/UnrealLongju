@@ -41,4 +41,5 @@ private:
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UEditableTextBox> NameBox;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> ConfirmButton;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> CancelButton;
+	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UButton> CloseButton;
 };

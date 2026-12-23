@@ -8,6 +8,9 @@
 */
 
 #include "UI/MT2GuildWidget.h"
+
+#include "Components/CanvasPanel.h"
+#include "Components/SizeBox.h"
 #include "Config/MT2GameplaySettings.h"
 
 #include "Components/Button.h"
@@ -27,10 +30,16 @@
 #include "Windows/AllowWindowsPlatformTypes.h"
 #include <commdlg.h>
 #include "Windows/HideWindowsPlatformTypes.h"
+#include "UI/MT2UIStyle.h"
 #endif
 
 namespace
 {
+	// public/parameter_slot_03, _02 and _00
+	const FMT2AtlasRegion WideSlot(106.0f, 163.0f, 196.0f, 181.0f);
+	const FMT2AtlasRegion RankSlot(60.0f, 232.0f, 121.0f, 250.0f);
+	const FMT2AtlasRegion SmallSlot(121.0f, 232.0f, 160.0f, 250.0f);
+
 	FText GuildResultText(FName Action, EMT2GuildResult Result)
 	{
 		if (Result == EMT2GuildResult::Success)
@@ -81,6 +90,14 @@ void UMT2GuildWidget::NativeConstruct()
 	SkillTabButton->OnClicked.AddUniqueDynamic(this, &UMT2GuildWidget::HandleSkillTab);
 	BaseInfoTabButton->OnClicked.AddUniqueDynamic(this, &UMT2GuildWidget::HandleBaseInfoTab);
 	UploadMarkButton->OnClicked.AddUniqueDynamic(this, &UMT2GuildWidget::HandleUploadMark);
+	// Parts of the original window without a counterpart in the port yet.
+	for (const TCHAR* Name : {TEXT("OfferButton"), TEXT("DeclareWarButton"), TEXT("RefreshNoticesButton"), TEXT("PostNoticeButton"), TEXT("HealPowerButton")})
+	{
+		if (UButton* Button = Cast<UButton>(GetWidgetFromName(Name)))
+		{
+			Button->OnClicked.AddUniqueDynamic(this, &UMT2GuildWidget::HandleUnavailable);
+		}
+	}
 	BindGuild();
 	SelectPage(0);
 	SetVisibility(ESlateVisibility::Collapsed);
@@ -125,22 +142,36 @@ void UMT2GuildWidget::RefreshGuild()
 	const FMT2GuildSnapshot Snapshot = Guild ? Guild->GetSnapshot() : FMT2GuildSnapshot();
 	NoGuildPanel->SetVisibility(Snapshot.IsValid() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
 	GuildPanel->SetVisibility(Snapshot.IsValid() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	if (!Snapshot.IsValid()) return;
+	// Without a guild there is only the form to found one.
+	const ESlateVisibility Tabs = Snapshot.IsValid() ? ESlateVisibility::Visible : ESlateVisibility::Hidden;
+	for (UWidget* Tab : std::initializer_list<UWidget*>{InfoTabButton, BoardTabButton, MemberTabButton, RankTabButton, SkillTabButton, BaseInfoTabButton})
+	{
+		Tab->SetVisibility(Tabs);
+	}
+	GuildTabImage->SetVisibility(Snapshot.IsValid() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	if (!Snapshot.IsValid())
+	{
+		bHadGuild = false;
+		TitleBarWidget->InitializeTitleBar(361.0f, FText::FromString(TEXT("Guild")));
+		return;
+	}
+	if (!bHadGuild) { SelectPage(0); }
+	bHadGuild = true;
 	GuildNameText->SetText(FText::FromString(Snapshot.Name));
-	GuildLevelText->SetText(FText::Format(NSLOCTEXT("MT2Guild", "Level", "Level {0}"), Snapshot.Level));
+	GuildLevelText->SetText(FText::AsNumber(Snapshot.Level));
 	MemberCountText->SetText(FText::Format(
-		NSLOCTEXT("MT2Guild", "MemberCount", "{0}/{1}"),
+		NSLOCTEXT("MT2Guild", "MemberCount", "{0} / {1}"),
 		Snapshot.Members.Num(), UMT2GameplaySettings::Get().GuildMaximumMembers));
 	const FMT2GuildMember* Leader = Snapshot.Members.FindByPredicate([&Snapshot](const FMT2GuildMember& Member)
 	{
 		return Member.CharacterId == Snapshot.LeaderCharacterId;
 	});
 	GuildMasterText->SetText(FText::FromString(Leader ? Leader->CharacterName : TEXT("-")));
-	GuildExperienceText->SetText(FText::AsNumber(Snapshot.Experience));
-	GuildYangText->SetText(FText::AsNumber(Snapshot.Yang));
+	GuildExperienceText->SetText(FText::FromString(LexToString(Snapshot.Experience)));
+	GuildYangText->SetText(FText::FromString(LexToString(Snapshot.Yang)));
 	int32 TotalLevel = 0;
 	for (const FMT2GuildMember& Member : Snapshot.Members) TotalLevel += Member.Level;
-	AverageLevelText->SetText(FText::AsNumber(Snapshot.Members.IsEmpty() ? 0 : TotalLevel / Snapshot.Members.Num()));
+	AverageLevelText->SetText(FText::FromString(FString::Printf(TEXT("%.1f"), Snapshot.Members.IsEmpty() ? 0.0 : double(TotalLevel) / Snapshot.Members.Num())));
 	UTexture2D* MarkTexture = nullptr;
 	if (UGameInstance* GameInstance = GetGameInstance())
 	{
@@ -154,12 +185,16 @@ void UMT2GuildWidget::RefreshGuild()
 	LeaveGuildButton->SetVisibility(Guild->IsLeader() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
 	DisbandGuildButton->SetVisibility(Guild->IsLeader() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	BuildMemberRows(Snapshot);
+	RefreshRanks(Snapshot);
 }
 
 void UMT2GuildWidget::SelectPage(int32 PageIndex)
 {
 	PageIndex = FMath::Clamp(PageIndex, 0, 5);
-	UPanelWidget* Pages[] = {InfoPage, BoardPage, MemberPage, RankPage, SkillPage, BaseInfoPage};
+	// The order of the tabs in the picture.
+	UPanelWidget* Pages[] = {InfoPage, BoardPage, MemberPage, BaseInfoPage, SkillPage, RankPage};
+	static const TCHAR* const Titles[] = {TEXT("Guild Information"), TEXT("Blackboard"), TEXT("Guild Members"), TEXT("Basic Information"), TEXT("Guild Skills"), TEXT("Rights Administration")};
+	TitleBarWidget->InitializeTitleBar(361.0f, FText::FromString(Titles[PageIndex]));
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Pages); ++Index)
 	{
 		Pages[Index]->SetVisibility(Index == PageIndex ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
@@ -170,27 +205,60 @@ void UMT2GuildWidget::SelectPage(int32 PageIndex)
 void UMT2GuildWidget::BuildMemberRows(const FMT2GuildSnapshot& Snapshot)
 {
 	MemberList->ClearChildren();
-	for (const FMT2GuildMember& Member : Snapshot.Members)
+	// Thirteen lines are always there.
+	TArray<FMT2GuildMember> Members = Snapshot.Members;
+	Members.SetNum(FMath::Max(13, Members.Num()));
+	for (const FMT2GuildMember& Member : Members)
 	{
-		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
-		UTextBlock* Name = WidgetTree->ConstructWidget<UTextBlock>();
-		FSlateFontInfo NameFont = Name->GetFont();
-		NameFont.Size = 8;
-		Name->SetFont(NameFont);
-		Name->SetText(FText::FromString(FString::Printf(TEXT("%s%s"), Member.bOnline ? TEXT("[+] ") : TEXT("[-] "), *Member.CharacterName)));
-		Name->SetColorAndOpacity(Member.bOnline ? FLinearColor(0.55f, 0.9f, 0.55f) : FLinearColor(0.55f, 0.55f, 0.58f));
-		Row->AddChildToHorizontalBox(Name);
-		UTextBlock* Detail = WidgetTree->ConstructWidget<UTextBlock>();
-		FSlateFontInfo DetailFont = Detail->GetFont();
-		DetailFont.Size = 8;
-		Detail->SetFont(DetailFont);
+		const bool bEmpty = Member.CharacterId.IsEmpty();
+		// uiGuild.py: a line of slots, 20 pixels high.
+		USizeBox* Row = WidgetTree->ConstructWidget<USizeBox>();
+		Row->SetHeightOverride(20.0f);
+		UCanvasPanel* Line = WidgetTree->ConstructWidget<UCanvasPanel>();
+		Row->AddChild(Line);
+		const auto AddValue = [this, Line, &Member](const FString& Text, float X, float Width, const FMT2AtlasRegion& Frame)
+		{
+			if (Frame.Size().X > 0.0f)
+			{
+				FMT2UIStyle::Place(Line, FMT2UIStyle::AtlasImage(*WidgetTree,
+					FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_PublicAtlas"))), Frame), FVector2D(X, 0.0), Frame.Size());
+			}
+			UTextBlock* Value = FMT2UIStyle::Label(*WidgetTree, FText::FromString(Text));
+			if (!Member.bOnline)
+			{
+				Value->SetColorAndOpacity(FLinearColor(0.25f, 0.25f, 0.25f));
+			}
+			FMT2UIStyle::Place(Line, Value, FVector2D(X + Width * 0.5, 4.0), FVector2D::ZeroVector, FAnchors(0.0f), FVector2D(0.5, 0.0))->SetAutoSize(true);
+		};
 		const FMT2GuildRank* Rank = Snapshot.Ranks.FindByPredicate(
 			[&](const FMT2GuildRank& Entry) { return Entry.Rank == Member.Rank; });
-		Detail->SetText(FText::FromString(FString::Printf(TEXT("  Lv %d  %s"), Member.Level, Rank ? *Rank->Name : TEXT("Member"))));
-		Row->AddChildToHorizontalBox(Detail);
+		AddValue(Member.CharacterName, 0.0f, 90.0f, WideSlot);
+		AddValue(bEmpty ? FString() : Rank ? Rank->Name : TEXT("Member"), 91.0f, 61.0f, RankSlot);
+		AddValue(bEmpty ? TEXT("") : TEXT("-"), 160.0f, 39.0f, SmallSlot); // the class is not part of the guild data
+		AddValue(bEmpty ? FString() : FString::FromInt(Member.Level), 200.0f, 39.0f, SmallSlot);
+		AddValue(bEmpty ? FString() : LexToString(Member.ContributedExperience), 240.0f, 39.0f, SmallSlot);
+		AddValue(FString(), 287.0f, 39.0f, SmallSlot);
 		MemberList->AddChild(Row);
 	}
 	RefreshWidgetSounds();
+}
+
+void UMT2GuildWidget::RefreshRanks(const FMT2GuildSnapshot& Snapshot)
+{
+	for (const FMT2GuildRank& Rank : Snapshot.Ranks)
+	{
+		if (UTextBlock* Name = Cast<UTextBlock>(GetWidgetFromName(*FString::Printf(TEXT("RankName%d"), Rank.Rank))))
+		{
+			Name->SetText(FText::FromString(Rank.Name));
+		}
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			if (UWidget* Check = GetWidgetFromName(*FString::Printf(TEXT("Rank%dCheck%d"), Rank.Rank, Index)))
+			{
+				Check->SetVisibility(Rank.Permissions & (1 << Index) ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+			}
+		}
+	}
 }
 
 void UMT2GuildWidget::HandleGuildChanged() { RefreshGuild(); }
@@ -200,13 +268,20 @@ void UMT2GuildWidget::HandleCreate()
 }
 void UMT2GuildWidget::HandleLeave() { if (UMT2GuildComponent* Guild = ResolveGuild()) Guild->LeaveGuild(); }
 void UMT2GuildWidget::HandleDisband() { if (UMT2GuildComponent* Guild = ResolveGuild()) Guild->DisbandGuild(); }
+void UMT2GuildWidget::HandleUnavailable()
+{
+	if (AMT2PlayerController* Controller = Cast<AMT2PlayerController>(GetOwningPlayer()))
+	{
+		Controller->AddInfoChatLine(TEXT("This guild function is not available yet."));
+	}
+}
 void UMT2GuildWidget::HandleClose() { SetVisibility(ESlateVisibility::Collapsed); }
 void UMT2GuildWidget::HandleInfoTab() { SelectPage(0); }
 void UMT2GuildWidget::HandleBoardTab() { SelectPage(1); }
 void UMT2GuildWidget::HandleMemberTab() { SelectPage(2); }
-void UMT2GuildWidget::HandleRankTab() { SelectPage(3); }
+void UMT2GuildWidget::HandleRankTab() { SelectPage(5); }
 void UMT2GuildWidget::HandleSkillTab() { SelectPage(4); }
-void UMT2GuildWidget::HandleBaseInfoTab() { SelectPage(5); }
+void UMT2GuildWidget::HandleBaseInfoTab() { SelectPage(3); }
 void UMT2GuildWidget::HandleUploadMark()
 {
 #if PLATFORM_WINDOWS

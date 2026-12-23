@@ -40,6 +40,7 @@
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
+#include "Components/Spacer.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -53,7 +54,7 @@
 #include "Skills/MT2SkillSet.h"
 #include "UI/MT2UIStyle.h"
 
-const FLinearColor UMT2ItemTooltipWidget::NormalColor(0.76f, 0.76f, 0.76f);
+const FLinearColor UMT2ItemTooltipWidget::NormalColor = FLinearColor::FromSRGBColor(FColor(194, 194, 194));
 
 FString UMT2ItemTooltipWidget::DescribeAccessoryMaterial(const UMT2ItemTemplate* Template)
 {
@@ -81,9 +82,9 @@ FString UMT2ItemTooltipWidget::AccessoryBonusLines(const UMT2ItemTemplate* Templ
 	}
 	return FString::Join(Lines,TEXT("\n"));
 }
-const FLinearColor UMT2ItemTooltipWidget::PositiveColor(0.54f, 0.72f, 0.56f);
-const FLinearColor UMT2ItemTooltipWidget::NegativeColor(0.90f, 0.47f, 0.46f);
-const FLinearColor UMT2ItemTooltipWidget::TitleColor(1.0f, 0.89f, 0.42f);
+const FLinearColor UMT2ItemTooltipWidget::PositiveColor = FLinearColor::FromSRGBColor(FColor(138, 185, 142));
+const FLinearColor UMT2ItemTooltipWidget::NegativeColor = FLinearColor::FromSRGBColor(FColor(230, 121, 118));
+const FLinearColor UMT2ItemTooltipWidget::TitleColor = FLinearColor::FromSRGBColor(FColor(242, 231, 193));
 const FLinearColor UMT2ItemTooltipWidget::MaxBonusColor(0.72f, 0.38f, 0.95f);
 
 namespace
@@ -167,38 +168,25 @@ TSharedRef<SWidget> UMT2ItemTooltipWidget::RebuildWidget()
 		// The old client's tooltip background is ui.ThinBoard: a thin 9-slice frame over a
 		// translucent black base, with the text centered inside.
 		LinesBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ItemTooltipLines"));
-		WidgetTree->RootWidget = FMT2UIStyle::ThinBoard(*WidgetTree, LinesBox, FMargin(10.0f, 6.0f));
+		WidgetTree->RootWidget = FMT2UIStyle::TooltipBoard(*WidgetTree, LinesBox, 190.0f);
 	}
 	return Super::RebuildWidget();
 }
 
-void UMT2ItemTooltipWidget::AddLine(const FString& Text, const FLinearColor& Color, int32 FontSize)
+void UMT2ItemTooltipWidget::AddLine(const FString& Text, const FLinearColor& Color, int32 Pixels)
 {
 	UTextBlock* Line = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Line->SetText(FText::FromString(Text));
-	FSlateFontInfo Font = Line->GetFont();
-	Font.Size = FontSize;
-	Line->SetFont(Font);
+	Line->SetFont(FMT2UIStyle::Font(Pixels));
 	Line->SetColorAndOpacity(FSlateColor(Color));
-	// The old tooltip centers every line.
-	Line->SetJustification(ETextJustify::Center);
-	Line->SetShadowOffset(FVector2D(1.0));
-	Line->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.8f));
-	Line->SetAutoWrapText(true);
 	Line->SetWrapTextAt(240.0f);
-	if (UVerticalBoxSlot* LineSlot = LinesBox->AddChildToVerticalBox(Line))
-	{
-		LineSlot->SetHorizontalAlignment(HAlign_Center);
-	}
+	FMT2UIStyle::AddTooltipLine(LinesBox, Line);
 }
 
 void UMT2ItemTooltipWidget::AddSpace(float Height)
 {
-	UTextBlock* Spacer = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	FSlateFontInfo Font = Spacer->GetFont();
-	Font.Size = FMath::Max(1, FMath::RoundToInt(Height * 0.6f));
-	Spacer->SetFont(Font);
-	Spacer->SetText(FText::GetEmpty());
+	USpacer* Spacer = WidgetTree->ConstructWidget<USpacer>(USpacer::StaticClass());
+	Spacer->SetSize(FVector2D(1.0f, Height));
 	LinesBox->AddChildToVerticalBox(Spacer);
 }
 
@@ -392,13 +380,8 @@ void UMT2ItemTooltipWidget::AddSocketRow(EMT2MetinSocketType Type, const UMT2Ite
 		UTextBlock* Line = WidgetTree->ConstructWidget<UTextBlock>(
 			UTextBlock::StaticClass());
 		Line->SetText(FText::FromString(Text));
-		FSlateFontInfo Font = Line->GetFont();
-		Font.Size = 9;
-		Line->SetFont(Font);
+		Line->SetFont(FMT2UIStyle::Font());
 		Line->SetColorAndOpacity(FSlateColor(Color));
-		Line->SetShadowOffset(FVector2D(1.0f));
-		Line->SetShadowColorAndOpacity(
-			FLinearColor(0.0f, 0.0f, 0.0f, 0.8f));
 		Line->SetAutoWrapText(false);
 		if (UVerticalBoxSlot* Slot = Details->AddChildToVerticalBox(Line))
 		{
@@ -459,7 +442,8 @@ void UMT2ItemTooltipWidget::BuildTooltip(
 	{
 		Name += FString::Printf(TEXT(" (%d)"), Count);
 	}
-	AddLine(Name, TitleColor, 11);
+	// An item with bonuses has a golden name.
+	AddLine(Name, Bonuses && !Bonuses->IsEmpty() ? FLinearColor::FromSRGBColor(FColor(255, 200, 0)) : TitleColor);
 
 	const bool bEquippable = Cast<UMT2ItemEquipmentTemplate>(Template) != nullptr;
 	if (bEquippable && !Template->IsA<UMT2ItemDragonSoulTemplate>())
@@ -470,12 +454,13 @@ void UMT2ItemTooltipWidget::BuildTooltip(
 				return Limit.Type == EMT2ItemLimitType::Level;
 			});
 		AddLine(FString::Printf(TEXT("From Level: %d"),
-			LevelLimit ? FMath::Max(LevelLimit->Value, 0) : 0), FLinearColor::White);
+			LevelLimit ? FMath::Max(LevelLimit->Value, 0) : 0), NormalColor);
 	}
 
 	if (!Template->Description.IsEmpty())
 	{
-		AddLine(Template->Description.ToString(), NormalColor, 9);
+		AddSpace();
+		AddLine(Template->Description.ToString(), NormalColor);
 	}
 
 	if (!bEquippable)
@@ -606,7 +591,7 @@ void UMT2ItemTooltipWidget::BuildTooltip(
 	{
 		AddSpace();
 		const int64 Yang = Viewer ? Viewer->GetYang() : 0;
-		AddLine(FString::Printf(TEXT("Price: %lld Yang"), ShopPrice),
+		AddLine(TEXT("Price: ") + FMT2UIStyle::Money(ShopPrice).ToString(),
 			Yang >= ShopPrice ? PositiveColor : NegativeColor);
 	}
 }

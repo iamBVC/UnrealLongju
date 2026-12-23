@@ -12,6 +12,7 @@
 #include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "UI/MT2UIStyle.h"
 
 void UMT2CurrencyPanelWidget::NativeConstruct()
 {
@@ -24,7 +25,7 @@ void UMT2CurrencyPanelWidget::NativeConstruct()
 	SetYang(Yang);
 }
 
-void UMT2CurrencyPanelWidget::SetYang(int64 Value) { Yang = FMath::Max<int64>(0, Value); YangText->SetText(FText::AsNumber(Yang)); }
+void UMT2CurrencyPanelWidget::SetYang(int64 Value) { Yang = FMath::Max<int64>(0, Value); YangText->SetText(FMT2UIStyle::Money(Yang)); }
 void UMT2CurrencyPanelWidget::SetCheques(int32 Value)
 {
 	Cheques = FMath::Max(0, Value);

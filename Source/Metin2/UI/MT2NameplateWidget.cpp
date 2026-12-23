@@ -22,18 +22,19 @@
 #include "InputCoreTypes.h"
 #include "UI/MT2EmpireFlagImage.h"
 #include "Guild/MT2GuildMarkCacheSubsystem.h"
+#include "UI/MT2UIStyle.h"
 
 namespace
 {
-	const FLinearColor LevelColor(152.0f / 255.0f, 1.0f, 51.0f / 255.0f);
-	const FLinearColor PlayerNameColor(1.0f, 0.82f, 0.08f);
-	const FLinearColor PartyMemberNameColor(0.0f, 0.9f, 1.0f);
-	const FLinearColor AggressivePlayerNameColor(1.0f, 0.38f, 0.04f);
-	const FLinearColor MobNameColor(1.0f, 0.12f, 0.08f);
-	const FLinearColor NpcNameColor(0.18f, 1.0f, 0.32f);
-	const FLinearColor GuildColor(0.9f, 0.9f, 0.95f);
-	const FLinearColor ItemNameColor(1.0f, 0.86f, 0.22f);
-	const FLinearColor ItemOwnerColor(0.55f, 0.82f, 1.0f);
+	const FLinearColor LevelColor = FLinearColor::FromSRGBColor(FColor(152, 255, 51));
+	const FLinearColor PlayerNameColor = FLinearColor::FromSRGBColor(FColor(255, 215, 76));
+	const FLinearColor PartyMemberNameColor = FLinearColor::FromSRGBColor(FColor(128, 192, 255));
+	const FLinearColor AggressivePlayerNameColor = FLinearColor::FromSRGBColor(FColor(180, 100, 0));
+	const FLinearColor MobNameColor = FLinearColor::FromSRGBColor(FColor(235, 22, 9));
+	const FLinearColor NpcNameColor = FLinearColor::FromSRGBColor(FColor(122, 231, 93));
+	const FLinearColor GuildColor = FLinearColor::FromSRGBColor(FColor(239, 211, 255));
+	const FLinearColor ItemNameColor = FLinearColor::FromSRGBColor(FColor(255, 255, 255));
+	const FLinearColor ItemOwnerColor = FLinearColor::FromSRGBColor(FColor(255, 255, 0));
 }
 
 void UMT2NameplateWidget::SetPlayerInfo(
@@ -144,13 +145,10 @@ void UMT2NameplateWidget::ShowChatMessage(const FString& Message, bool bWorldBro
 		WorldChatText->SetJustification(ETextJustify::Center);
 		WorldChatText->SetAutoWrapText(true);
 		WorldChatText->SetWrapTextAt(400.0f);
-		FSlateFontInfo Font = WorldChatText->GetFont();
-		Font.Size = 10;
+		FSlateFontInfo Font = FMT2UIStyle::Font();
 		Font.OutlineSettings.OutlineSize = 1;
 		Font.OutlineSettings.OutlineColor = FLinearColor::Black;
 		WorldChatText->SetFont(Font);
-		WorldChatText->SetShadowOffset(FVector2D(1.0f));
-		WorldChatText->SetShadowColorAndOpacity(FLinearColor::Black);
 		if (UCanvasPanelSlot* CanvasSlot = Root->AddChildToCanvas(WorldChatText))
 		{
 			CanvasSlot->SetPosition(FVector2D(210.0f, 45.0f));
@@ -240,15 +238,15 @@ FText UMT2NameplateWidget::GetKarmaTitle(int32 KarmaPoints)
 
 FLinearColor UMT2NameplateWidget::GetKarmaColor(int32 KarmaPoints)
 {
-	if (KarmaPoints >= 12000) return FLinearColor(0.18f, 0.48f, 1.0f);
-	if (KarmaPoints >= 8000) return FLinearColor(0.12f, 0.7f, 1.0f);
-	if (KarmaPoints >= 4000) return FLinearColor(0.1f, 0.9f, 0.85f);
-	if (KarmaPoints >= 1000) return FLinearColor(0.25f, 1.0f, 0.45f);
-	if (KarmaPoints >= 0) return FLinearColor(0.9f, 0.9f, 0.9f);
-	if (KarmaPoints > -4000) return FLinearColor(1.0f, 0.68f, 0.12f);
-	if (KarmaPoints > -8000) return FLinearColor(1.0f, 0.38f, 0.08f);
-	if (KarmaPoints > -12000) return FLinearColor(1.0f, 0.12f, 0.08f);
-	return FLinearColor(0.65f, 0.01f, 0.01f);
+	if (KarmaPoints >= 12000) return FLinearColor::FromSRGBColor(FColor(0, 204, 255));
+	if (KarmaPoints >= 8000) return FLinearColor::FromSRGBColor(FColor(0, 144, 255));
+	if (KarmaPoints >= 4000) return FLinearColor::FromSRGBColor(FColor(92, 110, 255));
+	if (KarmaPoints >= 1000) return FLinearColor::FromSRGBColor(FColor(155, 155, 255));
+	if (KarmaPoints >= 0) return FLinearColor::FromSRGBColor(FColor(255, 255, 255));
+	if (KarmaPoints > -4000) return FLinearColor::FromSRGBColor(FColor(207, 117, 0));
+	if (KarmaPoints > -8000) return FLinearColor::FromSRGBColor(FColor(235, 83, 0));
+	if (KarmaPoints > -12000) return FLinearColor::FromSRGBColor(FColor(227, 0, 0));
+	return FLinearColor::FromSRGBColor(FColor(255, 0, 0));
 }
 
 void UMT2NameplateWidget::SetLabel(

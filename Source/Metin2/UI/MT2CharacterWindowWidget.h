@@ -119,6 +119,7 @@ private:
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> MagicAttackValueText;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> MagicDefenseValueText;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> EvasionValueText;
+	UPROPERTY(meta = (BindWidgetOptional)) TObjectPtr<UTextBlock> CastingSpeedValueText;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> SkillPointsValueText;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> ConstitutionPlusButton;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> IntelligencePlusButton;

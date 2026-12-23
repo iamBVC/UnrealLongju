@@ -57,7 +57,7 @@ public:
 	// UIScript/MessengerWindow.py: a compact 170x300 board. Add Friend opens its own prompt, leaving
 	// this board for the three companion groups and its five icon commands.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Layout")
-	FVector2D WindowSize = FVector2D(170.0, 300.0);
+	FVector2D WindowSize = FVector2D(170.0, 310.0);
 
 	// The lamp beside each name (the old messenger_list_online/offline.sub). Left unset by default,
 	// because those images are not extracted yet: a plain dot in the colours below is drawn instead,
@@ -75,29 +75,17 @@ public:
 		TSoftObjectPtr<class UTexture2D>(FSoftObjectPath(UMT2PathSettings::Path(TEXT("UI_WindowsAtlas"))));
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Style")
-	FVector2D LampSize = FVector2D(12.0, 12.0);
-
-	// Row colours, matching messenger_list_online/offline.sub.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Style")
-	FLinearColor OnlineColor = FLinearColor(0.55f, 0.9f, 0.55f);
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Style")
-	FLinearColor OfflineColor = FLinearColor(0.55f, 0.55f, 0.58f);
+	FVector2D LampSize = FVector2D(15.0, 16.0);
 
 	// The old list drew a blue bar behind the selected row (uimessenger.py OnRender).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Style")
 	FLinearColor SelectionColor = FLinearColor(0.0f, 0.0f, 0.7f, 0.7f);
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Style")
-	int32 RowFontSize = 10;
 
 	// The old list grouped its rows under collapsible headers (uimessenger.py MessengerGroupItem) and
 	// indented members by GetStepWidth() = 15.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Style")
 	float MemberIndent = 15.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Style")
-	FLinearColor GroupHeaderColor = FLinearColor(0.75f, 0.85f, 1.0f);
 
 	// The band at the top that drags the window, matching the old board's movable title bar.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Messenger|Layout")
@@ -151,6 +139,7 @@ private:
 	void BindMessenger();
 	void BuildFriendRows();
 	// One collapsible group: the header, then its members, or "Empty".
+	void AddRow(UWidget* Content, const FMargin& Inset = FMargin());
 	void BuildGroup(int32 GroupIndex, const FString& Title, const TArray<FMT2FriendEntry>& Members);
 	FString FindIdForButton(const TArray<TObjectPtr<UButton>>& Buttons, const TArray<FString>& Ids) const;
 	void UpdateActionButtons();

@@ -703,7 +703,7 @@ void UMT2SystemMenuWidget::RebuildControlsRows()
 		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
 
 		UTextBlock* NameText = FMT2UIStyle::Label(*WidgetTree,
-			FText::FromString(Action.DisplayName), 8, ETextJustify::Left);
+			FText::FromString(Action.DisplayName), FMT2UIStyle::TextPixels, ETextJustify::Left);
 		UHorizontalBoxSlot* NameSlot = Row->AddChildToHorizontalBox(NameText);
 		NameSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		NameSlot->SetVerticalAlignment(VAlign_Center);
@@ -721,12 +721,9 @@ void UMT2SystemMenuWidget::RebuildControlsRows()
 		KeyButton->BindActionClick();
 		KeyButton->OnActionClicked.BindUObject(this, &UMT2SystemMenuWidget::BeginKeyCapture);
 		UTextBlock* KeyLabel = FMT2UIStyle::Label(*WidgetTree, FText::FromString(
-			Action.CurrentKey.IsValid() ? Action.CurrentKey.GetDisplayName().ToString() : UnboundKeyLabel), 8);
+			Action.CurrentKey.IsValid() ? Action.CurrentKey.GetDisplayName().ToString() : UnboundKeyLabel));
 		KeyButton->AddChild(KeyLabel);
-		if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(KeyLabel->Slot))
-		{
-			LabelSlot->SetPadding(FMargin(2.0f));
-		}
+		FMT2UIStyle::PlaceCaption(KeyLabel);
 		UHorizontalBoxSlot* KeySlot = Row->AddChildToHorizontalBox(KeyButton);
 		KeySlot->SetSize(FSlateChildSize(ESlateSizeRule::Automatic));
 		KeySlot->SetVerticalAlignment(VAlign_Center);
@@ -742,12 +739,9 @@ void UMT2SystemMenuWidget::RebuildControlsRows()
 		ResetButton->ActionId = ActionId;
 		ResetButton->BindActionClick();
 		ResetButton->OnActionClicked.BindUObject(this, &UMT2SystemMenuWidget::ResetActionKey);
-		UTextBlock* ResetLabel = FMT2UIStyle::Label(*WidgetTree, FText::FromString(TEXT("R")), 8);
+		UTextBlock* ResetLabel = FMT2UIStyle::Label(*WidgetTree, FText::FromString(TEXT("R")));
 		ResetButton->AddChild(ResetLabel);
-		if (UButtonSlot* ResetLabelSlot = Cast<UButtonSlot>(ResetLabel->Slot))
-		{
-			ResetLabelSlot->SetPadding(FMargin(2.0f));
-		}
+		FMT2UIStyle::PlaceCaption(ResetLabel);
 		UHorizontalBoxSlot* ResetSlot = Row->AddChildToHorizontalBox(ResetButton);
 		ResetSlot->SetSize(FSlateChildSize(ESlateSizeRule::Automatic));
 		ResetSlot->SetVerticalAlignment(VAlign_Center);
