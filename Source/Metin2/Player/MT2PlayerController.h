@@ -101,6 +101,8 @@ public:
 	void RequestTrade(AMT2PlayerCharacter* TargetPlayer);
 	UFUNCTION(BlueprintCallable, Category="Combat|Duel")
 	void RequestDuel(AMT2PlayerCharacter* TargetPlayer);
+	// The target may perform emotions together with this player.
+	void AllowEmotions(AMT2PlayerCharacter* TargetPlayer);
 	UFUNCTION(BlueprintCallable, Category="Combat|Duel")
 	void CancelDuel(AMT2PlayerCharacter* TargetPlayer);
 	UFUNCTION(Server, Reliable) void ServerRequestDuel(AMT2PlayerCharacter* TargetPlayer);
@@ -257,7 +259,7 @@ private:
 	void RestoreGameFocusAfterChat();
 	bool EnsureChatWidget();
 	void HandleChatReceived(
-		EMT2Empire Empire, const FString& SenderName, const FString& Message, bool bWorldBroadcast);
+		EMT2Empire Empire, const FString& SenderName, const FString& Message, bool bWorldBroadcast, bool bUnderstoodByAll);
 	void AddRewardChatLine(const FString& Message);
 
 	UFUNCTION()

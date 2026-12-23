@@ -94,6 +94,7 @@ private:
 
 	UFUNCTION() void HandleWhisperClicked();
 	UFUNCTION() void HandleTradeClicked();
+	UFUNCTION() void HandleEmotionsClicked();
 	UFUNCTION() void HandleDuelClicked();
 	UFUNCTION() void HandlePartyClicked();
 	UFUNCTION() void HandleFriendClicked();

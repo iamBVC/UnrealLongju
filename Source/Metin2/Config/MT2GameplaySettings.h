@@ -389,6 +389,17 @@ public:
 	TArray<int32> WeddingRingBlockedMaps = {5, 25, 45, 66, 71, 72, 73, 81, 108, 109, 112, 181, 182, 183,
 		190, 191, 192, 193, 208, 216, 217};
 
+	// Players of other kingdoms read only part of the letters said on the map. The language skills
+	// (one per kingdom, in order) raise the share; Language Rings remove the barrier.
+	UPROPERTY(EditAnywhere, config, Category = "Chat")
+	bool bScrambleForeignSpeech = true;
+	UPROPERTY(EditAnywhere, config, Category = "Chat", meta = (ClampMin = "0", ClampMax = "100", Units = "Percent"))
+	int32 ForeignSpeechBasePercent = 10;
+	UPROPERTY(EditAnywhere, config, Category = "Chat", meta = (ClampMin = "0"))
+	float ForeignSpeechPercentPerSkillPower = 2.0f;
+	UPROPERTY(EditAnywhere, config, Category = "Chat")
+	int32 FirstLanguageSkillVnum = 126;
+
 	UPROPERTY(EditAnywhere, config, Category = "Marriage")
 	int32 WeddingMapIndex = 81;
 

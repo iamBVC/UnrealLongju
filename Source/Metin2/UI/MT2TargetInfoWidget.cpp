@@ -76,6 +76,7 @@ void UMT2TargetInfoWidget::EnsurePlayerActionRow()
 		{TEXT("Message"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleWhisperClicked)},
 		{TEXT("Trade"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleTradeClicked)},
 		{TEXT("Duel"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleDuelClicked)},
+		{TEXT("Emotions"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleEmotionsClicked)},
 		{TEXT("Invite to party"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandlePartyClicked)},
 		{TEXT("Friend"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleFriendClicked)},
 		{TEXT("Guild"), GET_FUNCTION_NAME_CHECKED(UMT2TargetInfoWidget, HandleGuildClicked)},
@@ -464,6 +465,15 @@ void UMT2TargetInfoWidget::RequestPlayerAction(FName Action)
 		return;
 	}
 
+	if (Action == TEXT("Emotions"))
+	{
+		if (AMT2PlayerController* PC = Cast<AMT2PlayerController>(GetOwningPlayer()))
+		{
+			PC->AllowEmotions(Cast<AMT2PlayerCharacter>(Target));
+		}
+		return;
+	}
+
 	// Message opens the messenger on a private conversation with this player - the old client's
 	// whisper window. The character id is resolved server-side, so only the actor travels from here.
 	if (Action == TEXT("Whisper"))
@@ -507,6 +517,7 @@ void UMT2TargetInfoWidget::RequestPlayerAction(FName Action)
 
 void UMT2TargetInfoWidget::HandleWhisperClicked() { RequestPlayerAction(TEXT("Whisper")); }
 void UMT2TargetInfoWidget::HandleTradeClicked() { RequestPlayerAction(TEXT("Trade")); }
+void UMT2TargetInfoWidget::HandleEmotionsClicked() { RequestPlayerAction(TEXT("Emotions")); }
 void UMT2TargetInfoWidget::HandleDuelClicked() { RequestPlayerAction(TEXT("Duel")); }
 void UMT2TargetInfoWidget::HandlePartyClicked()
 {

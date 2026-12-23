@@ -849,7 +849,7 @@ void UMT2ServerRuntimeSubsystem::QueueMapJson(const TSharedRef<FJsonObject>& Mes
 
 void UMT2ServerRuntimeSubsystem::PublishChat(
 	EMT2Empire Empire, const FString& SenderName, const FString& Message,
-	bool bBroadcastToAllServers)
+	bool bBroadcastToAllServers, bool bUnderstoodByAll)
 {
 	FString CleanSender = SenderName.TrimStartAndEnd().Left(24);
 	FString CleanMessage = Message.TrimStartAndEnd().Left(256);
@@ -874,7 +874,8 @@ void UMT2ServerRuntimeSubsystem::PublishChat(
 
 	// Normal chat remains inside this map-server instance. Global chat also falls back locally when
 	// PIE is running without a coordinator or the coordinator is temporarily unavailable.
-	OnChatReceived.Broadcast(Empire, CleanSender, CleanMessage, bBroadcastToAllServers);
+	OnChatReceived.Broadcast(
+		Empire, CleanSender, CleanMessage, bBroadcastToAllServers, bBroadcastToAllServers || bUnderstoodByAll);
 }
 
 void UMT2ServerRuntimeSubsystem::HandleCoordinatorPeerMessage(
@@ -1045,7 +1046,7 @@ void UMT2ServerRuntimeSubsystem::HandleMapCoordinatorMessage(const TSharedPtr<FJ
 	{
 		OnChatReceived.Broadcast(
 			static_cast<EMT2Empire>(FMath::Clamp(GetIntField(Message, TEXT("empire")), 0, 3)),
-			GetStringField(Message, TEXT("sender")), GetStringField(Message, TEXT("message")), true);
+			GetStringField(Message, TEXT("sender")), GetStringField(Message, TEXT("message")), true, true);
 		return;
 	}
 	if (Type == TEXT("account_session_revoked"))

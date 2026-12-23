@@ -14,6 +14,7 @@
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "Core/MT2VnumRegistrySubsystem.h"
+#include "Emotions/MT2EmotionComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Items/MT2InventoryComponent.h"
@@ -176,6 +177,15 @@ void UMT2QuickSlotBarWidget::RefreshQuickSlots()
 				SlotWidget->ClearIcon();
 			}
 		}
+		else if (Assignment.Type == EMT2QuickSlotType::Emotion)
+		{
+			SlotWidget->SetItemActive(false);
+			SlotWidget->SetSkillBinding(nullptr, 0);
+			SlotWidget->SetStackCount(0);
+			FSlateBrush Brush;
+			if (MakeAssignmentBrush(Assignment, Brush)) { SlotWidget->SetIconBrush(Brush); }
+			else { SlotWidget->ClearIcon(); }
+		}
 		else if (Assignment.Type == EMT2QuickSlotType::Item)
 		{
 			const TSubclassOf<UMT2ItemTemplate> TemplateClass = Registry
@@ -231,6 +241,13 @@ bool UMT2QuickSlotBarWidget::MakeAssignmentBrush(
 		return false;
 	}
 
+	if (Assignment.Type == EMT2QuickSlotType::Emotion)
+	{
+		const FMT2EmotionDefinition* Emotion = MT2Emotions::Find(static_cast<EMT2Emotion>(Assignment.Vnum));
+		if (Emotion) { OutBrush = Emotion->MakeIconBrush(); }
+		return Emotion != nullptr;
+	}
+
 	UGameInstance* GameInstance = GetGameInstance();
 	UMT2VnumRegistrySubsystem* Registry = GameInstance
 		? GameInstance->GetSubsystem<UMT2VnumRegistrySubsystem>() : nullptr;
@@ -269,6 +286,10 @@ void UMT2QuickSlotBarWidget::UseSlotBinding(int32 SlotIndex)
 	{
 		Character->ServerUseInventoryItemByVnum(Assignment.Vnum);
 	}
+	else if (Assignment.Type == EMT2QuickSlotType::Emotion)
+	{
+		Character->GetEmotionComponent()->RequestEmotion(static_cast<EMT2Emotion>(Assignment.Vnum));
+	}
 }
 
 void UMT2QuickSlotBarWidget::SetPage(int32 PageIndex)
@@ -298,7 +319,8 @@ void UMT2QuickSlotBarWidget::HandleSlotActivated(int32 SlotIndex)
 	{
 		if (Carry->GetCarryKind() == EMT2CarryKind::DragonSoul) { Carry->EndCarry(); return; }
 		const EMT2QuickSlotType SlotType = Carry->GetCarryKind() == EMT2CarryKind::Skill
-			? EMT2QuickSlotType::Skill : EMT2QuickSlotType::Item;
+			? EMT2QuickSlotType::Skill : Carry->GetCarryKind() == EMT2CarryKind::Emotion
+			? EMT2QuickSlotType::Emotion : EMT2QuickSlotType::Item;
 		if (Carry->GetCarryVnum() > 0)
 		{
 			State->ServerSetQuickSlot(GlobalIndex, SlotType, Carry->GetCarryVnum());
@@ -322,7 +344,8 @@ void UMT2QuickSlotBarWidget::HandleSlotActivated(int32 SlotIndex)
 	if (MakeAssignmentBrush(Assignment, Brush))
 	{
 		Carry->BeginCarry(
-			Assignment.Type == EMT2QuickSlotType::Skill ? EMT2CarryKind::Skill : EMT2CarryKind::InventoryItem,
+			Assignment.Type == EMT2QuickSlotType::Skill ? EMT2CarryKind::Skill :
+				Assignment.Type == EMT2QuickSlotType::Emotion ? EMT2CarryKind::Emotion : EMT2CarryKind::InventoryItem,
 			Assignment.Vnum, INDEX_NONE, Brush, GlobalIndex);
 	}
 }

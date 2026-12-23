@@ -41,6 +41,7 @@ class UMT2DragonSoulComponent;
 class UMT2DragonSoulRefineWidget;
 class UMT2DragonSoulWidget;
 class UMT2InventoryComponent;
+class UMT2EmotionComponent;
 class UMT2FishingComponent;
 class UMT2MiningComponent;
 class UMT2Item;
@@ -136,6 +137,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Fishing")
 	UMT2FishingComponent* GetFishingComponent() const { return FishingComponent; }
 	UMT2MiningComponent* GetMiningComponent() const { return MiningComponent; }
+	UFUNCTION(BlueprintPure, Category = "Emotions")
+	UMT2EmotionComponent* GetEmotionComponent() const { return EmotionComponent; }
 	UFUNCTION(BlueprintPure, Category = "Private Shop")
 	UMT2PrivateShopComponent* GetPrivateShop() const { return PrivateShop; }
 	// Items may not change hands or be altered in the middle of a trade or while they are on sale.
@@ -579,6 +582,8 @@ private:
 	TObjectPtr<UMT2FishingComponent> FishingComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Mining", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<UMT2MiningComponent> MiningComponent;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Emotions", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UMT2EmotionComponent> EmotionComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Private Shop", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<UMT2PrivateShopComponent> PrivateShop;
 	TWeakObjectPtr<AActor> AutoMoveTargetActor;

@@ -1642,7 +1642,7 @@ bool AMT2PlayerState::ApplyPersistentStateJson_Implementation(const FString& Pay
 				const int32 Index = FMath::RoundToInt(SlotIndex);
 				if (!QuickSlots.IsValidIndex(Index)) continue;
 				QuickSlots[Index].Type = static_cast<EMT2QuickSlotType>(
-					FMath::Clamp(FMath::RoundToInt(SlotType), 0, 2));
+					FMath::Clamp(FMath::RoundToInt(SlotType), 0, static_cast<int32>(EMT2QuickSlotType::Emotion)));
 				QuickSlots[Index].Vnum = FMath::RoundToInt(SlotVnum);
 			}
 		}

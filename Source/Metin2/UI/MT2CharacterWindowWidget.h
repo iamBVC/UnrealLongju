@@ -21,6 +21,7 @@ class UImage;
 class UTextBlock;
 class UMT2AtlasImage;
 class UMT2BoardWidget;
+class UMT2EmotionPageWidget;
 class UMT2SkillPageWidget;
 class UMT2QuestLogWidget;
 class UMT2TitleBarWidget;
@@ -95,6 +96,7 @@ private:
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UCanvasPanel> SkillsPage;
 	UPROPERTY(Transient) TObjectPtr<UMT2SkillPageWidget> SkillPageWidget;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UCanvasPanel> EmotionsPage;
+	UPROPERTY(Transient) TObjectPtr<UMT2EmotionPageWidget> EmotionPageWidget;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UCanvasPanel> QuestsPage;
 	UPROPERTY(Transient) TObjectPtr<UMT2QuestLogWidget> QuestLogWidget;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UImage> FaceImage;

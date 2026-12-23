@@ -34,7 +34,6 @@ namespace
 	constexpr float ActiveBarY = 17.0f;
 	constexpr float BarX = 15.0f;
 	constexpr float BarWidth = 223.0f;
-	constexpr float BarHeight = 17.0f;
 	constexpr float SupportBarY = 200.0f;
 	// Wider than the old 43 px so names such as "Blade Fight" fit; both end before the points label.
 	constexpr float GroupButtonWidth = 67.0f;
@@ -74,7 +73,7 @@ TSharedRef<SWidget> UMT2SkillPageWidget::RebuildWidget()
 			FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("locale_en_ui_windows_T_windows")));
 
 		// ---- Active skills title bar ----
-		BuildHorizontalBar(PageCanvas, FVector2D(BarX, ActiveBarY), BarWidth);
+		FMT2UIStyle::PlaceHorizontalBar(*WidgetTree, PageCanvas, FVector2D(BarX, ActiveBarY), BarWidth);
 
 		GroupNameText = MakeBarText(*WidgetTree, FText::GetEmpty());
 		FMT2UIStyle::Place(PageCanvas, GroupNameText, FVector2D(BarX + 7.0, ActiveBarY + 2.0), FVector2D(120.0, 13.0));
@@ -144,7 +143,7 @@ TSharedRef<SWidget> UMT2SkillPageWidget::RebuildWidget()
 		}
 
 		// ---- Support skills ----
-		BuildHorizontalBar(PageCanvas, FVector2D(BarX, SupportBarY), BarWidth);
+		FMT2UIStyle::PlaceHorizontalBar(*WidgetTree, PageCanvas, FVector2D(BarX, SupportBarY), BarWidth);
 		UTextBlock* SupportTitle = MakeBarText(*WidgetTree,
 			NSLOCTEXT("MT2SkillPage", "SupportSkills", "Support Skills"));
 		FMT2UIStyle::Place(PageCanvas, SupportTitle, FVector2D(BarX + 7.0, SupportBarY + 2.0), FVector2D(120.0, 13.0));
@@ -176,22 +175,6 @@ TSharedRef<SWidget> UMT2SkillPageWidget::RebuildWidget()
 		}
 	}
 	return Super::RebuildWidget();
-}
-
-void UMT2SkillPageWidget::BuildHorizontalBar(UCanvasPanel* Canvas, const FVector2D& Position, float Width)
-{
-	// ui.py HorizontalBar: left cap + tiled center + right cap, 17px tall.
-	UTexture2D* LeftTexture = FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_horizontalbar_left")));
-	UTexture2D* CenterTexture = FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_horizontalbar_center")));
-	UTexture2D* RightTexture = FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_horizontalbar_right")));
-	const float CapWidth = LeftTexture ? LeftTexture->GetSizeX() : 8.0f;
-
-	FMT2UIStyle::Place(Canvas, FMT2UIStyle::Image(*WidgetTree, LeftTexture),
-		Position, FVector2D(CapWidth, BarHeight));
-	FMT2UIStyle::Place(Canvas, FMT2UIStyle::Image(*WidgetTree, CenterTexture, true),
-		Position + FVector2D(CapWidth, 0.0), FVector2D(Width - CapWidth * 2.0, BarHeight));
-	FMT2UIStyle::Place(Canvas, FMT2UIStyle::Image(*WidgetTree, RightTexture),
-		Position + FVector2D(Width - CapWidth, 0.0), FVector2D(CapWidth, BarHeight));
 }
 
 void UMT2SkillPageWidget::NativeConstruct()

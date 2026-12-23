@@ -72,6 +72,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unique|Marriage")
 	bool bLovebirdFeather = false;
 
+	// Emotion Masks: the wearer can clap, dance, kiss...
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unique|Effects")
+	bool bAllowsEmotions = false;
+
+	// Language Rings: the wearer understands the other kingdoms and is understood by them.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unique|Effects")
+	bool bUnderstandsEveryLanguage = false;
+
 	// Shown once around the wearer when the item is put on.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unique|Effects")
 	TSoftObjectPtr<UParticleSystem> EquipEffect;

@@ -203,3 +203,19 @@ UWidget* FMT2UIStyle::ThinBoard(UWidgetTree& Tree, UWidget* Content, const FMarg
 	}
 	return Board;
 }
+
+void FMT2UIStyle::PlaceHorizontalBar(UWidgetTree& Tree, UCanvasPanel* Canvas, const FVector2D& Position, float Width)
+{
+	constexpr float BarHeight = 17.0f;
+	UTexture2D* LeftTexture = LoadTexture(UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_horizontalbar_left")));
+	UTexture2D* CenterTexture = LoadTexture(UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_horizontalbar_center")));
+	UTexture2D* RightTexture = LoadTexture(UMT2PathSettings::Path(TEXT("ymir_work_ui_pattern_T_horizontalbar_right")));
+	const float CapWidth = LeftTexture ? LeftTexture->GetSizeX() : 8.0f;
+
+	Place(Canvas, Image(Tree, LeftTexture),
+		Position, FVector2D(CapWidth, BarHeight));
+	Place(Canvas, Image(Tree, CenterTexture, true),
+		Position + FVector2D(CapWidth, 0.0), FVector2D(Width - CapWidth * 2.0, BarHeight));
+	Place(Canvas, Image(Tree, RightTexture),
+		Position + FVector2D(Width - CapWidth, 0.0), FVector2D(CapWidth, BarHeight));
+}

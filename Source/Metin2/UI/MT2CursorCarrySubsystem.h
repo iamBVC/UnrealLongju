@@ -23,7 +23,8 @@ enum class EMT2CarryKind : uint8
 	InventoryItem,   // Payload = source inventory slot index, Vnum = item vnum
 	EquippedItem,    // Payload = wear position
 	Skill,           // Vnum = skill vnum
-	DragonSoul       // Payload = UMT2DragonSoulComponent slot, in the bag or in a set
+	DragonSoul,      // Payload = UMT2DragonSoulComponent slot, in the bag or in a set
+	Emotion          // Vnum = EMT2Emotion
 };
 
 // Old-client style "attached icon" moving: one left click picks a skill/item up onto the cursor,

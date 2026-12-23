@@ -446,6 +446,8 @@ namespace
 		Unique.MarriageBonus = Empty->MarriageBonus;
 		Unique.MarriageBonusByGrade = Empty->MarriageBonusByGrade;
 		Unique.bLovebirdFeather = Empty->bLovebirdFeather;
+		Unique.bAllowsEmotions = Empty->bAllowsEmotions;
+		Unique.bUnderstandsEveryLanguage = Empty->bUnderstandsEveryLanguage;
 		const auto SetMarriageBonus = [&Unique](EMT2MarriageBonus Bonus, TArray<int32> ByGrade)
 		{
 			Unique.MarriageBonus = Bonus;
@@ -458,6 +460,7 @@ namespace
 		case 10009: Unique.bImprovesFishing = true; break;
 		case 10010: Unique.PartyExperiencePercent = 30; break;
 		case 10024: Unique.YangPercent = 100; break;
+		case 10025: Unique.bUnderstandsEveryLanguage = true; break;
 		default: break;
 		}
 		FString Effect = Record.EquipEffect;
@@ -478,6 +481,8 @@ namespace
 		case 71073: SetMarriageBonus(EMT2MarriageBonus::Attack, {20, 25, 30, 40}); break;
 		case 71074: SetMarriageBonus(EMT2MarriageBonus::Defense, {12, 16, 20, 30}); break;
 		case 72010: case 72011: case 72012: Unique.bLovebirdFeather = true; break;
+		// The original server knows only the first two, although the others are described and grouped alike.
+		case 71011: case 71033: case 72028: case 72029: case 72030: Unique.bAllowsEmotions = true; break;
 		// The original client owns these four effects.
 		case 71135: Effect = TEXT("buff_item1"); break;
 		case 71136: Effect = TEXT("buff_item2"); break;

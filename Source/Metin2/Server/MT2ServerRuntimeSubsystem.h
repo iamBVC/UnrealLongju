@@ -22,8 +22,9 @@
 class FJsonObject;
 class FSocket;
 
-DECLARE_MULTICAST_DELEGATE_FourParams(
-	FMT2ChatReceivedSignature, EMT2Empire, const FString&, const FString&, bool);
+DECLARE_MULTICAST_DELEGATE_FiveParams(
+	FMT2ChatReceivedSignature, EMT2Empire, const FString& /*Sender*/, const FString& /*Message*/, bool /*bWorldBroadcast*/,
+	bool /*bUnderstoodByAll*/);
 DECLARE_MULTICAST_DELEGATE_TwoParams(
 	FMT2AccountSessionRevokedSignature, const FString& /*SessionOrAccountId*/, const FString& /*Reason*/);
 
@@ -104,8 +105,9 @@ public:
 	// lock a victim's account name out forever.
 	bool ShouldThrottleLoginAttempt(const FString& RemoteIp, const FString& Username);
 
+	// Other kingdoms understand only part of what is said on the map, unless bUnderstoodByAll.
 	void PublishChat(EMT2Empire Empire, const FString& SenderName, const FString& Message,
-		bool bBroadcastToAllServers);
+		bool bBroadcastToAllServers, bool bUnderstoodByAll = false);
 	void NotifyCharacterLogout(const FString& CharacterId, const FString& AccountId);
 	// Party state is session data owned by the coordinator. It is intentionally not persisted in
 	// SQLite, but survives map-server travel and can span machines.

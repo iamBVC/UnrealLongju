@@ -58,6 +58,7 @@ public:
 
 	// ---- wedding party ----
 	const TArray<FMT2Wedding>& GetWeddings() const { return Weddings; }
+	bool IsOnWeddingMap(const AMT2PlayerState* State) const;
 	bool IsAtOwnWedding(const AMT2PlayerState* State);
 	void JoinWedding(const AMT2PlayerState* State, const FString& CoupleId);
 	void EndWedding(const AMT2PlayerState* State);
@@ -102,7 +103,6 @@ private:
 	AMT2PlayerState* FindPlayer(const FString& CharacterId) const;
 	FMT2Wedding* FindWedding(const FString& CoupleId);
 	const FMT2Wedding* FindAttendedWedding(const FString& CharacterId) const;
-	bool IsOnWeddingMap(const AMT2PlayerState* State) const;
 	void EnterWedding(AMT2PlayerState* State);
 	void BeginLeaving(const FMT2Wedding& Wedding);
 	void SendGuestsHome();

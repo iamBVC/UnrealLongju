@@ -18,7 +18,8 @@ enum class EMT2QuickSlotType : uint8
 {
 	None,
 	Item,
-	Skill
+	Skill,
+	Emotion // Vnum = EMT2Emotion
 };
 
 // One taskbar cell: an item vnum or a skill vnum. The old game stored inventory positions for

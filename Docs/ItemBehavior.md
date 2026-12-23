@@ -31,6 +31,7 @@ generic consume action would break parity.
 | Ride seals and quest mount items | Implemented; see "Ride seals". |
 | Invisibility items | Implemented; see "Invisibility". |
 | Wedding Ring, couple jewels, Lovebird Feathers | Implemented; see "Marriage". |
+| Emotion Masks, Language Rings | Implemented; see "Emotions" and "Language Rings". |
 | Binding/unbinding items | Declared by the original server but never implemented there, and no such item is imported. Intentionally inert. |
 | Dragon Soul and special Dragon Soul | Implemented; see "Dragon Souls". No item uses the special Dragon Soul type. |
 | Extract / time-charge items and Dragon Soul refining materials | Implemented; see "Dragon Souls". |
@@ -407,6 +408,8 @@ special item group or the single item:
 | 70048 | Hides the karma title |
 | 70049 | Dropped in place of other equipment on a PvP death |
 | 70050; 70051 | Doubles the recovery of negative karma over time; from monsters |
+| 71011, 71033, 72028-72030 | Allows emotions; see "Emotions" |
+| 70006, 70047, 71005-71007 | Understands, and is understood by, every kingdom; see "Language Rings" |
 | 71135, 71136, 71143, 71145, 71148, 71149, 71158 | Bonuses of their ATTR group, and an effect when put on |
 
 71016 and 71017 are not unique items in the installed item data, so their Blueprints do not have these effects.
@@ -419,9 +422,8 @@ ten levels below the player (`MobKillKarma*` and `PlayTimeKarma*` in the gamepla
 of a point). Maximum HP/SP percentages, limited to 3500 HP and 800 SP, and flat maximum SP now
 work from every source.
 
-These items still have no effect because the system they change does not exist here: 70006, 70047 and 71005-71007
-(languages), 70012 (experience lost on death), 70040 (stamina use), 70052 (negative privileges),
-72019-72021 (storage) and the emotion masks (71011, 71033, 72028-72030). 72016-72018 (third hand) collect Yang automatically, which Unreal does for everyone.
+These items still have no effect because the system they change does not exist here: 70012 (experience lost on death), 70040 (stamina use), 70052 (negative privileges)
+and 72019-72021 (storage). 72016-72018 (third hand) collect Yang automatically, which Unreal does for everyone.
 The original gives no effect to 39002, 70046, 70053, 70054, 71008-71010, 72302 and 72303.
 
 ## Private shop
@@ -507,7 +509,6 @@ Missing compared with the original:
 - Every couple has its own copy of the wedding map there. Here all share one; music and night are separate.
 - Snow: the option answers that it is not available.
 - Guests below level 10 are not turned into observers.
-- Emotions reserved for couples, because Unreal has no player emotions yet.
 - 72010-72012 have no icon in the supplied client either.
 
 As in the original, the price and rings are exchanged before the last page of the proposal. Closing that
@@ -517,6 +518,49 @@ page with X skips the engagement.
 -run=MT2ConfigureItemBehaviors -DirectUseItemsOnly -Vnums=70302
 -run=MT2ConfigureItemBehaviors -UniqueItemsOnly -Vnums=71069_71070_71071_71072_71073_71074_72010_72011_72012
 -run=MT2ImportQuests -Quests=marriage_manage -Verify=BP_Quest_marriage_manage
+```
+
+## Emotions
+
+Emotion Masks (71011, 71033, 72028-72030) let the wearer use the emotions; on the wedding map everybody
+can. `UMT2EmotionComponent` on the player holds the rules, `MT2Emotions` the list, and
+`UMT2EmotionPageWidget` is the page in the character window.
+
+| Rule | Behavior |
+| --- | --- |
+| Starting one | Right click on the page, a quick slot (drag the icon there), or its chat command, such as `/clap` or `/dance1`. |
+| Emotions | 12 gestures, 6 dances, and 3 with a partner: kiss, French kiss and slap. The partner is the current target. |
+| Partner | 10 cm to 5 m away. Kisses need the opposite sex. The partner must have agreed with **Emotions** in the target window, or be the spouse. An accepted emotion also gives consent the other way. |
+| While performing | The one who starts is placed one metre from the partner, face to face. A kiss holds both until it ends; walking ends the others. |
+| Refused | While riding, dead, stunned, transformed, fishing, mining or held by another emotion. |
+
+The original server only knows 71011 and 71033. The other three have the same description and group, so
+they work here too. 71033 has no icon in the supplied client either.
+
+Differences from the original: half a second must pass between two emotions; the original instead waited
+half a second before those with a partner. Sounds start at a typical time, not at the time in each motion file,
+and a slap has no cry of pain.
+
+## Language Rings
+
+Players of another kingdom read only part of what is said on the map. The rest of the letters is replaced
+(`MT2ForeignSpeech`), separately for every listener.
+
+| Who | Understands |
+| --- | --- |
+| Same kingdom | Everything |
+| Another kingdom | 10% of the letters, plus twice the power of skills 126-128: 20% at level 1, 54% at 10, everything at 20 |
+| Wearer of 70006, 70047 or 71005-71007, and game masters | Everything; everybody also understands them |
+
+World chat with `!`, party, guild and private messages are never scrambled. `bScrambleForeignSpeech` in the gameplay
+settings turns the rule off; the percentages are there too.
+
+Differences from the original: its three letter tables (`lang1.cvt` to `lang3.cvt`) are missing from the
+supplied files, so each kingdom has a new alphabet. Private messages were scrambled there; here they
+stay readable, because stored messages do not record the sender's kingdom.
+
+```
+-run=MT2ConfigureItemBehaviors -UniqueItemsOnly -Vnums=70006_70047_71005_71006_71007_71011_71033_72028_72029_72030
 ```
 
 ## Direct-use special items

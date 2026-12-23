@@ -15,6 +15,7 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "UI/MT2QuestLogWidget.h"
+#include "UI/MT2EmotionPageWidget.h"
 #include "UI/MT2SkillPageWidget.h"
 #include "Components/Image.h"
 #include "Components/MT2HealthComponent.h"
@@ -61,6 +62,18 @@ void UMT2CharacterWindowWidget::NativeConstruct()
 	{
 		SkillPageWidget = CreateWidget<UMT2SkillPageWidget>(GetOwningPlayer(), UMT2SkillPageWidget::StaticClass());
 		if (UCanvasPanelSlot* PageSlot = SkillsPage->AddChildToCanvas(SkillPageWidget))
+		{
+			PageSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+			PageSlot->SetOffsets(FMargin(0.0f));
+		}
+	}
+
+	if (EmotionsPage && !EmotionPageWidget)
+	{
+		// The Blueprint page only has a placeholder heading, which would show through.
+		EmotionsPage->ClearChildren();
+		EmotionPageWidget = CreateWidget<UMT2EmotionPageWidget>(GetOwningPlayer(), UMT2EmotionPageWidget::StaticClass());
+		if (UCanvasPanelSlot* PageSlot = EmotionsPage->AddChildToCanvas(EmotionPageWidget))
 		{
 			PageSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
 			PageSlot->SetOffsets(FMargin(0.0f));

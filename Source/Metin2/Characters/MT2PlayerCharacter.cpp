@@ -25,6 +25,7 @@
 
 #include "Items/MT2AccessorySocketRules.h"
 #include "Fishing/MT2FishingComponent.h"
+#include "Emotions/MT2EmotionComponent.h"
 #include "Mining/MT2MiningComponent.h"
 #include "Fishing/MT2FishingSettings.h"
 #include "Config/MT2PathSettings.h"
@@ -188,6 +189,7 @@ AMT2PlayerCharacter::AMT2PlayerCharacter()
 	InventoryComponent = CreateDefaultSubobject<UMT2InventoryComponent>(TEXT("InventoryComponent"));
 	FishingComponent = CreateDefaultSubobject<UMT2FishingComponent>(TEXT("FishingComponent"));
 	MiningComponent = CreateDefaultSubobject<UMT2MiningComponent>(TEXT("MiningComponent"));
+	EmotionComponent = CreateDefaultSubobject<UMT2EmotionComponent>(TEXT("EmotionComponent"));
 	PrivateShop = CreateDefaultSubobject<UMT2PrivateShopComponent>(TEXT("PrivateShop"));
 	PrimaryStatsComponent = CreateDefaultSubobject<UMT2PrimaryStatsComponent>(TEXT("PrimaryStatsComponent"));
 	MountComponent = CreateDefaultSubobject<UMT2MountComponent>(TEXT("MountComponent"));
@@ -762,7 +764,7 @@ bool AMT2PlayerCharacter::IsTradingOrSelling() const
 
 bool AMT2PlayerCharacter::IsUnableToAct() const
 {
-	return Super::IsUnableToAct() || PrivateShop->IsOpen();
+	return Super::IsUnableToAct() || PrivateShop->IsOpen() || EmotionComponent->IsHeld();
 }
 
 void AMT2PlayerCharacter::RequestVisitShop(AMT2PlayerCharacter* Shopkeeper)

@@ -50,7 +50,6 @@ private:
 	UFUNCTION() void HandleSlotClicked(int32 SkillVnum);
 	UFUNCTION() void HandleSlotRightClicked(int32 SkillVnum);
 
-	void BuildHorizontalBar(UCanvasPanel* Canvas, const FVector2D& Position, float Width);
 	void BindSkillComponent();
 	void UnbindSkillComponent();
 	UMT2SkillComponent* GetSkillComponent() const;

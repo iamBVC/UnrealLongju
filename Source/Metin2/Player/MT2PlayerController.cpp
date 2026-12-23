@@ -20,6 +20,7 @@
 #include "Audio/MT2AudioUserSettings.h"
 #include "Characters/MT2PlayerCharacter.h"
 #include "Config/MT2GameplaySettings.h"
+#include "Emotions/MT2EmotionComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Mounts/MT2MountComponent.h"
 #include "Engine/NetConnection.h"
@@ -38,6 +39,7 @@
 #include "Party/MT2Party.h"
 #include "Persistence/MT2PersistenceComponent.h"
 #include "Player/MT2PlayerState.h"
+#include "Player/MT2ForeignSpeech.h"
 #include "Trade/MT2TradeComponent.h"
 #include "Server/MT2ServerRuntimeSubsystem.h"
 #include "Skills/MT2SkillDefinition.h"
@@ -777,6 +779,11 @@ bool AMT2PlayerController::BeginMapTransfer(
 }
 
 void AMT2PlayerController::RequestDuel(AMT2PlayerCharacter* TargetPlayer) { ServerRequestDuel(TargetPlayer); }
+void AMT2PlayerController::AllowEmotions(AMT2PlayerCharacter* TargetPlayer)
+{
+	const AMT2PlayerCharacter* OwnCharacter = Cast<AMT2PlayerCharacter>(GetPawn());
+	if (OwnCharacter && TargetPlayer) { OwnCharacter->GetEmotionComponent()->RequestAllow(TargetPlayer); }
+}
 void AMT2PlayerController::CancelDuel(AMT2PlayerCharacter* TargetPlayer) { ServerCancelDuel(TargetPlayer); }
 void AMT2PlayerController::ServerRequestDuel_Implementation(AMT2PlayerCharacter* TargetPlayer)
 {
@@ -1503,6 +1510,12 @@ void AMT2PlayerController::HandleChatCommandSubmitted(const FString& Command)
 {
 	if (AMT2PlayerCharacter* MT2Character = Cast<AMT2PlayerCharacter>(GetPawn()))
 	{
+		// Emotions are the only commands for everybody.
+		if (const FMT2EmotionDefinition* Emotion = MT2Emotions::FindByCommand(Command))
+		{
+			MT2Character->GetEmotionComponent()->RequestEmotion(Emotion->Id);
+			return;
+		}
 		MT2Character->ServerExecuteChatCommand(Command);
 	}
 }
@@ -1543,14 +1556,16 @@ void AMT2PlayerController::ServerSubmitGlobalChat_Implementation(const FString& 
 	if (UMT2ServerRuntimeSubsystem* Runtime = GetGameInstance()
 		? GetGameInstance()->GetSubsystem<UMT2ServerRuntimeSubsystem>() : nullptr)
 	{
-		Runtime->PublishChat(Empire, SenderName, ChatText, bBroadcastToAllServers);
+		Runtime->PublishChat(Empire, SenderName, ChatText, bBroadcastToAllServers,
+			MT2ForeignSpeech::IsUnderstoodByAll(MT2PlayerState));
 	}
 }
 
 void AMT2PlayerController::HandleChatReceived(
-	EMT2Empire Empire, const FString& SenderName, const FString& Message, bool bWorldBroadcast)
+	EMT2Empire Empire, const FString& SenderName, const FString& Message, bool bWorldBroadcast, bool bUnderstoodByAll)
 {
-	ClientReceiveGlobalChat(Empire, SenderName, Message, bWorldBroadcast);
+	ClientReceiveGlobalChat(Empire, SenderName, bUnderstoodByAll
+		? Message : MT2ForeignSpeech::Translate(Message, Empire, GetPlayerState<AMT2PlayerState>()), bWorldBroadcast);
 }
 
 void AMT2PlayerController::ClientReceiveGlobalChat_Implementation(

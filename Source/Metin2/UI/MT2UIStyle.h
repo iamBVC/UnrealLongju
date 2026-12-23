@@ -51,6 +51,9 @@ public:
 	static UCanvasPanelSlot* Place(UCanvasPanel* Canvas, UWidget* Widget, const FVector2D& Position, const FVector2D& Size,
 		const FAnchors& Anchors = FAnchors(0.0f), const FVector2D& Alignment = FVector2D::ZeroVector);
 
+	// ui.py HorizontalBar: left cap, tiled center and right cap, 17px tall.
+	static void PlaceHorizontalBar(UWidgetTree& Tree, UCanvasPanel* Canvas, const FVector2D& Position, float Width);
+
 	// Recreates ui.py's ThinBoard: 16px corner images + tiled edge lines around a translucent black
 	// base (BOARD_COLOR = black at 51% alpha) - the old tooltip/board background. Returns a panel
 	// that auto-sizes around Content.
