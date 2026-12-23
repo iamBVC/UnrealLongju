@@ -1459,6 +1459,14 @@ bool AMT2PlayerController::EnsureChatWidget()
 		return false;
 	}
 	ChatWidget->AddToViewport(150);
+	// uichat.py: in the middle of the screen, on the upper side of the taskbar.
+	const FVector2D ChatSize(600.0, 325.0);
+	constexpr double TaskbarHeight = 37.0;
+	ChatWidget->SetDesiredSizeInViewport(ChatSize);
+	ChatWidget->SetPositionInViewport(FVector2D(0.0, -TaskbarHeight), false);
+	// Last: both calls above put the anchors back to the upper left corner.
+	ChatWidget->SetAnchorsInViewport(FAnchors(0.5f, 1.0f));
+	ChatWidget->SetAlignmentInViewport(FVector2D(0.5, 1.0));
 	ChatWidget->OnChatClosed.AddDynamic(this, &AMT2PlayerController::HandleChatClosed);
 	ChatWidget->OnCommandSubmitted.AddDynamic(this, &AMT2PlayerController::HandleChatCommandSubmitted);
 	ChatWidget->OnMessageSubmitted.AddDynamic(this, &AMT2PlayerController::HandleChatMessageSubmitted);

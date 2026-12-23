@@ -314,6 +314,7 @@ void AMT2PlayerCharacter::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	RefreshObserverReplicationPolicy();
 	UpdateSafeZoneNotification();
+	UpdateMouseCameraZoom(DeltaSeconds);
 
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
 	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
@@ -590,7 +591,8 @@ void AMT2PlayerCharacter::Look(const FVector2D& LookInput)
 	}
 
 	AddControllerYawInput(LookInput.X);
-	AddControllerPitchInput(LookInput.Y);
+	// AddPitchInput still has the old negative scale; without the sign, moving up looks down.
+	AddControllerPitchInput(-LookInput.Y);
 }
 
 bool AMT2PlayerCharacter::Attack()
@@ -913,6 +915,11 @@ void AMT2PlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	EnhancedInputComponent->BindAction(
 		ActiveInputConfig->GetKeyboardCameraZoomAction(), ETriggerEvent::Triggered,
 		this, &AMT2PlayerCharacter::HandleKeyboardCameraZoom);
+	if (UInputAction* WheelAction = ActiveInputConfig->GetMouseCameraZoomAction())
+	{
+		EnhancedInputComponent->BindAction(WheelAction, ETriggerEvent::Triggered,
+			this, &AMT2PlayerCharacter::HandleMouseCameraZoom);
+	}
 	EnhancedInputComponent->BindAction(
 		ActiveInputConfig->GetKeyboardCameraPitchAction(), ETriggerEvent::Triggered,
 		this, &AMT2PlayerCharacter::HandleKeyboardCameraPitch);
@@ -1055,6 +1062,32 @@ void AMT2PlayerCharacter::HandleKeyboardCameraZoom(const FInputActionValue& Valu
 		CameraBoom->TargetArmLength +
 			Value.Get<float>() * KeyboardCameraZoomSpeed * GetWorld()->GetDeltaSeconds(),
 		MinimumCameraDistance, MaximumCameraDistance);
+}
+
+void AMT2PlayerCharacter::HandleMouseCameraZoom(const FInputActionValue& Value)
+{
+	if (CameraBoom && !bFirstPersonActive)
+	{
+		// Rolling forward brings the camera closer. Notches beyond the limits are not remembered.
+		const float Wanted = FMath::Clamp(
+			CameraBoom->TargetArmLength + PendingCameraZoom - Value.Get<float>() * MouseCameraZoomStep,
+			MinimumCameraDistance, MaximumCameraDistance);
+		PendingCameraZoom = Wanted - CameraBoom->TargetArmLength;
+	}
+}
+
+void AMT2PlayerCharacter::UpdateMouseCameraZoom(float DeltaSeconds)
+{
+	if (!CameraBoom || PendingCameraZoom == 0.0f)
+	{
+		return;
+	}
+	constexpr float Quickness = 20.0f;
+	const float Step = FMath::Abs(PendingCameraZoom) < 0.5f
+		? PendingCameraZoom : PendingCameraZoom * (1.0f - FMath::Exp(-Quickness * DeltaSeconds));
+	CameraBoom->TargetArmLength = FMath::Clamp(
+		CameraBoom->TargetArmLength + Step, MinimumCameraDistance, MaximumCameraDistance);
+	PendingCameraZoom -= Step;
 }
 
 void AMT2PlayerCharacter::HandleKeyboardCameraPitch(const FInputActionValue& Value)

@@ -389,6 +389,8 @@ private:
 	void UpdatePawnYawFollowsCamera();
 	void HandleKeyboardCameraYaw(const FInputActionValue& Value);
 	void HandleKeyboardCameraZoom(const FInputActionValue& Value);
+	void HandleMouseCameraZoom(const FInputActionValue& Value);
+	void UpdateMouseCameraZoom(float DeltaSeconds);
 	void HandleKeyboardCameraPitch(const FInputActionValue& Value);
 	void HandleClickMovePressed();
 	void StartAutoMoveToLocation(const FVector& TargetLocation);
@@ -524,6 +526,13 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Zoom", meta = (ClampMin = "0.0", Units = "cm"))
 	float MaximumCameraDistance = 2000.0f;
+
+	// One notch of the wheel; the old client moved the camera by about this much.
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Zoom", meta = (ClampMin = "0.0", Units = "cm"))
+	float MouseCameraZoomStep = 72.0f;
+
+	// Distance the wheel asked for and the camera has not covered yet.
+	float PendingCameraZoom = 0.0f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inventory", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UMT2InventoryComponent> InventoryComponent;

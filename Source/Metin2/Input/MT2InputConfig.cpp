@@ -57,6 +57,9 @@ UMT2InputConfig* UMT2InputConfig::CreateNativeDefaults(UObject* Outer)
 	Config->KeyboardCameraZoomAction = NewObject<UInputAction>(Config, TEXT("IA_KeyboardCameraZoom"), RF_Transient);
 	Config->KeyboardCameraZoomAction->ValueType = EInputActionValueType::Axis1D;
 
+	Config->MouseCameraZoomAction = NewObject<UInputAction>(Config, TEXT("IA_MouseCameraZoom"), RF_Transient);
+	Config->MouseCameraZoomAction->ValueType = EInputActionValueType::Axis1D;
+
 	Config->KeyboardCameraPitchAction = NewObject<UInputAction>(Config, TEXT("IA_KeyboardCameraPitch"), RF_Transient);
 	Config->KeyboardCameraPitchAction->ValueType = EInputActionValueType::Axis1D;
 
@@ -89,6 +92,8 @@ UMT2InputConfig* UMT2InputConfig::CreateNativeDefaults(UObject* Outer)
 		Config->DefaultMappingContext->MapKey(Config->KeyboardCameraZoomAction, EKeys::R);
 	AddNegateModifier(ZoomIn, Config->DefaultMappingContext);
 	Config->DefaultMappingContext->MapKey(Config->KeyboardCameraZoomAction, EKeys::F);
+
+	Config->DefaultMappingContext->MapKey(Config->MouseCameraZoomAction, EKeys::MouseWheelAxis);
 
 	FEnhancedActionKeyMapping& PitchUp =
 		Config->DefaultMappingContext->MapKey(Config->KeyboardCameraPitchAction, EKeys::T);

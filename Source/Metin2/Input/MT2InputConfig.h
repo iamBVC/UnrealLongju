@@ -33,6 +33,7 @@ public:
 	UInputAction* GetClickMoveAction() const { return ClickMoveAction; }
 	UInputAction* GetKeyboardCameraYawAction() const { return KeyboardCameraYawAction; }
 	UInputAction* GetKeyboardCameraZoomAction() const { return KeyboardCameraZoomAction; }
+	UInputAction* GetMouseCameraZoomAction() const { return MouseCameraZoomAction; }
 	UInputAction* GetKeyboardCameraPitchAction() const { return KeyboardCameraPitchAction; }
 
 private:
@@ -65,4 +66,7 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UInputAction> KeyboardCameraPitchAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> MouseCameraZoomAction;
 };

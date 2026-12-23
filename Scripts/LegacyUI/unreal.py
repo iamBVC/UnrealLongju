@@ -328,7 +328,7 @@ def chat(ui):
               ui.canvas("HistoryPanel", [
                   ui.at("ChatBackdrop", 0, 10, 600, 315, type="/Script/Metin2.MT2ChatBackdrop", visibility=3),
                   ui.at("ChatBar", 0, 0, 600, 32, type="canvas", visibility=3), ui.at("HistoryBox", 10, 20, 580, 280),
-                  ui.at("RewardHistoryBox", 0, 0, 500, 0, anchors=[1, 0, 1, 1])]),
+                  ui.at("RewardHistoryBox", 10, 0, 320, 0, anchors=[1, 0, 1, 1])]),
               ui.canvas("ChatBar", [bar("ChatBarLeft", "left", 0, 18), bar("ChatBarMiddle", "middle", 18, 564), bar("ChatBarRight", "right", 582, 18)]),
               ui.canvas("InputControls", [
                   ui.at("ModeButton", 7, 2, 40, 17, states=[], label={"text": "Normal", "top": 3, "px": 10, "color": [1, 1, 1, 1]})]
