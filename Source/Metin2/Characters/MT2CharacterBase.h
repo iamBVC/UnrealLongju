@@ -111,6 +111,8 @@ public:
 	// Legacy AFF_STUN: no walking, attacking or casting while it lasts. Known to every client.
 	UFUNCTION(BlueprintPure, Category = "Status Effects")
 	bool IsStunned() const;
+	// Legacy AFF_INVISIBILITY: not drawn for anybody, not selectable and not noticed by monsters.
+	bool IsInvisible() const;
 	// Stunned, or otherwise unable to walk, attack, cast and ride.
 	virtual bool IsUnableToAct() const { return IsStunned(); }
 

@@ -39,7 +39,7 @@ public:
 	// decide who hears a speaker without scanning every player on the server.
 	void GetPlayerPawnsInRadius(const FVector& Location, float Radius, TArray<APawn*>& OutPawns) const;
 	float GetClosestPlayerDistanceSquared(const FVector& Location, float MaxRadius) const;
-	APawn* FindClosestPlayerPawn(const FVector& Location, float Radius) const;
+	APawn* FindClosestPlayerPawn(const FVector& Location, float Radius, TFunctionRef<bool(const APawn&)> IsWanted) const;
 
 	UFUNCTION(BlueprintPure, Category = "MT2|Spatial Grid")
 	float GetGridCellSize() const { return GridCellSize; }

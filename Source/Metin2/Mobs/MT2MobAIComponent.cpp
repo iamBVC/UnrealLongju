@@ -398,9 +398,14 @@ AActor* UMT2MobAIComponent::FindTarget() const
 	if (const UMT2PlayerSpatialGridSubsystem* Grid =
 		World->GetSubsystem<UMT2PlayerSpatialGridSubsystem>())
 	{
-		if (APawn* Player = Grid->FindClosestPlayerPawn(Owner->GetActorLocation(), AggressiveDetectionRadius))
+		// Invisible players are not noticed, but a monster that already fights one goes on.
+		if (APawn* Player = Grid->FindClosestPlayerPawn(Owner->GetActorLocation(), AggressiveDetectionRadius, [this](const APawn& Pawn)
 		{
-			if (IsValidTarget(Player)) return Player;
+			const auto* Character = Cast<AMT2CharacterBase>(&Pawn);
+			return IsValidTarget(&Pawn) && (!Character || !Character->IsInvisible());
+		}))
+		{
+			return Player;
 		}
 	}
 

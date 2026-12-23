@@ -104,6 +104,10 @@ FText UMT2StatusEffectDefinition::GetDescription(const FMT2StatusEffect& Effect)
 		return FText::FromString(GetDefault<UMT2ItemBonusSettings>()->FormatBonus(
 			static_cast<int32>(Effect.ApplyType), Effect.ApplyValue));
 	}
+	if (Effect.Type == FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::Invisibility))
+	{
+		return NSLOCTEXT("MT2StatusEffects", "Invisible", "Invisible");
+	}
 	return GetDisplayName();
 }
 

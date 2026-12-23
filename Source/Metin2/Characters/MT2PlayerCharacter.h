@@ -145,6 +145,8 @@ public:
 	void RequestVisitShop(AMT2PlayerCharacter* Shopkeeper);
 	// Runs everywhere when this player's shop opens or closes.
 	void HandlePrivateShopChanged();
+	// Hides or shows this player and takes it out of the local player's selection.
+	void RefreshInvisibility();
 
 	UFUNCTION(BlueprintPure, Category = "Stats|Primary")
 	UMT2PrimaryStatsComponent* GetPrimaryStatsComponent() const { return PrimaryStatsComponent; }

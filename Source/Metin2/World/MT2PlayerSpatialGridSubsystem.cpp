@@ -164,7 +164,8 @@ float UMT2PlayerSpatialGridSubsystem::GetClosestPlayerDistanceSquared(
 	return Best;
 }
 
-APawn* UMT2PlayerSpatialGridSubsystem::FindClosestPlayerPawn(const FVector& Location, float Radius) const
+APawn* UMT2PlayerSpatialGridSubsystem::FindClosestPlayerPawn(
+	const FVector& Location, float Radius, TFunctionRef<bool(const APawn&)> IsWanted) const
 {
 	FRAMEPRO_NAMED_SCOPE("MT2.PlayerGrid.FindClosestPlayer");
 	const FIntPoint MinCell = ToCell(Location - FVector(Radius, Radius, 0.0f));
@@ -178,7 +179,7 @@ APawn* UMT2PlayerSpatialGridSubsystem::FindClosestPlayerPawn(const FVector& Loca
 			APawn* Pawn = WeakPawn.Get();
 			if (!Pawn) continue;
 			const float DistanceSquared = FVector::DistSquared2D(Location, Pawn->GetActorLocation());
-			if (DistanceSquared <= BestDistanceSquared)
+			if (DistanceSquared <= BestDistanceSquared && IsWanted(*Pawn))
 			{
 				BestDistanceSquared = DistanceSquared;
 				BestPawn = Pawn;

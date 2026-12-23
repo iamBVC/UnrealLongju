@@ -488,9 +488,16 @@ bool AMT2PlayerCharacter::TraceCursorTarget(FHitResult& OutHit) const
 
 	// Matches APlayerController::HitResultTraceDistance, the reach GetHitResultUnderCursor used.
 	constexpr float CursorTraceDistance = 100000.0f;
-	return World->LineTraceSingleByChannel(
+	while (World->LineTraceSingleByChannel(
 		OutHit, WorldOrigin, WorldOrigin + WorldDirection * CursorTraceDistance,
-		ECC_Visibility, QueryParams);
+		ECC_Visibility, QueryParams))
+	{
+		const auto* Player = Cast<AMT2PlayerCharacter>(OutHit.GetActor());
+		if (!Player || !Player->IsInvisible()) { return true; }
+		// Clicks go through invisible players.
+		QueryParams.AddIgnoredActor(Player);
+	}
+	return false;
 }
 
 void AMT2PlayerCharacter::AttachFirstPersonCamera()
@@ -784,6 +791,29 @@ void AMT2PlayerCharacter::HandlePrivateShopChanged()
 	{
 		FishingComponent->CancelFishing();
 		MiningComponent->CancelMining();
+	}
+}
+
+void AMT2PlayerCharacter::RefreshInvisibility()
+{
+	const bool bInvisible = IsInvisible();
+	// Replicated by the engine. Effects, nameplate and minimap marker follow the actor.
+	if (HasAuthority() && IsHidden() != bInvisible) { SetActorHiddenInGame(bInvisible); }
+	const APlayerController* LocalController = bInvisible && GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	auto* Viewer = LocalController && LocalController->IsLocalController()
+		? Cast<AMT2PlayerCharacter>(LocalController->GetPawn()) : nullptr;
+	if (!Viewer || Viewer == this) { return; }
+	if (Viewer->GetCombatComponent()->GetSelectedTarget() == this)
+	{
+		Viewer->bAutoEngageTarget = false;
+		Viewer->GetCombatComponent()->SetSelectedTarget(nullptr);
+		if (!Viewer->bAttackInputHeld) { Viewer->GetCombatComponent()->StopBasicAttackLoop(); }
+	}
+	if (Viewer->AutoMoveTargetActor.Get() == this)
+	{
+		Viewer->PendingItemInteractionTarget.Reset();
+		Viewer->PendingShopVisit.Reset();
+		Viewer->StopAutoMove();
 	}
 }
 
@@ -3218,6 +3248,7 @@ void AMT2PlayerCharacter::OpenDragonSoulRefinement(AActor* Npc)
 void AMT2PlayerCharacter::HandleStatusEffectsChanged()
 {
 	if (HasAuthority() && IsStunned()) { PrivateShop->CloseShop(); }
+	RefreshInvisibility();
 	RefreshPolymorphAppearance();
 	RecalculateEquipmentStats();
 	if (SkillVisualEffectComponent)

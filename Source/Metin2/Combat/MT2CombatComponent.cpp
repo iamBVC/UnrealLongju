@@ -828,8 +828,18 @@ void UMT2CombatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME_CONDITION(UMT2CombatComponent, SelectedTarget, COND_OwnerOnly);
 }
 
+namespace
+{
+	bool IsInvisible(const AActor* Actor)
+	{
+		const auto* Character = Cast<AMT2CharacterBase>(Actor);
+		return Character && Character->IsInvisible();
+	}
+}
+
 void UMT2CombatComponent::SetSelectedTarget(AActor* NewTarget)
 {
+	if (IsInvisible(NewTarget)) { NewTarget = nullptr; }
 	// Set the value locally on both the server (authoritative) and the owning client (optimistic).
 	// The optimistic client set matters: client-side readers - notably UpdateCombatEngagement's Tick
 	// - call GetSelectedTarget() the very next frame, and without a local value they'd see the not-
@@ -849,6 +859,7 @@ void UMT2CombatComponent::SetSelectedTarget(AActor* NewTarget)
 
 void UMT2CombatComponent::ServerSetSelectedTarget_Implementation(AActor* NewTarget)
 {
+	if (IsInvisible(NewTarget)) { NewTarget = nullptr; }
 	// The selection is only intent: hostility, range and liveness are still validated server-side
 	// wherever the target is actually used.
 	SelectedTarget = NewTarget;
@@ -913,6 +924,7 @@ AActor* UMT2CombatComponent::FindFrontTarget(float MaxDistance) const
 
 	for (AActor* Candidate : Candidates)
 	{
+		if (IsInvisible(Candidate)) { continue; }
 		const FVector ToCandidate = Candidate->GetActorLocation() - OwnerCharacter->GetActorLocation();
 		const float Distance = FMath::Min(ToCandidate.Size2D(), FanMaximumDistance);
 		const float HalfFanRot = (HalfFanMaxAngle - HalfFanMinAngle)

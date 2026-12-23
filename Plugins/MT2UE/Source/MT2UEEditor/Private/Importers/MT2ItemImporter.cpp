@@ -10,6 +10,7 @@
 #include "Importers/MT2ItemImporter.h"
 #include "Items/Templates/MT2ItemUseAbilityUpTemplate.h"
 #include "Items/Templates/MT2ItemUseAffectTemplate.h"
+#include "Items/Templates/MT2ItemUseInvisibilityTemplate.h"
 #include "Items/Templates/MT2ItemUseDewTemplate.h"
 #include "Items/Templates/MT2ItemArmorTemplate.h"
 #include "Items/Templates/MT2ItemAutoRecoveryTemplate.h"
@@ -1818,7 +1819,8 @@ namespace
 					Burst.SpinDegreesPerSecond = Index >= 4 && Index <= 6 ? 3000.0f : 300.0f;
 				}
 			}
-			if (auto* Timed = Cast<UMT2TimedEffectItemTemplate>(Defaults))
+			// Invisibility items keep the values of their own class.
+			if (auto* Timed = Cast<UMT2TimedEffectItemTemplate>(Defaults); Timed && !Timed->IsA<UMT2ItemUseInvisibilityTemplate>())
 			{
 				const bool bFishPill = Definition.Vnum == 27610;
 				Timed->EffectIdentity = FMT2AffectIdentifier::FromBuiltin(
@@ -2815,6 +2817,10 @@ FString FMT2ItemImportResult::BuildSummary() const
 
 UClass* FMT2ItemImporter::ResolveLegacyDirectUseClass(const FMT2ItemDefinition& Definition)
 {
+	if (Definition.ItemType == EMT2ItemType::Use && Definition.SubType.Use == EMT2UseSubType::Invisibility)
+	{
+		return UMT2ItemUseInvisibilityTemplate::StaticClass();
+	}
 	// The Silk Bundle is an ITEM_UNIQUE that is used and never worn.
 	if (Definition.Vnum == 71049 && Definition.ItemType == EMT2ItemType::Unique) return UMT2PrivateShopItemTemplate::StaticClass();
 	if (Definition.ItemType != EMT2ItemType::Use || Definition.SubType.Use != EMT2UseSubType::Special) return nullptr;

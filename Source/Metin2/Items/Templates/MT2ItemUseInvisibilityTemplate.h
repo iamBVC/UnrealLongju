@@ -1,16 +1,24 @@
+/*
+
+- Copyright © 2026 Castellese Brian Vincenzo.
+- Licensed under the PolyForm Noncommercial License 1.0.0.
+- Commercial use and resale require separate written permission.
+- See LICENSE for the complete terms.
+
+*/
+
 #pragma once
 
-#include "Items/Templates/MT2ItemUseTemplate.h"
+#include "Items/Use/MT2TimedEffectItemTemplate.h"
 #include "MT2ItemUseInvisibilityTemplate.generated.h"
 
-/**
- * Legacy item-proto variant USE_INVISIBILITY (ordinal 13).
- * TODO: Implement and validate this variant's dedicated legacy behavior. Keep shared family
- * rules in UMT2ItemUseTemplate; this class is the narrow subtype extension point.
- */
+// Legacy USE_INVISIBILITY (ordinal 13): nobody sees or selects the user, who can still move and fight.
+// The original server ignores the item's own duration value and always uses 300 seconds.
 UCLASS(Blueprintable)
-class METIN2_API UMT2ItemUseInvisibilityTemplate : public UMT2ItemUseTemplate
+class METIN2_API UMT2ItemUseInvisibilityTemplate : public UMT2TimedEffectItemTemplate
 {
 	GENERATED_BODY()
-};
 
+public:
+	UMT2ItemUseInvisibilityTemplate();
+};

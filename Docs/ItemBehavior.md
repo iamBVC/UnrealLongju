@@ -29,6 +29,7 @@ generic consume action would break parity.
 | Skill-forget items | Legacy skill-level downgrade is implemented with per-item selected skills, eligibility rules and separate combat/sub-skill/horse refund pools. |
 | Talisman/recall items | Implemented; see "Teleport scrolls". |
 | Ride seals and quest mount items | Implemented; see "Ride seals". |
+| Invisibility items | Implemented; see "Invisibility". |
 | Binding/unbinding items | Declared by the original server but never implemented there, and no such item is imported. Intentionally inert. |
 | Dragon Soul and special Dragon Soul | Implemented; see "Dragon Souls". No item uses the special Dragon Soul type. |
 | Extract / time-charge items and Dragon Soul refining materials | Implemented; see "Dragon Souls". |
@@ -446,6 +447,24 @@ are not checked for banned words. 72007-72009, also called Silk Bundle, do nothi
 because its server only looks for 71049.
 
 `-run=MT2ConfigureItemBehaviors -DirectUseItemsOnly -Vnums=50200_71049` refreshes both items.
+
+## Invisibility
+
+Grilled Loach (27877) and the vanishing hand mirror (72305) make the player invisible for 300 seconds.
+Both proto rows carry another duration value (72305 says 180) that the original server ignores. Using
+another item restarts the timer. The class is `UMT2ItemUseInvisibilityTemplate`.
+
+| While invisible | Behavior |
+| --- | --- |
+| Drawing | Nobody sees the character, not even its own player, as in the original client. The server hides the whole actor, so mount, effects, name, shop stall and minimap marker disappear too. |
+| Selection | Other players cannot select it, clicks go through it, and an existing selection is dropped. Area attacks still hit. |
+| Monsters | Aggressive monsters and the summons of a Metin stone do not notice it. A monster it hits, or one already fighting it, goes on. |
+| Ends | After 300 seconds or on death. Attacking and casting do not end it. It is saved with the character. |
+
+The effect bar shows "Invisible"; the original client had no icon for it. 72305 has no icon, no
+description and the English name "NoNAme" in the original data as well.
+
+`-run=MT2ConfigureItemBehaviors -DirectUseItemsOnly -Vnums=27877_72305` refreshes both items.
 
 ## Direct-use special items
 

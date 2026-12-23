@@ -78,6 +78,10 @@ void AMT2MetinStone::RecordDamage(AActor* Attacker, float Amount)
 		return;
 	}
 
+	// Legacy GetNearestVictim: the summons do not see an invisible attacker.
+	const auto* AttackingCharacter = Cast<AMT2CharacterBase>(Attacker);
+	if (AttackingCharacter && AttackingCharacter->IsInvisible()) { return; }
+
 	// Every living summon without an enemy defends its stone against the current attacker. Keep an
 	// existing target intact so a hit does not pull a mob away from someone it is already fighting.
 	for (int32 Index = SpawnedMobs.Num() - 1; Index >= 0; --Index)
@@ -287,7 +291,8 @@ void AMT2MetinStone::SpawnGroupMember(TSubclassOf<AMT2Mob> MobClass, AActor* Att
 
 	// Old SelectStone(this) handed the stone's attacker to its spawns, so the wave immediately goes
 	// for whoever is breaking the stone.
-	if (Attacker)
+	const auto* AttackingCharacter = Cast<AMT2CharacterBase>(Attacker);
+	if (Attacker && !(AttackingCharacter && AttackingCharacter->IsInvisible()))
 	{
 		if (UMT2MobAIComponent* SpawnedAI = Spawned->GetMobAIComponent())
 		{

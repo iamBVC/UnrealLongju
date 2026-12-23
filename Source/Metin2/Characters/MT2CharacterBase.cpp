@@ -113,6 +113,11 @@ bool AMT2CharacterBase::IsStunned() const
 	return StatusEffectComponent && StatusEffectComponent->HasEffectFlag(EMT2EffectFlag::Stun);
 }
 
+bool AMT2CharacterBase::IsInvisible() const
+{
+	return StatusEffectComponent && StatusEffectComponent->HasEffectFlag(EMT2EffectFlag::Invisibility);
+}
+
 bool AMT2CharacterBase::TryStun(int32 ChancePercent, int32 DurationSeconds)
 {
 	if (!HasAuthority() || ChancePercent <= 0 || DurationSeconds <= 0 || IsStunned() || HealthComponent->IsDead() ||
