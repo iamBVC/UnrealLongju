@@ -29,6 +29,7 @@
 #include "Components/PanelSlot.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
+#include "Marriage/MT2MarriageComponent.h"
 #include "Messenger/MT2MessengerComponent.h"
 #include "Player/MT2PlayerState.h"
 #include "Player/MT2PlayerController.h"
@@ -194,6 +195,10 @@ void UMT2MessengerWidget::BindMessenger()
 		BoundMessenger = Messenger;
 		Messenger->OnMessengerChanged.AddUniqueDynamic(this, &UMT2MessengerWidget::HandleMessengerChanged);
 		Messenger->OnMessengerActionResult.AddUniqueDynamic(this, &UMT2MessengerWidget::HandleActionResult);
+		if (const AMT2PlayerState* State = Cast<AMT2PlayerState>(Messenger->GetOwner()); State && State->GetMarriageComponent())
+		{
+			State->GetMarriageComponent()->OnMarriageChanged.AddUniqueDynamic(this, &UMT2MessengerWidget::HandleMessengerChanged);
+		}
 	}
 }
 
@@ -242,7 +247,29 @@ void UMT2MessengerWidget::BuildFriendRows()
 	// The old window's three groups. Guild and Ignored have no source of members yet - there is no
 	// guild roster in the messenger and no ignore list - so they show "Empty" rather than being hidden,
 	// which is what the original does for an empty group.
+	// A married player also has the "family" group, with the love points in the row's tooltip.
+	FString FamilyTooltip;
+	TArray<FMT2FriendEntry> Family;
+	const AMT2PlayerState* OwnState = GetOwningPlayerState<AMT2PlayerState>();
+	if (const UMT2MarriageComponent* Marriage = OwnState ? OwnState->GetMarriageComponent() : nullptr;
+		Marriage && Marriage->GetSnapshot().bMarried)
+	{
+		const FMT2MarriageSnapshot& Snapshot = Marriage->GetSnapshot();
+		FMT2FriendEntry& Spouse = Family.AddDefaulted_GetRef();
+		Spouse.CharacterId = Snapshot.SpouseId;
+		Spouse.CharacterName = Snapshot.SpouseName;
+		Spouse.bOnline = Snapshot.bSpouseOnline;
+		FamilyTooltip = FString::Printf(TEXT("%s\nLove points: %d%%"), *Snapshot.SpouseName, Snapshot.LovePercent);
+	}
 	BuildGroup(0, TEXT("Friends"), Sorted);
+	if (!Family.IsEmpty())
+	{
+		BuildGroup(3, TEXT("Family"), Family);
+		if (GroupOpen[3] && !FriendButtons.IsEmpty())
+		{
+			FriendButtons.Last()->SetToolTipText(FText::FromString(FamilyTooltip));
+		}
+	}
 	BuildGroup(1, TEXT("Guild"), {});
 	BuildGroup(2, TEXT("Ignored"), {});
 	UpdateActionButtons();

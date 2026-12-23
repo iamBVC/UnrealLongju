@@ -9,6 +9,7 @@
 
 #pragma once
 #include "Items/Templates/MT2ItemEquipmentTemplate.h"
+#include "Marriage/MT2MarriageTypes.h"
 #include "MT2ItemUniqueTemplate.generated.h"
 
 class UParticleSystem;
@@ -58,6 +59,18 @@ public:
 	// Dropped in place of other equipment when the wearer would lose some.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unique|Effects")
 	bool bLostInsteadOfEquipment = false;
+
+	// Couple jewels: only married players can wear them, and either spouse gives the bonus to both.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unique|Marriage")
+	EMT2MarriageBonus MarriageBonus = EMT2MarriageBonus::None;
+
+	// Value for love points below 65, 80 and 100 percent, and for 100 percent.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unique|Marriage")
+	TArray<int32> MarriageBonusByGrade;
+
+	// Lovebird Feathers: love grows faster while either spouse wears one.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unique|Marriage")
+	bool bLovebirdFeather = false;
 
 	// Shown once around the wearer when the item is put on.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unique|Effects")

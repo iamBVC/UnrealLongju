@@ -231,6 +231,7 @@ struct FMT2PersistenceBackend::FImpl
 			// Messenger. One row per direction, like the old messenger_list(account, companion): the
 			// pair is written twice so a lookup for either side is a single indexed read.
 			TEXT("CREATE TABLE IF NOT EXISTS messenger_friends (character_id TEXT NOT NULL,companion_id TEXT NOT NULL,added_unix INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(character_id,companion_id),FOREIGN KEY(character_id) REFERENCES players(player_id) ON DELETE CASCADE,FOREIGN KEY(companion_id) REFERENCES players(player_id) ON DELETE CASCADE);"),
+			TEXT("CREATE TABLE IF NOT EXISTS marriages (first_player_id TEXT PRIMARY KEY,second_player_id TEXT NOT NULL UNIQUE,love_points INTEGER NOT NULL DEFAULT 0,engaged_at INTEGER NOT NULL,married INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(first_player_id) REFERENCES players(player_id) ON DELETE CASCADE,FOREIGN KEY(second_player_id) REFERENCES players(player_id) ON DELETE CASCADE);"),
 			// Private messages outlive a session, so a message sent to an offline friend is waiting on
 			// their next login from any server. delivered_unix is set when it first reaches a client.
 			TEXT("CREATE TABLE IF NOT EXISTS messenger_messages (message_id INTEGER PRIMARY KEY AUTOINCREMENT,sender_id TEXT NOT NULL,recipient_id TEXT NOT NULL,body TEXT NOT NULL,sent_unix INTEGER NOT NULL,read_unix INTEGER NOT NULL DEFAULT 0,delivered_unix INTEGER NOT NULL DEFAULT 0);"),
@@ -1062,6 +1063,71 @@ bool FMT2PersistenceBackend::AreFriends(const FString& CharacterId, const FStrin
 		return ESQLitePreparedStatementExecuteRowResult::Stop;
 	});
 	return bFound;
+}
+
+bool FMT2PersistenceBackend::LoadMarriage(const FString& CharacterId, FMT2Marriage& OutMarriage)
+{
+	FScopeLock Lock(&Impl->Mutex);
+	FSQLitePreparedStatement Statement = Impl->Database.PrepareStatement(
+		TEXT("SELECT m.first_player_id,m.second_player_id,a.character_name,b.character_name,m.love_points,m.engaged_at,m.married ")
+		TEXT("FROM marriages m JOIN players a ON a.player_id=m.first_player_id JOIN players b ON b.player_id=m.second_player_id ")
+		TEXT("WHERE m.first_player_id=? OR m.second_player_id=? LIMIT 1;"));
+	if (!Statement.IsValid() || !Statement.SetBindingValueByIndex(1, CharacterId) ||
+		!Statement.SetBindingValueByIndex(2, CharacterId))
+	{
+		return false;
+	}
+	bool bFound = false;
+	Statement.Execute([&](const FSQLitePreparedStatement& Row)
+	{
+		int32 Married = 0;
+		Row.GetColumnValueByIndex(0, OutMarriage.FirstId);
+		Row.GetColumnValueByIndex(1, OutMarriage.SecondId);
+		Row.GetColumnValueByIndex(2, OutMarriage.FirstName);
+		Row.GetColumnValueByIndex(3, OutMarriage.SecondName);
+		Row.GetColumnValueByIndex(4, OutMarriage.LovePoints);
+		Row.GetColumnValueByIndex(5, OutMarriage.EngagedAt);
+		Row.GetColumnValueByIndex(6, Married);
+		OutMarriage.bMarried = Married != 0;
+		bFound = true;
+		return ESQLitePreparedStatementExecuteRowResult::Stop;
+	});
+	return bFound;
+}
+
+bool FMT2PersistenceBackend::SaveMarriage(const FMT2Marriage& Marriage, FString& OutError)
+{
+	FScopeLock Lock(&Impl->Mutex);
+	FSQLitePreparedStatement Statement = Impl->Database.PrepareStatement(
+		TEXT("INSERT INTO marriages (first_player_id,second_player_id,love_points,engaged_at,married) VALUES (?,?,?,?,?) ")
+		TEXT("ON CONFLICT(first_player_id) DO UPDATE SET love_points=excluded.love_points,married=excluded.married ")
+		TEXT("WHERE second_player_id=excluded.second_player_id;"));
+	if (!Statement.IsValid() || !Statement.SetBindingValueByIndex(1, Marriage.FirstId) ||
+		!Statement.SetBindingValueByIndex(2, Marriage.SecondId) ||
+		!Statement.SetBindingValueByIndex(3, Marriage.LovePoints) ||
+		!Statement.SetBindingValueByIndex(4, Marriage.EngagedAt) ||
+		!Statement.SetBindingValueByIndex(5, Marriage.bMarried ? 1 : 0) || !Statement.Execute())
+	{
+		OutError = DatabaseError(Impl->Database, TEXT("Could not save marriage"));
+		return false;
+	}
+	return true;
+}
+
+bool FMT2PersistenceBackend::DeleteMarriage(const FString& CharacterId)
+{
+	FScopeLock Lock(&Impl->Mutex);
+	FSQLitePreparedStatement Statement = Impl->Database.PrepareStatement(
+		TEXT("DELETE FROM marriages WHERE first_player_id=? OR second_player_id=?;"));
+	return Statement.IsValid() && Statement.SetBindingValueByIndex(1, CharacterId) &&
+		Statement.SetBindingValueByIndex(2, CharacterId) && Statement.Execute();
+}
+
+void FMT2PersistenceBackend::DeleteUnfinishedMarriages()
+{
+	FScopeLock Lock(&Impl->Mutex);
+	FString Error;
+	Impl->Execute(TEXT("DELETE FROM marriages WHERE married=0;"), Error);
 }
 
 bool FMT2PersistenceBackend::FindCharacterIdByName(

@@ -143,6 +143,14 @@ public:
 	void PublishGuildMarkUpload(const FString& CharacterId, const TArray<uint8>& PngData);
 	void PublishGuildMarkRequest(const FString& CharacterId, int32 GuildId, int64 KnownRevision);
 
+	// ---- marriages: UMT2MarriageSubsystem owns the content of these messages ----
+	// Map server to coordinator.
+	void SendMarriageRequest(const TSharedRef<FJsonObject>& Message);
+	// Coordinator to the map server that hosts the character; false when it is offline.
+	bool SendMarriagePush(const FString& CharacterId, const TSharedRef<FJsonObject>& Message);
+	void BroadcastToMapServers(const TSharedRef<FJsonObject>& Message);
+	bool IsCharacterOnline(const FString& CharacterId) const { return MessengerPresences.Contains(CharacterId); }
+
 	FMT2ChatReceivedSignature OnChatReceived;
 	FMT2AccountSessionRevokedSignature OnAccountSessionRevoked;
 

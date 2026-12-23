@@ -24,6 +24,8 @@
 #include "Engine/World.h"
 #include "Items/MT2ItemTemplate.h"
 #include "Items/MT2ItemUtils.h"
+#include "Config/MT2GameplaySettings.h"
+#include "Marriage/MT2MarriageComponent.h"
 #include "Player/MT2PlayerState.h"
 #include "Skills/MT2SkillComponent.h"
 #include "Skills/MT2SkillDefinition.h"
@@ -116,12 +118,44 @@ UMT2StatusEffectComponent* UMT2StatusEffectBarWidget::ResolveStatusEffects() con
 	return Character ? Character->GetStatusEffectComponent() : nullptr;
 }
 
+void UMT2StatusEffectBarWidget::RefreshLoveIcon()
+{
+	const AMT2PlayerState* State = GetOwningPlayerState<AMT2PlayerState>();
+	const UMT2MarriageComponent* Marriage = State ? State->GetMarriageComponent() : nullptr;
+	const TArray<TSoftObjectPtr<UTexture2D>>& Icons = UMT2GameplaySettings::Get().LovePointIcons;
+	UTexture2D* Texture = nullptr;
+	if (Marriage && Marriage->GetSnapshot().bSpouseNear && !Icons.IsEmpty())
+	{
+		Texture = Icons[FMath::Clamp(Marriage->GetSnapshot().LovePercent / 25, 0, Icons.Num() - 1)].LoadSynchronous();
+	}
+	if (!Texture)
+	{
+		if (LoveIcon) { LoveIcon->SetVisibility(ESlateVisibility::Collapsed); }
+		return;
+	}
+	if (!LoveIcon)
+	{
+		LoveIcon = NewObject<UImage>(this);
+		if (UHorizontalBoxSlot* IconSlot = EffectsBox->AddChildToHorizontalBox(LoveIcon))
+		{
+			IconSlot->SetPadding(FMargin(2.0f, 0.0f));
+			IconSlot->SetVerticalAlignment(VAlign_Top);
+		}
+	}
+	LoveIcon->SetBrushFromTexture(Texture, true);
+	LoveIcon->SetVisibility(ESlateVisibility::Visible);
+	LoveIcon->SetToolTipText(FText::FromString(FString::Printf(
+		TEXT("%s\nLove points: %d%%"), *Marriage->GetSnapshot().SpouseName, Marriage->GetSnapshot().LovePercent)));
+}
+
 void UMT2StatusEffectBarWidget::RefreshEffects()
 {
 	if (!EffectsBox)
 	{
 		return;
 	}
+
+	RefreshLoveIcon();
 
 	// The pawn (and its component) may not have existed when we were constructed; pick it up lazily.
 	UMT2StatusEffectComponent* StatusEffects = BoundStatusEffects.Get();

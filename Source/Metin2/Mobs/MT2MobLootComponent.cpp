@@ -17,6 +17,7 @@
 #include "Mobs/MT2Mob.h"
 #include "Items/MT2InventoryComponent.h"
 #include "Items/Templates/MT2ItemUniqueTemplate.h"
+#include "Marriage/MT2MarriageSubsystem.h"
 #include "Mobs/MT2MobRuntimeSettings.h"
 #include "Items/MT2WorldItem.h"
 #include "GameFramework/Controller.h"
@@ -258,6 +259,12 @@ namespace
 				Share = ApplyPercentBonus(Share, 30);
 			}
 			for (const auto* Item : GetWornUniqueItems(Recipient)) { Share = ApplyPercentBonus(Share, Item->ExperiencePercent); }
+			UMT2MarriageSubsystem* Marriages = UMT2MarriageSubsystem::Get(Recipient);
+			if (Marriages && Recipient)
+			{
+				Share = ApplyPercentBonus(Share,
+					Marriages->GetBonus(Cast<AMT2PlayerCharacter>(Recipient->GetPawn()), EMT2MarriageBonus::Experience));
+			}
 			if (const auto* Rider = Recipient ? Cast<AMT2PlayerCharacter>(Recipient->GetPawn()) : nullptr;
 				Rider && Rider->GetMountComponent() && Rider->GetMountComponent()->IsMounted())
 			{
@@ -269,6 +276,10 @@ namespace
 				const bool bExperienceAdded = Recipient->AddExperience(Share);
 				if (bExperienceAdded)
 				{
+					if (Marriages)
+					{
+						Marriages->AddLovePointsForExperience(Recipient, Share);
+					}
 					if (AMT2PlayerCharacter* Character =
 						Cast<AMT2PlayerCharacter>(Recipient->GetPawn()))
 					{

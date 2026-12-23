@@ -20,6 +20,7 @@
 #include "Items/Templates/MT2ItemUniqueTemplate.h"
 #include "Items/Templates/MT2ItemUniqueSpecialRideTemplate.h"
 #include "Items/MT2ItemUtils.h"
+#include "Marriage/MT2MarriageSubsystem.h"
 #include "Mounts/MT2MountComponent.h"
 #include "Player/MT2PlayerState.h"
 #include "Player/MT2PlayerController.h"
@@ -48,6 +49,19 @@ bool UMT2InventoryComponent::EquipItemFromSlot(int32 InventorySlot)
 			Controller->SendSystemChatMessage(TEXT("You cannot wear two unique items of the same kind."));
 		}
 		return false;
+	}
+	if (const auto* Unique = Cast<UMT2ItemUniqueTemplate>(Template); Unique && Unique->MarriageBonus != EMT2MarriageBonus::None)
+	{
+		const auto* Player = Cast<AMT2PlayerCharacter>(GetOwner());
+		UMT2MarriageSubsystem* Marriages = UMT2MarriageSubsystem::Get(Player);
+		if (!Marriages || !Marriages->IsMarried(Player->GetPlayerState<AMT2PlayerState>()))
+		{
+			if (auto* Controller = Player ? Cast<AMT2PlayerController>(Player->GetController()) : nullptr)
+			{
+				Controller->SendSystemChatMessage(TEXT("Only married players can wear this item."));
+			}
+			return false;
+		}
 	}
 	if (Cast<UMT2ItemUniqueSpecialRideTemplate>(Template))
 	{

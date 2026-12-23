@@ -47,6 +47,7 @@
 #include "Items/MT2WorldItem.h"
 #include "Kismet/GameplayStatics.h"
 #include "Particles/ParticleSystem.h"
+#include "Marriage/MT2MarriageComponent.h"
 #include "Messenger/MT2MessengerComponent.h"
 #include "Guild/MT2GuildComponent.h"
 #include "Player/MT2PlayerController.h"
@@ -93,6 +94,7 @@ AMT2PlayerState::AMT2PlayerState()
 	PersistenceComponent = CreateDefaultSubobject<UMT2PersistenceComponent>(TEXT("PersistenceComponent"));
 	MessengerComponent = CreateDefaultSubobject<UMT2MessengerComponent>(TEXT("MessengerComponent"));
 	GuildComponent = CreateDefaultSubobject<UMT2GuildComponent>(TEXT("GuildComponent"));
+	MarriageComponent = CreateDefaultSubobject<UMT2MarriageComponent>(TEXT("MarriageComponent"));
 	TradeComponent = CreateDefaultSubobject<UMT2TradeComponent>(TEXT("TradeComponent"));
 	DuelComponent = CreateDefaultSubobject<UMT2DuelComponent>(TEXT("DuelComponent"));
 	DefaultAbilities.Add(UMT2GameplayAbilityBasicAttack::StaticClass());
@@ -118,7 +120,7 @@ ELifetimeCondition AMT2PlayerState::AllowActorComponentToReplicate(const UActorC
 	if (ComponentToReplicate && ComponentToReplicate->GetIsReplicated() &&
 		(ComponentToReplicate == QuestComponent || ComponentToReplicate == QuestManagerComponent ||
 		 ComponentToReplicate == MessengerComponent || ComponentToReplicate == GuildComponent ||
-		 ComponentToReplicate == TradeComponent))
+		 ComponentToReplicate == TradeComponent || ComponentToReplicate == MarriageComponent))
 	{
 		return COND_OwnerOnly;
 	}

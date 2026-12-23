@@ -32,6 +32,7 @@ class UMT2CoreAttributeSet;
 class UMT2QuestComponent;
 class UMT2MessengerComponent;
 class UMT2GuildComponent;
+class UMT2MarriageComponent;
 class UMT2QuestManagerComponent;
 class UMT2SkillComponent;
 class UMT2PersistenceComponent;
@@ -310,6 +311,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Guild")
 	UMT2GuildComponent* GetGuildComponent() const { return GuildComponent; }
 
+	UFUNCTION(BlueprintPure, Category = "Marriage")
+	UMT2MarriageComponent* GetMarriageComponent() const { return MarriageComponent; }
+
 	// Buffs/debuffs restored from the persistent payload before the pawn existed; the character pulls
 	// these into its UMT2StatusEffectComponent when it initializes (same staging pattern as the pawn
 	// transform below). Server-only.
@@ -475,6 +479,9 @@ private:
 	TObjectPtr<UMT2MessengerComponent> MessengerComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Guild", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UMT2GuildComponent> GuildComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Marriage", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UMT2MarriageComponent> MarriageComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Trade", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UMT2TradeComponent> TradeComponent;

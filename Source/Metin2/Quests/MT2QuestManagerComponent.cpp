@@ -28,6 +28,8 @@
 #include "Quests/MT2QuestNode.h"
 #include "Quests/MT2QuestRegistrySubsystem.h"
 #include "Net/UnrealNetwork.h"
+#include "Misc/ScopeExit.h"
+#include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY(LogMT2QuestRuntime);
 
@@ -1556,6 +1558,14 @@ void UMT2QuestManagerComponent::RunPendingFrames()
 	// Walks the call stack until it empties (block finished) or a node suspends on the player.
 	// Re-entrancy guard: nodes push frames rather than calling back into the executor.
 	TGuardValue<bool> RunGuard(bRunning, true);
+	ON_SCOPE_EXIT
+	{
+		if (AMT2PlayerState* Self = Cast<AMT2PlayerState>(GetOwner()); Self && ActiveContext.PlayerState != Self)
+		{
+			SelectQuestPlayer(Cast<AMT2PlayerCharacter>(Self->GetPawn()));
+			ActiveContext.PlayerState = Self;
+		}
+	};
 
 	while (!CallStack.IsEmpty())
 	{
@@ -1657,6 +1667,7 @@ void UMT2QuestManagerComponent::AppendSay(const FText& Title, const TArray<FText
 	if (!Title.IsEmpty())
 	{
 		PendingTitle = FText::FromString(ExpandTokens(Title, ActiveContext));
+		bPendingTitleShown = false;
 	}
 	// Lua evaluates say() arguments at the statement, not when the page eventually flushes.
 	// Each loop iteration must retain its values after iterator locals unwind.
@@ -1687,6 +1698,7 @@ void UMT2QuestManagerComponent::PresentChoices(
 
 	FMT2DialogPayload Payload;
 	Payload.Title = PendingTitle.ToString();
+	bPendingTitleShown = true;
 	for (const FText& Line : PendingLines)
 	{
 		Payload.TextLines.Add(Line.ToString());
@@ -1720,6 +1732,7 @@ void UMT2QuestManagerComponent::PresentWait()
 
 	FMT2DialogPayload Payload;
 	Payload.Title = PendingTitle.ToString();
+	bPendingTitleShown = true;
 	for (const FText& Line : PendingLines)
 	{
 		Payload.TextLines.Add(Line.ToString());
@@ -1750,6 +1763,7 @@ void UMT2QuestManagerComponent::PresentInput(FName ResultVariable, bool bNumeric
 
 	FMT2DialogPayload Payload;
 	Payload.Title = PendingTitle.ToString();
+	bPendingTitleShown = true;
 	for (const FText& Line : PendingLines)
 	{
 		Payload.TextLines.Add(Line.ToString());
@@ -1766,6 +1780,64 @@ void UMT2QuestManagerComponent::PresentInput(FName ResultVariable, bool bNumeric
 			WeakThis->HandleTextAnswered(Text);
 		}
 	});
+}
+
+void UMT2QuestManagerComponent::SelectQuestPlayer(AMT2PlayerCharacter* Player)
+{
+	ActiveContext.Player = Player;
+	ActiveContext.PlayerState = Player ? Player->GetPlayerState<AMT2PlayerState>() : nullptr;
+}
+
+bool UMT2QuestManagerComponent::PresentConfirm(
+	AMT2PlayerState* Target, const FString& Text, float TimeoutSeconds, FName ResultVariable)
+{
+	if (RejectTriggerGateDialog()) { return true; }
+	UMT2QuestComponent* Dialog = Target ? Target->GetQuestComponent() : nullptr;
+	const UMT2QuestManagerComponent* TargetManager = Target ? Target->GetQuestManagerComponent() : nullptr;
+	if (!Dialog || Target == GetOwner() || !TargetManager || TargetManager->HasSuspendedScript() || !GetWorld())
+	{
+		return false;
+	}
+	FlushPendingPage();
+	PendingConfirmVariable = ResultVariable;
+	const uint32 Serial = ++ConfirmSerial;
+
+	FMT2DialogPayload Payload;
+	Payload.TextLines.Add(Text);
+	Payload.Options = {TEXT("Yes"), TEXT("No")};
+	TWeakObjectPtr<UMT2QuestManagerComponent> WeakThis(this);
+	Dialog->ShowDialog(Payload, [WeakThis, Serial](int32 Choice)
+	{
+		if (WeakThis.IsValid()) { WeakThis->HandleConfirmAnswered(Serial, Choice == 1 ? 1 : 0); }
+	});
+	ConfirmDialog = Dialog;
+	ConfirmDialogPage = Dialog->GetDialogPageId();
+	GetWorld()->GetTimerManager().SetTimer(ConfirmTimer,
+		FTimerDelegate::CreateUObject(this, &UMT2QuestManagerComponent::HandleConfirmAnswered, Serial, 2),
+		FMath::Max(TimeoutSeconds, 1.0f), false);
+	return true;
+}
+
+void UMT2QuestManagerComponent::HandleConfirmAnswered(uint32 Serial, int32 Result)
+{
+	if (Serial != ConfirmSerial || PendingConfirmVariable.IsNone()) { return; }
+	const FName ResultVariable = PendingConfirmVariable;
+	ClearPendingConfirm();
+	SetScriptVariable(ResultVariable, FMT2QuestValue(static_cast<double>(Result)));
+	RunPendingFrames();
+}
+
+void UMT2QuestManagerComponent::ClearPendingConfirm()
+{
+	if (PendingConfirmVariable.IsNone()) { return; }
+	PendingConfirmVariable = NAME_None;
+	++ConfirmSerial;
+	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(ConfirmTimer); }
+	if (UMT2QuestComponent* Dialog = ConfirmDialog.Get(); Dialog && Dialog->GetDialogPageId() == ConfirmDialogPage)
+	{
+		Dialog->CloseDialog();
+	}
+	ConfirmDialog.Reset();
 }
 
 void UMT2QuestManagerComponent::HandleTextAnswered(const FString& Text)
@@ -1860,8 +1932,9 @@ void UMT2QuestManagerComponent::HandleChoiceAnswered(int32 ChoiceIndex)
 
 void UMT2QuestManagerComponent::FlushPendingPage()
 {
-	if (PendingLines.IsEmpty() && PendingTitle.IsEmpty())
+	if (PendingLines.IsEmpty() && (PendingTitle.IsEmpty() || bPendingTitleShown))
 	{
+		PendingTitle = FText::GetEmpty();
 		return;
 	}
 	const AMT2PlayerState* State = Cast<AMT2PlayerState>(GetOwner());
@@ -1902,8 +1975,13 @@ bool UMT2QuestManagerComponent::HasPendingConversation() const
 {
 	const AMT2PlayerState* State = Cast<AMT2PlayerState>(GetOwner());
 	const UMT2QuestComponent* Dialog = State ? State->GetQuestComponent() : nullptr;
+	return HasSuspendedScript() || (Dialog && Dialog->HasPendingDialog());
+}
+
+bool UMT2QuestManagerComponent::HasSuspendedScript() const
+{
 	return !CallStack.IsEmpty() || !PendingChoiceBranches.IsEmpty() || !PendingChoiceVariable.IsNone() ||
-		!PendingInputVariable.IsNone() || bAwaitingConfirm || (Dialog && Dialog->HasPendingDialog());
+		!PendingInputVariable.IsNone() || bAwaitingConfirm || !PendingConfirmVariable.IsNone();
 }
 
 bool UMT2QuestManagerComponent::TryLockQuestNpc(const FMT2QuestContext& Context)
@@ -2008,6 +2086,7 @@ void UMT2QuestManagerComponent::CancelConversation()
 	PendingInputVariable = NAME_None;
 	bPendingInputNumeric = false;
 	bAwaitingConfirm = false;
+	ClearPendingConfirm();
 	CloseDialog();
 }
 

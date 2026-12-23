@@ -18,6 +18,7 @@
 DECLARE_LOG_CATEGORY_EXTERN(LogMT2QuestRuntime, Log, All);
 
 class UMT2Quest;
+class UMT2QuestComponent;
 class UMT2QuestNode;
 struct FMT2QuestTrigger;
 class AMT2Mob;
@@ -117,6 +118,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Quest|Target")
 	bool IsQuestTargetVnum(int32 Vnum) const;
 	bool HasPendingConversation() const;
+	// A script waits for an answer, as opposed to a finished page the player has not closed yet.
+	bool HasSuspendedScript() const;
 	bool IsQuestTargetActor(const AActor* Actor) const;
 
 	// Server: routes one game event to every quest whose current state listens for it. Vnum filters the
@@ -196,6 +199,11 @@ public:
 	// wait(): flush the page and pause until the player confirms, then continue the same block.
 	void PresentWait();
 	void PresentInput(FName ResultVariable, bool bNumericOnly);
+	// confirm(): asks another player on this server and resumes with CONFIRM_NO, CONFIRM_OK or
+	// CONFIRM_TIMEOUT. False when that player cannot be asked: the timeout is then the answer at once.
+	bool PresentConfirm(AMT2PlayerState* Target, const FString& Text, float TimeoutSeconds, FName ResultVariable);
+	// pc.select(): the following nodes act on another player, until the script pauses or ends.
+	void SelectQuestPlayer(AMT2PlayerCharacter* Player);
 	// Flush a pending page with a plain "Close" (end of a block that said something but never selected).
 	void FlushPendingPage();
 	void CloseDialog();
@@ -275,6 +283,7 @@ private:
 	friend class FMT2QuestResultListImportTest;
 	friend class FMT2QuestTargetDispatchTest;
 	friend class FMT2QuestTriggerGateTest;
+	friend class FMT2MarriageQuestTest;
 	TMap<TWeakObjectPtr<AMT2Mob>, uint64> LockedQuestNpcs;
 	TWeakObjectPtr<AActor> NpcLockPawn;
 	uint64 NpcLockSequence = 0;
@@ -340,6 +349,8 @@ private:
 
 	// Page being accumulated by Say nodes until a Select or the end of the block flushes it.
 	FText PendingTitle;
+	// The title stays for the following pages, but alone it does not make another page.
+	bool bPendingTitleShown = false;
 	TArray<FText> PendingLines;
 
 	// Choice branches of the Select currently awaiting an answer, in the order shown to the player.
@@ -389,6 +400,14 @@ private:
 	// True while suspended on a wait() page break: any answer resumes the block instead of being
 	// treated as a dismissal.
 	bool bAwaitingConfirm = false;
+
+	FName PendingConfirmVariable;
+	TWeakObjectPtr<UMT2QuestComponent> ConfirmDialog;
+	uint32 ConfirmDialogPage = 0;
+	uint32 ConfirmSerial = 0;
+	FTimerHandle ConfirmTimer;
+	void HandleConfirmAnswered(uint32 Serial, int32 Result);
+	void ClearPendingConfirm();
 
 	// Script variable that receives the chosen index of the select currently awaiting an answer.
 	FName PendingChoiceVariable;

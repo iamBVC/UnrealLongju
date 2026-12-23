@@ -767,6 +767,29 @@ EMT2QuestNodeResult UMT2QuestNode_Input::Execute(const FMT2QuestContext& Context
 	return EMT2QuestNodeResult::Suspend;
 }
 
+EMT2QuestNodeResult UMT2QuestNode_Confirm::Execute(const FMT2QuestContext& Context)
+{
+	const UWorld* World = Context.Player ? Context.Player->GetWorld() : nullptr;
+	const UMT2QuestEntitySubsystem* Entities = World ? World->GetSubsystem<UMT2QuestEntitySubsystem>() : nullptr;
+	bool bPlayerOk = false, bTextOk = false, bTimeoutOk = false;
+	const FMT2QuestValue Player = FMT2QuestExpression::Evaluate(PlayerExpression, Context, bPlayerOk);
+	const FMT2QuestValue Text = FMT2QuestExpression::Evaluate(TextExpression, Context, bTextOk);
+	const FMT2QuestValue Timeout = FMT2QuestExpression::Evaluate(TimeoutExpression, Context, bTimeoutOk);
+	if (!Context.Manager || !bPlayerOk || !bTextOk || !bTimeoutOk || ResultVariable.IsNone())
+	{
+		UE_LOG(LogMT2QuestRuntime, Error, TEXT("Quest confirm() has invalid arguments."));
+		return EMT2QuestNodeResult::Stop;
+	}
+	const AMT2PlayerCharacter* Target = Entities ? Cast<AMT2PlayerCharacter>(Entities->FindEntity(Player.AsInt())) : nullptr;
+	if (Context.Manager->PresentConfirm(Target ? Target->GetPlayerState<AMT2PlayerState>() : nullptr,
+		Text.Text, static_cast<float>(Timeout.Number), ResultVariable))
+	{
+		return EMT2QuestNodeResult::Suspend;
+	}
+	Context.Manager->SetScriptVariable(ResultVariable, FMT2QuestValue(2.0));
+	return EMT2QuestNodeResult::Continue;
+}
+
 EMT2QuestNodeResult UMT2QuestNode_Return::Execute(const FMT2QuestContext& Context)
 {
 	const TArray<FString> Expressions = !ValueExpressions.IsEmpty() ? ValueExpressions :

@@ -14,6 +14,7 @@
 #include "MT2StatusEffectBarWidget.generated.h"
 
 class UHorizontalBox;
+class UImage;
 class UOverlay;
 class UMT2StatusEffectComponent;
 
@@ -38,6 +39,8 @@ private:
 	void RefreshEffects();
 
 	UMT2StatusEffectComponent* ResolveStatusEffects() const;
+	// The heart beside the effects while the spouse is on the same map.
+	void RefreshLoveIcon();
 
 	// Optional Blueprint container; when absent RebuildWidget creates one as the widget root.
 	UPROPERTY(meta = (BindWidget))
@@ -47,6 +50,9 @@ private:
 	// one icon, while different item buffs remain separate even if the old affect id is shared.
 	UPROPERTY(Transient)
 	TMap<int64, TObjectPtr<UOverlay>> EntriesByKey;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> LoveIcon;
 
 	TWeakObjectPtr<UMT2StatusEffectComponent> BoundStatusEffects;
 	FTimerHandle RefreshTimer;

@@ -37,6 +37,7 @@
 #include "Items/MT2InventoryComponent.h"
 #include "Items/MT2ItemTemplate.h"
 #include "Mobs/MT2Mob.h"
+#include "Marriage/MT2MarriageSubsystem.h"
 #include "Mounts/MT2MountComponent.h"
 #include "Mounts/MT2HorseProgressionComponent.h"
 #include "Npcs/MT2Npc.h"
@@ -391,6 +392,12 @@ namespace
 			TEXT("horse.is_summon"), TEXT("horse.feed"), TEXT("horse.revive"),
 			TEXT("horse.advance"), TEXT("horse.set_level"),
 			TEXT("ds.is_qualified"), TEXT("drop_gamble_with_flag"),
+			TEXT("pc.select"), TEXT("pc.get_armor"), TEXT("pc.is_engaged_or_married"),
+			TEXT("marriage.engage_to"), TEXT("marriage.set_to_marriage"), TEXT("marriage.remove"),
+			TEXT("marriage.find_married_vid"), TEXT("marriage.get_married_time"), TEXT("marriage.get_wedding_list"),
+			TEXT("marriage.join_wedding"), TEXT("marriage.warp_to_my_marriage_map"), TEXT("marriage.in_my_wedding"),
+			TEXT("marriage.end_wedding"), TEXT("marriage.wedding_music"), TEXT("marriage.wedding_is_playing_music"),
+			TEXT("marriage.wedding_dark"), TEXT("marriage.wedding_snow"),
 			// string
 			TEXT("string.format"), TEXT("string.len"), TEXT("string.lower"), TEXT("string.upper"), TEXT("string.gsub"), TEXT("string.find"), TEXT("tostring"),
 			TEXT("get_quest_state"), TEXT("type"),
@@ -437,6 +444,90 @@ namespace
 
 	// Defined below, next to the rest of the table plumbing; the questlib helpers need it here.
 	const UMT2QuestTableAsset* GetQuestTables();
+
+	// questlua_marriage.cpp and the pc.is_engaged family.
+	FMT2QuestValue CallMarriageFunction(
+		const FString& Name, const TArray<FMT2QuestValue>& Arguments, const FMT2QuestContext& Context, bool& bOutOk)
+	{
+		AMT2PlayerState* State = Context.PlayerState;
+		UMT2MarriageSubsystem* Marriages = UMT2MarriageSubsystem::Get(State);
+		if (!State || !Marriages)
+		{
+			bOutOk = false;
+			return FMT2QuestValue();
+		}
+		const auto BooleanArgument = [&Arguments]() { return Arguments.IsValidIndex(0) && Arguments[0].AsBool(); };
+		UMT2QuestEntitySubsystem* Entities = State->GetWorld()->GetSubsystem<UMT2QuestEntitySubsystem>();
+		if (Name == TEXT("pc.is_engaged")) { return FMT2QuestValue::Boolean(Marriages->IsEngaged(State)); }
+		if (Name == TEXT("pc.is_married")) { return FMT2QuestValue::Boolean(Marriages->IsMarried(State)); }
+		if (Name == TEXT("pc.is_engaged_or_married"))
+		{
+			return FMT2QuestValue::Boolean(Marriages->IsEngaged(State) || Marriages->IsMarried(State));
+		}
+		if (Name == TEXT("marriage.find_married_vid"))
+		{
+			const AMT2PlayerState* Spouse = Marriages->FindSpouse(State);
+			AMT2PlayerCharacter* Character = Spouse ? Cast<AMT2PlayerCharacter>(Spouse->GetPawn()) : nullptr;
+			return FMT2QuestValue(Character && Entities ? Entities->GetEntityId(Character) : 0);
+		}
+		if (Name == TEXT("marriage.get_married_time"))
+		{
+			const FMT2Marriage* Marriage = Marriages->FindMarriage(UMT2MarriageSubsystem::GetCharacterId(State));
+			return FMT2QuestValue(Marriage
+				? static_cast<double>(FDateTime::UtcNow().ToUnixTimestamp() - Marriage->EngagedAt) : 0.0);
+		}
+		if (Name == TEXT("marriage.get_wedding_list"))
+		{
+			// {first id, second id, first name, second name}; the ids are text here.
+			FMT2QuestValue List = FMT2QuestValue::NewTable();
+			for (int32 Index = 0; Index < Marriages->GetWeddings().Num(); ++Index)
+			{
+				const FMT2Wedding& Wedding = Marriages->GetWeddings()[Index];
+				FMT2QuestValue Row = FMT2QuestValue::NewTable();
+				Row.SetTableValue(FMT2QuestValue(1.0), FMT2QuestValue(Wedding.FirstId));
+				Row.SetTableValue(FMT2QuestValue(2.0), FMT2QuestValue(Wedding.SecondId));
+				Row.SetTableValue(FMT2QuestValue(3.0), FMT2QuestValue(Wedding.FirstName));
+				Row.SetTableValue(FMT2QuestValue(4.0), FMT2QuestValue(Wedding.SecondName));
+				List.SetTableValue(FMT2QuestValue(static_cast<double>(Index + 1)), Row);
+			}
+			return List;
+		}
+		if (Name == TEXT("marriage.in_my_wedding")) { return FMT2QuestValue::Boolean(Marriages->IsAtOwnWedding(State)); }
+		if (Name == TEXT("marriage.wedding_is_playing_music"))
+		{
+			return FMT2QuestValue::Boolean(Marriages->IsWeddingMusicPlaying(State));
+		}
+
+		if (Name == TEXT("marriage.engage_to"))
+		{
+			const AMT2PlayerCharacter* Partner = Entities && Arguments.IsValidIndex(0)
+				? Cast<AMT2PlayerCharacter>(Entities->FindEntity(Arguments[0].AsInt())) : nullptr;
+			Marriages->Engage(State, Partner ? Partner->GetPlayerState<AMT2PlayerState>() : nullptr);
+		}
+		else if (Name == TEXT("marriage.set_to_marriage")) { Marriages->Marry(State); }
+		else if (Name == TEXT("marriage.remove")) { Marriages->Divorce(State); }
+		else if (Name == TEXT("marriage.end_wedding")) { Marriages->EndWedding(State); }
+		else if (Name == TEXT("marriage.warp_to_my_marriage_map"))
+		{
+			Marriages->JoinWedding(State, UMT2MarriageSubsystem::GetCharacterId(State));
+		}
+		else if (Name == TEXT("marriage.join_wedding"))
+		{
+			Marriages->JoinWedding(State, Arguments.IsValidIndex(0) ? Arguments[0].Text : FString());
+		}
+		else if (Name == TEXT("marriage.wedding_music")) { Marriages->SetWeddingMusic(State, BooleanArgument()); }
+		else if (Name == TEXT("marriage.wedding_dark")) { Marriages->SetWeddingNight(State, BooleanArgument()); }
+		else if (Name == TEXT("marriage.wedding_snow"))
+		{
+			// The snow of the original client has no counterpart yet.
+			if (AMT2PlayerController* Controller = Cast<AMT2PlayerController>(State->GetPlayerController()))
+			{
+				Controller->SendSystemChatMessage(TEXT("Snow is not available yet."));
+			}
+		}
+		else { bOutOk = false; }
+		return FMT2QuestValue();
+	}
 
 	FMT2QuestValue CallFunctionValue(
 		const FString& Name, const TArray<FMT2QuestValue>& Arguments,
@@ -1392,10 +1483,33 @@ namespace
 			const FMT2ItemSlot& Item = Inventory->GetEquipment()[static_cast<int32>(Slot)];
 			return Item.IsEmpty() ? FMT2QuestValue() : FMT2QuestValue(Item.Vnum);
 		}
-		if (Name == TEXT("pc.is_polymorphed") || Name == TEXT("pc.is_engaged") ||
-			Name == TEXT("pc.is_married"))
+		if (Name == TEXT("pc.is_polymorphed"))
 		{
 			return FMT2QuestValue(0.0);
+		}
+		if (Name == TEXT("pc.get_armor"))
+		{
+			return FMT2QuestValue(Inventory && Inventory->GetEquipment().IsValidIndex(0) ? Inventory->GetEquipment()[0].Vnum : 0);
+		}
+		if (Name == TEXT("pc.select"))
+		{
+			UMT2QuestEntitySubsystem* Entities = Player && Player->GetWorld()
+				? Player->GetWorld()->GetSubsystem<UMT2QuestEntitySubsystem>() : nullptr;
+			const int32 Previous = Entities ? Entities->GetEntityId(Context.Player) : 0;
+			AMT2PlayerCharacter* Selected = Entities ? Cast<AMT2PlayerCharacter>(Entities->FindEntity(Argument(0).AsInt())) : nullptr;
+			// A script that cannot reach the other player must not go on and charge its own one twice.
+			if (!Selected || !Selected->GetPlayerState<AMT2PlayerState>() || !Context.Manager)
+			{
+				bOutOk = false;
+				return FMT2QuestValue();
+			}
+			Context.Manager->SelectQuestPlayer(Selected);
+			return FMT2QuestValue(Previous);
+		}
+		if (Name == TEXT("pc.is_engaged") || Name == TEXT("pc.is_married") ||
+			Name == TEXT("pc.is_engaged_or_married") || Name.StartsWith(TEXT("marriage.")))
+		{
+			return CallMarriageFunction(Name, Arguments, Context, bOutOk);
 		}
 
 		// ---- the NPC/mob this event came from ----
@@ -2020,6 +2134,9 @@ namespace
 				if (Name == TEXT("false")) { return FMT2QuestValue::Boolean(false); }
 				if (Name == TEXT("nil")) { return FMT2QuestValue(); }
 				if (Name == TEXT("PART_HAIR")) { return FMT2QuestValue(3); }
+				if (Name == TEXT("CONFIRM_NO")) { return FMT2QuestValue(0.0); }
+				if (Name == TEXT("CONFIRM_YES") || Name == TEXT("CONFIRM_OK")) { return FMT2QuestValue(1.0); }
+				if (Name == TEXT("CONFIRM_TIMEOUT")) { return FMT2QuestValue(2.0); }
 
 				// Call
 				if (IsOperator(TEXT("(")))

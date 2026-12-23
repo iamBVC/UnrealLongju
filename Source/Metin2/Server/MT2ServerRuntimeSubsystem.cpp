@@ -18,6 +18,7 @@
 #include "Modules/ModuleManager.h"
 
 #include "Messenger/MT2MessengerComponent.h"
+#include "Marriage/MT2MarriageSubsystem.h"
 #include "Messenger/MT2MessengerTypes.h"
 #include "Guild/MT2GuildComponent.h"
 
@@ -955,6 +956,13 @@ void UMT2ServerRuntimeSubsystem::HandleCoordinatorPeerMessage(
 	else if (Peer.Role == TEXT("map") && Type == TEXT("guild_chat")) HandleGuildChat(Peer, Message);
 	else if (Peer.Role == TEXT("map") && Type == TEXT("guild_mark_upload")) HandleGuildMarkUpload(Peer, Message);
 	else if (Peer.Role == TEXT("map") && Type == TEXT("guild_mark_request")) HandleGuildMarkRequest(Peer, Message);
+	else if (Peer.Role == TEXT("map") && Type.StartsWith(TEXT("marriage_")))
+	{
+		if (UMT2MarriageSubsystem* Marriages = GetGameInstance()->GetSubsystem<UMT2MarriageSubsystem>())
+		{
+			Marriages->HandleRequest(Type, Message.ToSharedRef());
+		}
+	}
 	else if (Peer.Role == TEXT("map") && Type == TEXT("party_update")) HandlePartyUpdate(Peer, Message);
 	else if (Peer.Role == TEXT("map") && Type == TEXT("party_disband")) HandlePartyDisband(Peer, Message);
 	else if (Peer.Role == TEXT("map") && Type == TEXT("global_chat_publish"))
@@ -1114,6 +1122,14 @@ void UMT2ServerRuntimeSubsystem::HandleMapCoordinatorMessage(const TSharedPtr<FJ
 		return;
 	}
 	if (HandleMapGuildMessage(Type, Message)) return;
+	if (Type.StartsWith(TEXT("marriage_")))
+	{
+		if (UMT2MarriageSubsystem* Marriages = GetGameInstance()->GetSubsystem<UMT2MarriageSubsystem>())
+		{
+			Marriages->HandlePush(Type, Message.ToSharedRef());
+		}
+		return;
+	}
 	if (Type == TEXT("party_disband"))
 	{
 		ApplyPartyDisbandToWorld(GetStringField(Message, TEXT("party_id")));
@@ -1343,6 +1359,10 @@ void UMT2ServerRuntimeSubsystem::RegisterMapServer(
 	}
 	RegisteredMapServers.Add(Server.InstanceId, Server);
 	QueuePeerJson(Peer, MakeMessage(TEXT("registered")));
+	if (const UMT2MarriageSubsystem* Marriages = GetGameInstance()->GetSubsystem<UMT2MarriageSubsystem>())
+	{
+		QueuePeerJson(Peer, Marriages->MakeWeddingList());
+	}
 	UE_LOG(LogMT2ServerRuntime, Display, TEXT("Registered map=%s channel=%d instance=%s endpoint=%s:%d."),
 		*Server.MapId, Server.Channel, *Server.InstanceId, *Server.PublicIp, Server.GamePort);
 }
@@ -3024,6 +3044,30 @@ bool UMT2ServerRuntimeSubsystem::SendToCharacter(
 	return false;
 }
 
+void UMT2ServerRuntimeSubsystem::SendMarriageRequest(const TSharedRef<FJsonObject>& Message)
+{
+	if (Config.IsMapServer() && bCoordinatorAuthenticated)
+	{
+		QueueMapJson(Message);
+	}
+}
+
+bool UMT2ServerRuntimeSubsystem::SendMarriagePush(const FString& CharacterId, const TSharedRef<FJsonObject>& Message)
+{
+	return SendToCharacter(CharacterId, Message);
+}
+
+void UMT2ServerRuntimeSubsystem::BroadcastToMapServers(const TSharedRef<FJsonObject>& Message)
+{
+	for (const TUniquePtr<FCoordinatorPeer>& Peer : CoordinatorPeers)
+	{
+		if (Peer && Peer->bAuthenticated && Peer->Role == TEXT("map"))
+		{
+			QueuePeerJson(*Peer, Message);
+		}
+	}
+}
+
 void UMT2ServerRuntimeSubsystem::SendMessengerSnapshot(const FString& CharacterId)
 {
 	FMT2PersistenceBackend* Store = GetMessengerStore();
@@ -3104,6 +3148,10 @@ void UMT2ServerRuntimeSubsystem::MessengerDropPresence(const FString& CharacterI
 	MessengerPresences.Remove(CharacterId);
 	if (GuildId > 0) BroadcastGuildSnapshot(GuildId);
 	MessengerPendingRequests.Remove(CharacterId);
+	if (UMT2MarriageSubsystem* Marriages = GetGameInstance()->GetSubsystem<UMT2MarriageSubsystem>())
+	{
+		Marriages->HandleCharacterPresence(CharacterId, false);
+	}
 }
 
 void UMT2ServerRuntimeSubsystem::HandleMessengerLogin(
@@ -3128,6 +3176,10 @@ void UMT2ServerRuntimeSubsystem::HandleMessengerLogin(
 	FMT2GuildSnapshot LoginGuild;
 	if (GetMessengerStore() && GetMessengerStore()->LoadGuildForCharacter(CharacterId, LoginGuild))
 		BroadcastGuildSnapshot(LoginGuild.GuildId);
+	if (UMT2MarriageSubsystem* Marriages = GetGameInstance()->GetSubsystem<UMT2MarriageSubsystem>())
+	{
+		Marriages->HandleCharacterPresence(CharacterId, true);
+	}
 
 	// Anything that arrived while they were away, plus anything a previous session never showed.
 	if (FMT2PersistenceBackend* Store = GetMessengerStore())

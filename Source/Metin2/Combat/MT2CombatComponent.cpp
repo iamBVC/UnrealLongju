@@ -24,6 +24,7 @@
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "Marriage/MT2MarriageSubsystem.h"
 #include "Mobs/MT2Mob.h"
 #include "Mobs/MT2MobAIComponent.h"
 #include "Characters/MT2CharacterBase.h"
@@ -98,6 +99,28 @@ namespace
 		return Result;
 	}
 
+	int32 GetMarriageBonus(const AMT2PlayerCharacter* Player, EMT2MarriageBonus Bonus)
+	{
+		UMT2MarriageSubsystem* Marriages = UMT2MarriageSubsystem::Get(Player);
+		return Marriages ? Marriages->GetBonus(Player, Bonus) : 0;
+	}
+
+	// Legacy CalcAttBonus: couple jewels work between a player and a monster, on either side.
+	float ApplyMarriageToAttack(const AActor* Attacker, const AActor* Victim, float Damage)
+	{
+		const AMT2PlayerCharacter* AttackingPlayer = Cast<AMT2PlayerCharacter>(Attacker);
+		const AMT2PlayerCharacter* VictimPlayer = Cast<AMT2PlayerCharacter>(Victim);
+		if (AttackingPlayer && !VictimPlayer)
+		{
+			return Damage + GetMarriageBonus(AttackingPlayer, EMT2MarriageBonus::Attack);
+		}
+		if (VictimPlayer && !AttackingPlayer)
+		{
+			return Damage * (100 + GetMarriageBonus(VictimPlayer, EMT2MarriageBonus::DamageTaken)) / 100.0f;
+		}
+		return Damage;
+	}
+
 	int32 ResolveProcChance(int32 Chance, int32 Resistance, bool bSkillDamage)
 	{
 		// The old server reduces critical/penetrating chance for melee/range/magic skills, while
@@ -123,10 +146,11 @@ namespace
 			? Defender->GetItemApplyBonus(ApplyCriticalResistance) : 0;
 		const int32 PenetratingResistance = Defender
 			? Defender->GetItemApplyBonus(ApplyPenetratingResistance) : 0;
-		const int32 CriticalChance = ResolveProcChance(
-			Attacker->GetItemApplyBonus(ApplyCriticalChance), CriticalResistance, bSkillDamage);
-		const int32 PenetratingChance = ResolveProcChance(
-			Attacker->GetItemApplyBonus(ApplyPenetratingChance), PenetratingResistance, bSkillDamage);
+		// Couple jewels do not work between players.
+		const int32 CriticalChance = ResolveProcChance(Attacker->GetItemApplyBonus(ApplyCriticalChance) +
+			(Defender ? 0 : GetMarriageBonus(Attacker, EMT2MarriageBonus::CriticalChance)), CriticalResistance, bSkillDamage);
+		const int32 PenetratingChance = ResolveProcChance(Attacker->GetItemApplyBonus(ApplyPenetratingChance) +
+			(Defender ? 0 : GetMarriageBonus(Attacker, EMT2MarriageBonus::PenetratingChance)), PenetratingResistance, bSkillDamage);
 
 		const bool bCritical = CriticalChance > 0 && FMath::RandRange(1, 100) <= CriticalChance;
 		const bool bPenetrating = PenetratingChance > 0 && FMath::RandRange(1, 100) <= PenetratingChance;
@@ -496,6 +520,7 @@ bool UMT2CombatComponent::ApplyBasicAttackDamage(AActor* TargetActor)
 	{
 		const UMT2CombatStatsComponent* TargetStats = TargetCharacter->GetCombatStatsComponent();
 		TargetDefense = TargetStats ? TargetStats->GetCalculatedStats().Defense : 0.0f;
+		AppliedDamage = ApplyMarriageToAttack(OwnerActor, TargetActor, AppliedDamage);
 		if (DefenderPlayer)
 		{
 			if (DefenderPolymorph)
@@ -505,6 +530,10 @@ bool UMT2CombatComponent::ApplyBasicAttackDamage(AActor* TargetActor)
 				const UMT2CombatStatsComponent* MobCombat = DefenderPolymorph.MobDefaults->GetCombatStatsComponent();
 				const float MobDefense = MobCombat ? MobCombat->GetCalculatedStats().Defense : 0.0f;
 				TargetDefense = static_cast<float>(Level + DefenderPolymorph.PrimaryStats.Constitution) + MobDefense;
+			}
+			if (!AttackerPlayer)
+			{
+				TargetDefense += GetMarriageBonus(DefenderPlayer, EMT2MarriageBonus::Defense);
 			}
 		}
 		AppliedDamage = FMath::Max(AppliedDamage - TargetDefense, 1.0f);
@@ -666,7 +695,8 @@ bool UMT2CombatComponent::ApplySkillDamage(
 	{
 		const UMT2CombatStatsComponent* TargetStats = TargetCharacter->GetCombatStatsComponent();
 		TargetDefense = TargetStats ? TargetStats->GetCalculatedStats().Defense : 0.0f;
-		AppliedDamage = FMath::Max(AppliedDamage - TargetDefense, 1.0f);
+		AppliedDamage = FMath::Max(
+			ApplyMarriageToAttack(OwnerActor, TargetActor, AppliedDamage) - TargetDefense, 1.0f);
 	}
 	const FResolvedSpecialDamage SpecialDamage = ResolveSpecialDamage(
 		Cast<AMT2PlayerCharacter>(OwnerActor), Cast<AMT2PlayerCharacter>(TargetActor),

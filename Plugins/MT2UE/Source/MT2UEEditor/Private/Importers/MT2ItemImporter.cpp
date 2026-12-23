@@ -77,6 +77,7 @@
 #include "Items/Use/MT2PrivateShopItemTemplate.h"
 #include "Items/Use/MT2TimedEffectItemTemplate.h"
 #include "Items/Use/MT2WhiteFlagItemTemplate.h"
+#include "Items/Use/MT2WeddingRingItemTemplate.h"
 #include "Items/Use/MT2GrandMasterTrainingItemTemplate.h"
 #include "Items/Use/MT2HairDyeItemTemplate.h"
 #include "Items/Use/MT2HorseTrainingBookItemTemplate.h"
@@ -442,6 +443,14 @@ namespace
 		Unique.bImprovesFishing = Empty->bImprovesFishing;
 		Unique.bHidesKarmaTitle = Empty->bHidesKarmaTitle;
 		Unique.bLostInsteadOfEquipment = Empty->bLostInsteadOfEquipment;
+		Unique.MarriageBonus = Empty->MarriageBonus;
+		Unique.MarriageBonusByGrade = Empty->MarriageBonusByGrade;
+		Unique.bLovebirdFeather = Empty->bLovebirdFeather;
+		const auto SetMarriageBonus = [&Unique](EMT2MarriageBonus Bonus, TArray<int32> ByGrade)
+		{
+			Unique.MarriageBonus = Bonus;
+			Unique.MarriageBonusByGrade = MoveTemp(ByGrade);
+		};
 		switch (Record.SpecialItemGroup)
 		{
 		case 10000: Unique.ExperiencePercent = 50; break;
@@ -461,6 +470,14 @@ namespace
 		case 70050: Unique.KarmaTimeRecoveryPercent = 100; break;
 		case 70051: Unique.KarmaKillRecoveryPercent = 100; break;
 		case 76011: Unique.PartyExperiencePercent = 30; break;
+		// marriage.cpp::g_ItemBonus.
+		case 71069: SetMarriageBonus(EMT2MarriageBonus::PenetratingChance, {4, 5, 6, 8}); break;
+		case 71070: SetMarriageBonus(EMT2MarriageBonus::Experience, {10, 12, 15, 20}); break;
+		case 71071: SetMarriageBonus(EMT2MarriageBonus::CriticalChance, {4, 5, 6, 8}); break;
+		case 71072: SetMarriageBonus(EMT2MarriageBonus::DamageTaken, {-4, -5, -6, -8}); break;
+		case 71073: SetMarriageBonus(EMT2MarriageBonus::Attack, {20, 25, 30, 40}); break;
+		case 71074: SetMarriageBonus(EMT2MarriageBonus::Defense, {12, 16, 20, 30}); break;
+		case 72010: case 72011: case 72012: Unique.bLovebirdFeather = true; break;
 		// The original client owns these four effects.
 		case 71135: Effect = TEXT("buff_item1"); break;
 		case 71136: Effect = TEXT("buff_item2"); break;
@@ -2841,6 +2858,7 @@ UClass* FMT2ItemImporter::ResolveLegacyDirectUseClass(const FMT2ItemDefinition& 
 	case 70014: return UMT2StatResetItemTemplate::StaticClass();
 	case 50026: return UMT2StoredYangItemTemplate::StaticClass();
 	case 70008: return UMT2WhiteFlagItemTemplate::StaticClass();
+	case 70302: return UMT2WeddingRingItemTemplate::StaticClass();
 	case 71107: return UMT2KarmaIncreaseItemTemplate::StaticClass();
 	case 50060: return UMT2HorseTrainingBookItemTemplate::StaticClass();
 	case 50061: case 50301: case 50302: case 50303: case 50304: case 50305: case 50306:

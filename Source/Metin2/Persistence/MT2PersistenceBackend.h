@@ -14,6 +14,7 @@
 #include "Persistence/MT2PersistenceTypes.h"
 #include "Messenger/MT2MessengerTypes.h"
 #include "Guild/MT2GuildTypes.h"
+#include "Marriage/MT2MarriageTypes.h"
 #include "Server/MT2ServerRuntimeTypes.h"
 
 struct FMT2PersistenceBackendConfig
@@ -67,6 +68,13 @@ public:
 		const FString& CharacterId, const FString& CompanionId, int32 MaxMessages);
 	void MarkMessagesRead(const FString& CharacterId, const FString& CompanionId);
 	void MarkMessagesDelivered(const TArray<int64>& MessageIds);
+
+	// ---- marriages ----
+	// One row per couple; the names are joined from players.
+	bool LoadMarriage(const FString& CharacterId, FMT2Marriage& OutMarriage);
+	bool SaveMarriage(const FMT2Marriage& Marriage, FString& OutError);
+	bool DeleteMarriage(const FString& CharacterId);
+	void DeleteUnfinishedMarriages();
 
 	// ---- guilds ----
 	bool LoadGuildForCharacter(const FString& CharacterId, FMT2GuildSnapshot& OutGuild);

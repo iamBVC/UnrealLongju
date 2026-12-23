@@ -381,6 +381,39 @@ public:
 	UPROPERTY(EditAnywhere, config, Category = "Teleport Scrolls")
 	TMap<int32, int32> TeleportScrollMapLevels = {{301, 90}, {302, 90}, {303, 90}, {304, 90}};
 
+	UPROPERTY(EditAnywhere, config, Category = "Marriage", meta = (ClampMin = "0", ClampMax = "100", Units = "Percent"))
+	float WeddingRingManaPercent = 30.0f;
+
+	// Server map indices where the Wedding Ring cannot bring anyone: dungeons, castles, arenas and weddings.
+	UPROPERTY(EditAnywhere, config, Category = "Marriage")
+	TArray<int32> WeddingRingBlockedMaps = {5, 25, 45, 66, 71, 72, 73, 81, 108, 109, 112, 181, 182, 183,
+		190, 191, 192, 193, 208, 216, 217};
+
+	UPROPERTY(EditAnywhere, config, Category = "Marriage")
+	int32 WeddingMapIndex = 81;
+
+	// Where the guests arrive, in centimetres from the corner of the original map.
+	UPROPERTY(EditAnywhere, config, Category = "Marriage")
+	FVector2D WeddingEntrance = FVector2D(3100.0, 22000.0);
+
+	UPROPERTY(EditAnywhere, config, Category = "Marriage", meta = (ClampMin = "1"))
+	int32 WeddingDurationMinutes = 60;
+
+	UPROPERTY(EditAnywhere, config, Category = "Marriage")
+	TSoftObjectPtr<USoundBase> WeddingMusic;
+
+	// Given to every guest of the needed level when the party ends.
+	UPROPERTY(EditAnywhere, config, Category = "Marriage")
+	int32 WeddingGiftVnum = 27002;
+	UPROPERTY(EditAnywhere, config, Category = "Marriage", meta = (ClampMin = "0"))
+	int32 WeddingGiftCount = 5;
+	UPROPERTY(EditAnywhere, config, Category = "Marriage", meta = (ClampMin = "1"))
+	int32 WeddingGiftLevel = 10;
+
+	// Hearts below 25, 50, 75 and 100 percent of love, and for 100 percent.
+	UPROPERTY(EditAnywhere, config, Category = "Marriage")
+	TArray<TSoftObjectPtr<UTexture2D>> LovePointIcons;
+
 	UPROPERTY(EditAnywhere, Config, Category = "Party", meta = (ClampMin = "2", ClampMax = "8"))
 	int32 PartyMaximumMembers = 8;
 

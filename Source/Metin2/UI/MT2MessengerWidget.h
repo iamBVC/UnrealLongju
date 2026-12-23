@@ -167,7 +167,7 @@ private:
 
 	// Group headers, in the order they are built: Friends, Guild, Ignored.
 	UPROPERTY(Transient) TArray<TObjectPtr<UButton>> GroupButtons;
-	UPROPERTY(Transient) TArray<bool> GroupOpen = {true, true, true};
+	UPROPERTY(Transient) TArray<bool> GroupOpen = {true, true, true, true};
 
 	// Window dragging, as in the whisper dialog: a viewport widget has no slot to read a position from.
 	UPROPERTY(Transient) FVector2D WindowPosition = FVector2D::ZeroVector;

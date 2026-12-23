@@ -441,6 +441,29 @@ public:
 	bool bNumericOnly = false;
 };
 
+// confirm(vid, text, seconds): waits for another player's yes or no.
+UCLASS(DisplayName = "Confirm With Player")
+class METIN2_API UMT2QuestNode_Confirm : public UMT2QuestNode
+{
+	GENERATED_BODY()
+
+public:
+	virtual EMT2QuestNodeResult Execute(const FMT2QuestContext& Context) override;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Confirm")
+	FString PlayerExpression;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Confirm")
+	FString TextExpression;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Confirm")
+	FString TimeoutExpression;
+
+	// Receives 0 for no, 1 for yes and 2 when the time runs out.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Confirm")
+	FName ResultVariable;
+};
+
 // Mutating skill APIs that do not naturally map to SetSkillLevel. These remain one node family so
 // imported quests expose the operation clearly without duplicating execution and validation code.
 UENUM(BlueprintType)

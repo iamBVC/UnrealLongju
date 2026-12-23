@@ -2666,7 +2666,8 @@ namespace
 
 			// Anonymous table callbacks are function frames, not generic for-loops: return nil
 			if ((Line.StartsWith(TEXT("d.")) && !Line.StartsWith(TEXT("d.notice"))) ||
-				Line.StartsWith(TEXT("pc.set_part(")) || Line.StartsWith(TEXT("item.start_realtime_expire(")))
+				Line.StartsWith(TEXT("pc.set_part(")) || Line.StartsWith(TEXT("item.start_realtime_expire(")) ||
+				Line.StartsWith(TEXT("pc.select(")) || Line.StartsWith(TEXT("marriage.")))
 			{
 				FlushSay(); FString Call = Line;
 				TArray<TObjectPtr<UMT2QuestNode>> Prelude;
@@ -4382,6 +4383,33 @@ namespace
 								State.KnownVariables.Add(Name);
 							}
 							Nodes.Add(Node); ++State.Result->NodesCreated;
+							continue;
+						}
+					}
+					FString ConfirmArguments;
+					if (VariableNames.Num() == 1 && ExtractCallArguments(ValueExpression, TEXT("confirm"), ConfirmArguments))
+					{
+						TArray<FString> Parts = SplitArguments(ConfirmArguments);
+						FString ConfirmReason;
+						bool bConfirmOk = Parts.Num() == 3;
+						for (FString& Part : Parts)
+						{
+							TArray<FString> Pieces = SplitConcatenation(Part);
+							for (FString& Piece : Pieces) { Piece = ResolveStaticTableConstants(Piece.TrimStartAndEnd(), *State.Locale); }
+							Part = Pieces.IsEmpty() ? Part : FString::Join(Pieces, TEXT(" .. "));
+							bConfirmOk &= CanConvertExpression(Part, State, ConfirmReason);
+						}
+						if (bConfirmOk)
+						{
+							FlushSay();
+							UMT2QuestNode_Confirm* Node = NewObject<UMT2QuestNode_Confirm>(State.Outer);
+							Node->PlayerExpression = Parts[0];
+							Node->TextExpression = Parts[1];
+							Node->TimeoutExpression = Parts[2];
+							Node->ResultVariable = FName(*VariableName);
+							Nodes.Add(Node);
+							++State.Result->NodesCreated;
+							State.KnownVariables.Add(VariableName);
 							continue;
 						}
 					}

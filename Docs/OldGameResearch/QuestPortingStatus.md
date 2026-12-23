@@ -91,12 +91,14 @@ Quest flags are signed 32-bit, including stored timestamps; the 2038 limitation 
 
 `ds.give_qualification`, `ds.is_qualified` (a number, as in Lua) and `ds.open_refine_window` are bound. `drop_gamble_with_flag` follows `questlib.lua`: 10% unless the event flag holds 1 to 100. The quests `dragon_soul` and `dragon_soul_refine` convert completely.
 
+`confirm(vid, text, seconds)` asks another player on the same server and returns `CONFIRM_NO`, `CONFIRM_OK` or `CONFIRM_TIMEOUT`; a player busy with another conversation counts as a timeout. `pc.select(vid)` makes the following statements act on another player until the script pauses or ends. All `marriage.*` functions of `marriage_manage` are bound and the quest converts completely; `wedding_snow` only answers that snow is not available.
+
 ## Remaining gameplay work
 
 - Remaining dungeon bindings, cross-process entry/continuation and configured room layouts for additional dungeons.
-- Pets, marriage, guild wars/buildings, forked-road events and remaining horse APIs.
+- Pets, guild wars/buildings, forked-road events and remaining horse APIs.
 - Cube, safebox/mall and unresolved quest/UI integration.
-- Placeholder bindings such as polymorph, marriage/engagement and wear/part queries. Review each binding's actual return behavior instead of assuming name registration means parity.
+- Placeholder bindings such as polymorph and wear/part queries. Review each binding's actual return behavior instead of assuming name registration means parity.
 - Dialogue/broadcast ownership, cross-map entity identity/relevancy and persistence/reconnect behavior.
 
 ## Validation workflow

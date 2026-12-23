@@ -30,6 +30,7 @@ generic consume action would break parity.
 | Talisman/recall items | Implemented; see "Teleport scrolls". |
 | Ride seals and quest mount items | Implemented; see "Ride seals". |
 | Invisibility items | Implemented; see "Invisibility". |
+| Wedding Ring, couple jewels, Lovebird Feathers | Implemented; see "Marriage". |
 | Binding/unbinding items | Declared by the original server but never implemented there, and no such item is imported. Intentionally inert. |
 | Dragon Soul and special Dragon Soul | Implemented; see "Dragon Souls". No item uses the special Dragon Soul type. |
 | Extract / time-charge items and Dragon Soul refining materials | Implemented; see "Dragon Souls". |
@@ -420,8 +421,7 @@ work from every source.
 
 These items still have no effect because the system they change does not exist here: 70006, 70047 and 71005-71007
 (languages), 70012 (experience lost on death), 70040 (stamina use), 70052 (negative privileges),
-72019-72021 (storage), the marriage items (71069-71074, 72010-72012) and the emotion masks (71011,
-71033, 72028-72030). 72016-72018 (third hand) collect Yang automatically, which Unreal does for everyone.
+72019-72021 (storage) and the emotion masks (71011, 71033, 72028-72030). 72016-72018 (third hand) collect Yang automatically, which Unreal does for everyone.
 The original gives no effect to 39002, 70046, 70053, 70054, 71008-71010, 72302 and 72303.
 
 ## Private shop
@@ -465,6 +465,59 @@ The effect bar shows "Invisible"; the original client had no icon for it. 72305 
 description and the English name "NoNAme" in the original data as well.
 
 `-run=MT2ConfigureItemBehaviors -DirectUseItemsOnly -Vnums=27877_72305` refreshes both items.
+
+## Marriage
+
+Two players marry through the original quest `marriage_manage`, and ten items work for couples.
+`UMT2MarriageSubsystem` holds the rules, `UMT2MarriageComponent` on the PlayerState shows them to the owner.
+
+| Step | Behavior |
+| --- | --- |
+| Proposal | At the Old Lady (9006). Both need level 25, at most 15 levels apart, opposite sex, same empire, an Engagement Ring (70301) and wedding clothes (11901-11904). The proposer pays 1,000,000 Yang. The partner stands nearby and has 30 seconds to say yes. Both rings become Wedding Rings (70302). |
+| Party | Both go to the wedding map (81) for up to 60 minutes. Others can join through the Old Lady. At the planner (9011) the couple can marry, switch the music, make it night, and end the party. |
+| End of the party | Everyone returns to where they came from after 5 seconds. Guests from level 10 get five 27002. Without a ceremony the engagement ends too. |
+| Divorce | At the guards (11000, 11002, 11004), from one day after the engagement: 500,000 Yang each if both agree, 1,000,000 for one alone. |
+
+**Love points** start at 50% and grow with the days since the engagement (1% each, 30 at most) and with
+the experience gained while both are on the same map (1% per million points, 30 at most). A married
+player sees the spouse in the "Family" group of the messenger, and a heart in the effect bar while the
+spouse is on the same map. Both tooltips show the percentage.
+
+| Items | Effect |
+| --- | --- |
+| 70302 Wedding Ring | Takes the player to the partner, on any map of the same channel, for 30% of the maximum SP. Never used up. Refused towards dungeons, castles, arenas and weddings, and below the level the map needs. |
+| 71069, 71071 | +4/5/6/8% piercing or critical hits. |
+| 71070 | +10/12/15/20% experience. |
+| 71072 | 4/5/6/8% less damage taken. |
+| 71073, 71074 | +20/25/30/40 attack, +12/16/20/30 defence. |
+| 72010, 72011, 72012 Lovebird Feathers | 2% a day and three times the points from experience, both up to 40%. |
+
+The four values are for love below 65%, 80%, 100% and for 100%. Only married players can wear the six
+jewels. One jewel, worn by either spouse, works for both while they are on the same map; a second equal
+one adds nothing. Fighting bonuses count only between players and monsters. The original names
+percentages of up to 15 in the text of 71072; its server uses 8.
+
+The coordinator decides and stores marriages in the `marriages` table; map servers send requests to it.
+Without a coordinator (PIE, offline) the same code runs in the game process. Parties are kept in memory:
+a restart ends them, and with them the engagements without a ceremony. Values are in the "Marriage"
+category of the gameplay settings.
+
+Missing compared with the original:
+
+- Every couple has its own copy of the wedding map there. Here all share one; music and night are separate.
+- Snow: the option answers that it is not available.
+- Guests below level 10 are not turned into observers.
+- Emotions reserved for couples, because Unreal has no player emotions yet.
+- 72010-72012 have no icon in the supplied client either.
+
+As in the original, the price and rings are exchanged before the last page of the proposal. Closing that
+page with X skips the engagement.
+
+```
+-run=MT2ConfigureItemBehaviors -DirectUseItemsOnly -Vnums=70302
+-run=MT2ConfigureItemBehaviors -UniqueItemsOnly -Vnums=71069_71070_71071_71072_71073_71074_72010_72011_72012
+-run=MT2ImportQuests -Quests=marriage_manage -Verify=BP_Quest_marriage_manage
+```
 
 ## Direct-use special items
 

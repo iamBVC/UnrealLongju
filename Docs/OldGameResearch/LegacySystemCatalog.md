@@ -142,7 +142,7 @@ The Unreal implementation is a selective port, not a drop-in rehosting of these 
 
 The current project documents substantial Unreal implementations for character/combat foundations, item inventory/equipment and commerce, mobs/loot/movement, skills/effects, quests, mining, fishing, guild core, messenger, map gameplay attributes, and a Devil Tower dungeon slice. These do not establish complete legacy parity.
 
-The current project status explicitly lists remaining work around full dungeon/instance coverage, cube, safebox/mall, pets, marriage, guild wars/buildings, and complete horse backends. Quest translation and end-to-end quest fidelity remain incomplete. Auction, monarch, OX/arena/three-way-war, and other legacy subsystems must be audited individually before assigning a port status; their presence in this catalog is not evidence that an Unreal backend exists. Dragon Soul alchemy is ported; see [ItemBehavior](../ItemBehavior.md).
+The current project status explicitly lists remaining work around full dungeon/instance coverage, cube, safebox/mall, pets, guild wars/buildings, and complete horse backends. Quest translation and end-to-end quest fidelity remain incomplete. Auction, monarch, OX/arena/three-way-war, and other legacy subsystems must be audited individually before assigning a port status; their presence in this catalog is not evidence that an Unreal backend exists. Dragon Soul alchemy is ported; see [ItemBehavior](../ItemBehavior.md).
 
 ## Focused notes
 
