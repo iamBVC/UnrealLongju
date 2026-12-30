@@ -51,6 +51,7 @@ class UMT2RespawnWidget;
 class UMT2RefinementDialogWidget;
 class UMT2SkillDefinition;
 class UMT2PrivateShopComponent;
+class UMT2StorageComponent;
 class UMT2ShopWidget;
 struct FInputActionValue;
 
@@ -141,6 +142,7 @@ public:
 	UMT2EmotionComponent* GetEmotionComponent() const { return EmotionComponent; }
 	UFUNCTION(BlueprintPure, Category = "Private Shop")
 	UMT2PrivateShopComponent* GetPrivateShop() const { return PrivateShop; }
+	UMT2StorageComponent* GetStorageComponent() const { return Storage; }
 	// Items may not change hands or be altered in the middle of a trade or while they are on sale.
 	bool IsTradingOrSelling() const;
 	virtual bool IsUnableToAct() const override;
@@ -595,6 +597,8 @@ private:
 	TObjectPtr<UMT2EmotionComponent> EmotionComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Private Shop", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<UMT2PrivateShopComponent> PrivateShop;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Storage", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UMT2StorageComponent> Storage;
 	TWeakObjectPtr<AActor> AutoMoveTargetActor;
 	// NPC we're walking toward to interact with; consumed by Tick when in range.
 	TWeakObjectPtr<AMT2Npc> PendingInteractNpc;

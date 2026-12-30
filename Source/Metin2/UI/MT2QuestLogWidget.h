@@ -14,19 +14,18 @@
 #include "MT2QuestLogWidget.generated.h"
 
 class UMT2QuestManagerComponent;
-class UVerticalBox;
+class UMT2QuestLogEntryWidget;
+class UPanelWidget;
 class UTextBlock;
 
 // The quest log shown on the character window's Quests page: one entry per active quest, with its
-// title, summary line and progress counter, and completed quests marked. Entirely code-driven (it
-// builds its own list container), so it needs no UI asset - the character window just hosts it.
-UCLASS()
+// title, summary line and progress counter, and completed quests marked.
+UCLASS(Abstract)
 class METIN2_API UMT2QuestLogWidget : public UMT2UserWidget
 {
 	GENERATED_BODY()
 
 protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
@@ -41,8 +40,13 @@ private:
 
 	UMT2QuestManagerComponent* ResolveQuestManager() const;
 
-	UPROPERTY(Transient)
-	TObjectPtr<UVerticalBox> EntriesBox;
+	UPROPERTY(EditAnywhere, Category = "Quest Log")
+	TSubclassOf<UMT2QuestLogEntryWidget> EntryClass;
+
+	// One EntryClass for each quest.
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UPanelWidget> EntriesBox;
+	// Shown while there is no quest.
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> EmptyText;
 
 	TWeakObjectPtr<UMT2QuestManagerComponent> BoundQuestManager;
 	FTimerHandle RefreshTimer;

@@ -222,6 +222,9 @@ struct FMT2PersistenceBackend::FImpl
 			TEXT("CREATE TABLE IF NOT EXISTS players (player_id TEXT PRIMARY KEY,account_id TEXT NOT NULL,character_name TEXT NOT NULL UNIQUE COLLATE NOCASE,character_index INTEGER NOT NULL,level INTEGER NOT NULL DEFAULT 1,experience INTEGER NOT NULL DEFAULT 0,experience_milestone_step INTEGER NOT NULL DEFAULT 0,unspent_stat_points INTEGER NOT NULL DEFAULT 0,unspent_skill_points INTEGER NOT NULL DEFAULT 0,race INTEGER NOT NULL DEFAULT 0,sex INTEGER NOT NULL DEFAULT 0,style INTEGER NOT NULL DEFAULT 0,empire INTEGER NOT NULL DEFAULT 0,guild_id INTEGER NOT NULL DEFAULT 0,guild_name TEXT NOT NULL DEFAULT '',karma INTEGER NOT NULL DEFAULT 0,yang INTEGER NOT NULL DEFAULT 0,st INTEGER NOT NULL DEFAULT 0,dx INTEGER NOT NULL DEFAULT 0,ht INTEGER NOT NULL DEFAULT 0,iq INTEGER NOT NULL DEFAULT 0,health REAL NOT NULL DEFAULT 100,max_health REAL NOT NULL DEFAULT 100,mana REAL NOT NULL DEFAULT 100,max_mana REAL NOT NULL DEFAULT 100,stamina REAL NOT NULL DEFAULT 100,max_stamina REAL NOT NULL DEFAULT 100,movement_speed REAL NOT NULL DEFAULT 100,skill_group INTEGER NOT NULL DEFAULT 0,map_id TEXT NOT NULL,channel INTEGER NOT NULL DEFAULT 1,position_valid INTEGER NOT NULL DEFAULT 0,pos_x REAL NOT NULL DEFAULT 0,pos_y REAL NOT NULL DEFAULT 0,pos_z REAL NOT NULL DEFAULT 0,rotation_pitch REAL NOT NULL DEFAULT 0,rotation_yaw REAL NOT NULL DEFAULT 0,rotation_roll REAL NOT NULL DEFAULT 0,skills TEXT NOT NULL DEFAULT '',quickslots TEXT NOT NULL DEFAULT '',affects TEXT NOT NULL DEFAULT '',startup_items_granted INTEGER NOT NULL DEFAULT 0,UNIQUE(account_id,character_index),FOREIGN KEY(account_id) REFERENCES accounts(account_id) ON DELETE CASCADE);"),
 			TEXT("CREATE TABLE IF NOT EXISTS player_skill_points (player_id TEXT PRIMARY KEY,sub_skill_points INTEGER NOT NULL DEFAULT 0,horse_skill_points INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(player_id) REFERENCES players(player_id) ON DELETE CASCADE);"),
 			TEXT("CREATE TABLE IF NOT EXISTS items (item_instance_id TEXT PRIMARY KEY,owner_player_id TEXT NOT NULL,storage_type INTEGER NOT NULL,slot_index INTEGER NOT NULL,vnum INTEGER NOT NULL,item_count INTEGER NOT NULL DEFAULT 1,bonus_type_0 INTEGER NOT NULL DEFAULT 0,bonus_value_0 INTEGER NOT NULL DEFAULT 0,bonus_type_1 INTEGER NOT NULL DEFAULT 0,bonus_value_1 INTEGER NOT NULL DEFAULT 0,bonus_type_2 INTEGER NOT NULL DEFAULT 0,bonus_value_2 INTEGER NOT NULL DEFAULT 0,bonus_type_3 INTEGER NOT NULL DEFAULT 0,bonus_value_3 INTEGER NOT NULL DEFAULT 0,bonus_type_4 INTEGER NOT NULL DEFAULT 0,bonus_value_4 INTEGER NOT NULL DEFAULT 0,rare_bonus_type_0 INTEGER NOT NULL DEFAULT 0,rare_bonus_value_0 INTEGER NOT NULL DEFAULT 0,rare_bonus_type_1 INTEGER NOT NULL DEFAULT 0,rare_bonus_value_1 INTEGER NOT NULL DEFAULT 0,socket_0 INTEGER NOT NULL DEFAULT 0,socket_1 INTEGER NOT NULL DEFAULT 0,socket_2 INTEGER NOT NULL DEFAULT 0,UNIQUE(owner_player_id,storage_type,slot_index),FOREIGN KEY(owner_player_id) REFERENCES players(player_id) ON DELETE CASCADE);"),
+			// The storeroom belongs to the account: all its characters share it. An empty password is the original "000000".
+			TEXT("CREATE TABLE IF NOT EXISTS account_storage (account_id TEXT PRIMARY KEY,password_salt TEXT NOT NULL DEFAULT '',password_hash TEXT NOT NULL DEFAULT '',FOREIGN KEY(account_id) REFERENCES accounts(account_id) ON DELETE CASCADE);"),
+			TEXT("CREATE TABLE IF NOT EXISTS account_items (item_instance_id TEXT PRIMARY KEY,account_id TEXT NOT NULL,storage_type INTEGER NOT NULL,slot_index INTEGER NOT NULL,vnum INTEGER NOT NULL,item_count INTEGER NOT NULL DEFAULT 1,bonus_type_0 INTEGER NOT NULL DEFAULT 0,bonus_value_0 INTEGER NOT NULL DEFAULT 0,bonus_type_1 INTEGER NOT NULL DEFAULT 0,bonus_value_1 INTEGER NOT NULL DEFAULT 0,bonus_type_2 INTEGER NOT NULL DEFAULT 0,bonus_value_2 INTEGER NOT NULL DEFAULT 0,bonus_type_3 INTEGER NOT NULL DEFAULT 0,bonus_value_3 INTEGER NOT NULL DEFAULT 0,bonus_type_4 INTEGER NOT NULL DEFAULT 0,bonus_value_4 INTEGER NOT NULL DEFAULT 0,rare_bonus_type_0 INTEGER NOT NULL DEFAULT 0,rare_bonus_value_0 INTEGER NOT NULL DEFAULT 0,rare_bonus_type_1 INTEGER NOT NULL DEFAULT 0,rare_bonus_value_1 INTEGER NOT NULL DEFAULT 0,socket_0 INTEGER NOT NULL DEFAULT 0,socket_1 INTEGER NOT NULL DEFAULT 0,socket_2 INTEGER NOT NULL DEFAULT 0,expires_at INTEGER NOT NULL DEFAULT 0,UNIQUE(account_id,storage_type,slot_index),FOREIGN KEY(account_id) REFERENCES accounts(account_id) ON DELETE CASCADE);"),
 			TEXT("CREATE TABLE IF NOT EXISTS player_quests (player_id TEXT NOT NULL,quest_id TEXT NOT NULL,state TEXT NOT NULL DEFAULT '',title TEXT NOT NULL DEFAULT '',summary TEXT NOT NULL DEFAULT '',counter INTEGER NOT NULL DEFAULT -1,PRIMARY KEY(player_id,quest_id),FOREIGN KEY(player_id) REFERENCES players(player_id) ON DELETE CASCADE);"),
 			TEXT("CREATE TABLE IF NOT EXISTS player_quest_flags (player_id TEXT NOT NULL,flag_name TEXT NOT NULL,value INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(player_id,flag_name),FOREIGN KEY(player_id) REFERENCES players(player_id) ON DELETE CASCADE);"),
 			TEXT("CREATE TABLE IF NOT EXISTS admins (character_name_normalized TEXT PRIMARY KEY COLLATE NOCASE,authority TEXT NOT NULL DEFAULT 'implementor',enabled INTEGER NOT NULL DEFAULT 1);"),
@@ -256,6 +259,138 @@ struct FMT2PersistenceBackend::FImpl
 			Database.Execute(TEXT("ROLLBACK;"));
 			if (OutError.IsEmpty()) OutError = DatabaseError(Database, TEXT("Could not finalize schema"));
 			return false;
+		}
+		return true;
+	}
+
+	// Columns shared by the items of a character and those in the storeroom of an account.
+	static FString ItemSelect(const TCHAR* Table, const TCHAR* OwnerColumn, const TCHAR* ExpiryExpression)
+	{
+		return FString::Printf(TEXT("SELECT storage_type,slot_index,vnum,item_count,bonus_type_0,bonus_value_0,bonus_type_1,bonus_value_1,bonus_type_2,bonus_value_2,bonus_type_3,bonus_value_3,bonus_type_4,bonus_value_4,rare_bonus_type_0,rare_bonus_value_0,rare_bonus_type_1,rare_bonus_value_1,socket_0,socket_1,socket_2,%s FROM %s WHERE %s=? ORDER BY storage_type,slot_index;"),
+			ExpiryExpression, Table, OwnerColumn);
+	}
+
+	static TSharedRef<FJsonObject> ItemRowToJson(const FSQLitePreparedStatement& Row)
+	{
+		int32 Storage=0,Slot=0,Vnum=0,Count=0; Row.GetColumnValueByIndex(0,Storage); Row.GetColumnValueByIndex(1,Slot); Row.GetColumnValueByIndex(2,Vnum); Row.GetColumnValueByIndex(3,Count);
+		TSharedRef<FJsonObject> O=MakeShared<FJsonObject>(); O->SetNumberField(TEXT("container"),Storage); O->SetNumberField(TEXT("slot"),Slot); O->SetNumberField(TEXT("vnum"),Vnum); O->SetNumberField(TEXT("count"),Count);
+		int64 Expiry = 0; Row.GetColumnValueByIndex(21, Expiry); O->SetNumberField(TEXT("realtime_expires_at"), static_cast<double>(Expiry));
+		for (int32 Index=0;Index<5;++Index)
+		{
+			int32 Type=0,Value=0; Row.GetColumnValueByIndex(4+Index*2,Type); Row.GetColumnValueByIndex(5+Index*2,Value);
+			O->SetNumberField(FString::Printf(TEXT("bonus_type_%d"),Index),Type);
+			O->SetNumberField(FString::Printf(TEXT("bonus_value_%d"),Index),Value);
+		}
+		for (int32 Index=0;Index<2;++Index)
+		{
+			int32 Type=0,Value=0; Row.GetColumnValueByIndex(14+Index*2,Type); Row.GetColumnValueByIndex(15+Index*2,Value);
+			O->SetNumberField(FString::Printf(TEXT("rare_bonus_type_%d"),Index),Type);
+			O->SetNumberField(FString::Printf(TEXT("rare_bonus_value_%d"),Index),Value);
+		}
+		for (int32 Index=0;Index<3;++Index)
+		{
+			int32 Socket=0; Row.GetColumnValueByIndex(18+Index,Socket);
+			O->SetNumberField(FString::Printf(TEXT("socket_%d"),Index),Socket);
+		}
+		return O;
+	}
+
+	bool InsertItem(const TCHAR* Table, const TCHAR* OwnerColumn, const FString& OwnerId,
+		const TSharedPtr<FJsonObject>& Item, FString& InstanceId, FString& OutError)
+	{
+		const int32 Storage=IntegerField(Item,TEXT("container")); const int32 Slot=IntegerField(Item,TEXT("slot"));
+		InstanceId=FString::Printf(TEXT("%s:%d:%d"),*OwnerId,Storage,Slot);
+		FSQLitePreparedStatement Insert=Database.PrepareStatement(*FString::Printf(TEXT("INSERT INTO %s(item_instance_id,%s,storage_type,slot_index,vnum,item_count,bonus_type_0,bonus_value_0,bonus_type_1,bonus_value_1,bonus_type_2,bonus_value_2,bonus_type_3,bonus_value_3,bonus_type_4,bonus_value_4,rare_bonus_type_0,rare_bonus_value_0,rare_bonus_type_1,rare_bonus_value_1,socket_0,socket_1,socket_2) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);"), Table, OwnerColumn));
+		bool bBound=Insert.IsValid() && Insert.SetBindingValueByIndex(1,InstanceId) && Insert.SetBindingValueByIndex(2,OwnerId) &&
+			Insert.SetBindingValueByIndex(3,Storage) && Insert.SetBindingValueByIndex(4,Slot) &&
+			Insert.SetBindingValueByIndex(5,IntegerField(Item,TEXT("vnum"))) &&
+			Insert.SetBindingValueByIndex(6,IntegerField(Item,TEXT("count"),1));
+		for (int32 Index=0;bBound&&Index<5;++Index)
+		{
+			bBound=Insert.SetBindingValueByIndex(7+Index*2,IntegerField(Item,*FString::Printf(TEXT("bonus_type_%d"),Index))) &&
+				Insert.SetBindingValueByIndex(8+Index*2,IntegerField(Item,*FString::Printf(TEXT("bonus_value_%d"),Index)));
+		}
+		for (int32 Index=0;bBound&&Index<2;++Index)
+		{
+			bBound=Insert.SetBindingValueByIndex(17+Index*2,IntegerField(Item,*FString::Printf(TEXT("rare_bonus_type_%d"),Index))) &&
+				Insert.SetBindingValueByIndex(18+Index*2,IntegerField(Item,*FString::Printf(TEXT("rare_bonus_value_%d"),Index)));
+		}
+		for (int32 Index=0;bBound&&Index<3;++Index)
+		{
+			bBound=Insert.SetBindingValueByIndex(
+				21+Index, IntegerField(Item,*FString::Printf(TEXT("socket_%d"),Index)));
+		}
+		if (!bBound || !Insert.Execute())
+		{
+			OutError=DatabaseError(Database,TEXT("Could not insert item")); return false;
+		}
+		return true;
+	}
+
+	FMT2PersistenceLoadResult LoadStorage(const FString& AccountId)
+	{
+		FMT2PersistenceLoadResult Result;
+		Result.Record.EntityType = TEXT("storage");
+		Result.Record.EntityId = Result.Record.OwnerId = AccountId;
+		TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+		FSQLitePreparedStatement Statement = Database.PrepareStatement(TEXT("SELECT password_salt,password_hash FROM account_storage WHERE account_id=?;"));
+		if (!Statement.IsValid() || !Statement.SetBindingValueByIndex(1, AccountId) || Statement.Execute([&](const FSQLitePreparedStatement& Row)
+		{
+			FString Salt, Hash;
+			if (!Row.GetColumnValueByIndex(0, Salt) || !Row.GetColumnValueByIndex(1, Hash)) return ESQLitePreparedStatementExecuteRowResult::Error;
+			Root->SetStringField(TEXT("password_salt"), Salt);
+			Root->SetStringField(TEXT("password_hash"), Hash);
+			Result.bFound = true;
+			return ESQLitePreparedStatementExecuteRowResult::Stop;
+		}) == INDEX_NONE)
+		{
+			Result.Error = DatabaseError(Database, TEXT("Could not load the storeroom")); return Result;
+		}
+		TArray<TSharedPtr<FJsonValue>> Items;
+		FSQLitePreparedStatement Rows = Database.PrepareStatement(*ItemSelect(TEXT("account_items"), TEXT("account_id"), TEXT("expires_at")));
+		if (!Rows.IsValid() || !Rows.SetBindingValueByIndex(1, AccountId) || Rows.Execute([&Items](const FSQLitePreparedStatement& Row)
+		{
+			Items.Add(MakeShared<FJsonValueObject>(ItemRowToJson(Row)));
+			return ESQLitePreparedStatementExecuteRowResult::Continue;
+		}) == INDEX_NONE)
+		{
+			Result.Error = DatabaseError(Database, TEXT("Could not load the storeroom items")); return Result;
+		}
+		Root->SetArrayField(TEXT("items"), Items);
+		const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
+			TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Result.Record.PayloadJson);
+		FJsonSerializer::Serialize(Root, Writer);
+		Result.bSucceeded = true;
+		return Result;
+	}
+
+	// Part of the save of the character who has it open, so an item can never be in both places or in neither.
+	bool SaveStorage(const FString& AccountId, const TSharedPtr<FJsonObject>& Storage, FString& OutError)
+	{
+		FSQLitePreparedStatement Upsert = Database.PrepareStatement(TEXT("INSERT INTO account_storage(account_id,password_salt,password_hash) VALUES(?,?,?) "
+			"ON CONFLICT(account_id) DO UPDATE SET password_salt=excluded.password_salt,password_hash=excluded.password_hash;"));
+		FSQLitePreparedStatement Clear = Database.PrepareStatement(TEXT("DELETE FROM account_items WHERE account_id=?;"));
+		if (!Upsert.IsValid() || !Upsert.SetBindingValueByIndex(1, AccountId) ||
+			!Upsert.SetBindingValueByIndex(2, StringField(Storage, TEXT("password_salt"))) ||
+			!Upsert.SetBindingValueByIndex(3, StringField(Storage, TEXT("password_hash"))) || !Upsert.Execute() ||
+			!Clear.IsValid() || !Clear.SetBindingValueByIndex(1, AccountId) || !Clear.Execute())
+		{
+			OutError = DatabaseError(Database, TEXT("Could not save the storeroom")); return false;
+		}
+		const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
+		if (!Storage->TryGetArrayField(TEXT("items"), Items)) return true;
+		for (const TSharedPtr<FJsonValue>& Value : *Items)
+		{
+			const TSharedPtr<FJsonObject> Item = Value.IsValid() ? Value->AsObject() : nullptr;
+			FString InstanceId;
+			if (!Item.IsValid()) continue;
+			if (!InsertItem(TEXT("account_items"), TEXT("account_id"), AccountId, Item, InstanceId, OutError)) return false;
+			FSQLitePreparedStatement Timer = Database.PrepareStatement(TEXT("UPDATE account_items SET expires_at=? WHERE item_instance_id=?;"));
+			if (!Timer.IsValid() || !Timer.SetBindingValueByIndex(1, Int64Field(Item, TEXT("realtime_expires_at"))) ||
+				!Timer.SetBindingValueByIndex(2, InstanceId) || !Timer.Execute())
+			{
+				OutError = DatabaseError(Database, TEXT("Could not save item expiry")); return false;
+			}
 		}
 		return true;
 	}
@@ -362,10 +497,10 @@ struct FMT2PersistenceBackend::FImpl
 			return Result;
 		}
 
-		auto ReadObjectArray = [this, &PlayerId](const TCHAR* Sql, TFunctionRef<TSharedRef<FJsonObject>(const FSQLitePreparedStatement&)> Convert,
+		auto ReadObjectArray = [this, &PlayerId](const FString& Sql, TFunctionRef<TSharedRef<FJsonObject>(const FSQLitePreparedStatement&)> Convert,
 			TArray<TSharedPtr<FJsonValue>>& OutValues) -> bool
 		{
-			FSQLitePreparedStatement Child = Database.PrepareStatement(Sql);
+			FSQLitePreparedStatement Child = Database.PrepareStatement(*Sql);
 			if (!Child.IsValid() || !Child.SetBindingValueByIndex(1, PlayerId)) return false;
 			return Child.Execute([&](const FSQLitePreparedStatement& Row)
 			{
@@ -402,31 +537,8 @@ struct FMT2PersistenceBackend::FImpl
 			}, ShopPrices)) { Result.Error = DatabaseError(Database, TEXT("Could not load private shop prices")); return Result; }
 		Root->SetArrayField(TEXT("private_shop_prices"), ShopPrices);
 		TArray<TSharedPtr<FJsonValue>> Items;
-		if (!ReadObjectArray(TEXT("SELECT storage_type,slot_index,vnum,item_count,bonus_type_0,bonus_value_0,bonus_type_1,bonus_value_1,bonus_type_2,bonus_value_2,bonus_type_3,bonus_value_3,bonus_type_4,bonus_value_4,rare_bonus_type_0,rare_bonus_value_0,rare_bonus_type_1,rare_bonus_value_1,socket_0,socket_1,socket_2,COALESCE((SELECT expires_at FROM item_realtime_expiry e WHERE e.item_instance_id=items.item_instance_id),0) FROM items WHERE owner_player_id=? ORDER BY storage_type,slot_index;"),
-			[](const FSQLitePreparedStatement& Row)
-			{
-				int32 Storage=0,Slot=0,Vnum=0,Count=0; Row.GetColumnValueByIndex(0,Storage); Row.GetColumnValueByIndex(1,Slot); Row.GetColumnValueByIndex(2,Vnum); Row.GetColumnValueByIndex(3,Count);
-				TSharedRef<FJsonObject> O=MakeShared<FJsonObject>(); O->SetNumberField(TEXT("container"),Storage); O->SetNumberField(TEXT("slot"),Slot); O->SetNumberField(TEXT("vnum"),Vnum); O->SetNumberField(TEXT("count"),Count);
-				int64 Expiry = 0; Row.GetColumnValueByIndex(21, Expiry); O->SetNumberField(TEXT("realtime_expires_at"), static_cast<double>(Expiry));
-				for (int32 Index=0;Index<5;++Index)
-				{
-					int32 Type=0,Value=0; Row.GetColumnValueByIndex(4+Index*2,Type); Row.GetColumnValueByIndex(5+Index*2,Value);
-					O->SetNumberField(FString::Printf(TEXT("bonus_type_%d"),Index),Type);
-					O->SetNumberField(FString::Printf(TEXT("bonus_value_%d"),Index),Value);
-				}
-				for (int32 Index=0;Index<2;++Index)
-				{
-					int32 Type=0,Value=0; Row.GetColumnValueByIndex(14+Index*2,Type); Row.GetColumnValueByIndex(15+Index*2,Value);
-					O->SetNumberField(FString::Printf(TEXT("rare_bonus_type_%d"),Index),Type);
-					O->SetNumberField(FString::Printf(TEXT("rare_bonus_value_%d"),Index),Value);
-				}
-				for (int32 Index=0;Index<3;++Index)
-				{
-					int32 Socket=0; Row.GetColumnValueByIndex(18+Index,Socket);
-					O->SetNumberField(FString::Printf(TEXT("socket_%d"),Index),Socket);
-				}
-				return O;
-			}, Items))
+		if (!ReadObjectArray(ItemSelect(TEXT("items"), TEXT("owner_player_id"),
+			TEXT("COALESCE((SELECT expires_at FROM item_realtime_expiry e WHERE e.item_instance_id=items.item_instance_id),0)")), &ItemRowToJson, Items))
 		{
 			Result.Error = DatabaseError(Database, TEXT("Could not load player items")); return Result;
 		}
@@ -594,32 +706,8 @@ struct FMT2PersistenceBackend::FImpl
 			{
 				const TSharedPtr<FJsonObject> Item=Value.IsValid()?Value->AsObject():nullptr;
 				if (!Item.IsValid()) continue;
-				const int32 Storage=IntegerField(Item,TEXT("container")); const int32 Slot=IntegerField(Item,TEXT("slot"));
-				const FString InstanceId=FString::Printf(TEXT("%s:%d:%d"),*PlayerId,Storage,Slot);
-				FSQLitePreparedStatement Insert=Database.PrepareStatement(TEXT("INSERT INTO items(item_instance_id,owner_player_id,storage_type,slot_index,vnum,item_count,bonus_type_0,bonus_value_0,bonus_type_1,bonus_value_1,bonus_type_2,bonus_value_2,bonus_type_3,bonus_value_3,bonus_type_4,bonus_value_4,rare_bonus_type_0,rare_bonus_value_0,rare_bonus_type_1,rare_bonus_value_1,socket_0,socket_1,socket_2) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);"));
-				bool bBound=Insert.IsValid() && Insert.SetBindingValueByIndex(1,InstanceId) && Insert.SetBindingValueByIndex(2,PlayerId) &&
-					Insert.SetBindingValueByIndex(3,Storage) && Insert.SetBindingValueByIndex(4,Slot) &&
-					Insert.SetBindingValueByIndex(5,IntegerField(Item,TEXT("vnum"))) &&
-					Insert.SetBindingValueByIndex(6,IntegerField(Item,TEXT("count"),1));
-				for (int32 Index=0;bBound&&Index<5;++Index)
-				{
-					bBound=Insert.SetBindingValueByIndex(7+Index*2,IntegerField(Item,*FString::Printf(TEXT("bonus_type_%d"),Index))) &&
-						Insert.SetBindingValueByIndex(8+Index*2,IntegerField(Item,*FString::Printf(TEXT("bonus_value_%d"),Index)));
-				}
-				for (int32 Index=0;bBound&&Index<2;++Index)
-				{
-					bBound=Insert.SetBindingValueByIndex(17+Index*2,IntegerField(Item,*FString::Printf(TEXT("rare_bonus_type_%d"),Index))) &&
-						Insert.SetBindingValueByIndex(18+Index*2,IntegerField(Item,*FString::Printf(TEXT("rare_bonus_value_%d"),Index)));
-				}
-				for (int32 Index=0;bBound&&Index<3;++Index)
-				{
-					bBound=Insert.SetBindingValueByIndex(
-						21+Index, IntegerField(Item,*FString::Printf(TEXT("socket_%d"),Index)));
-				}
-				if (!bBound || !Insert.Execute())
-				{
-					OutError=DatabaseError(Database,TEXT("Could not insert player item")); return false;
-				}
+				FString InstanceId;
+				if (!InsertItem(TEXT("items"), TEXT("owner_player_id"), PlayerId, Item, InstanceId, OutError)) return false;
 				const int64 Expiry = Int64Field(Item, TEXT("realtime_expires_at"));
 				if (Expiry > 0)
 				{
@@ -786,7 +874,9 @@ struct FMT2PersistenceBackend::FImpl
 		}
 		FString Error;
 		if (!Execute(TEXT("BEGIN IMMEDIATE;"),Error)) {Result.Error=Error; return Result;}
-		if (!BindAndExecutePlayerCore(Record,Root,Error) || !SavePlayerChildren(Record.EntityId,Root,Error))
+		const TSharedPtr<FJsonObject> Storage = ObjectField(Root, TEXT("storage"));
+		if (!BindAndExecutePlayerCore(Record,Root,Error) || !SavePlayerChildren(Record.EntityId,Root,Error) ||
+			(Storage.IsValid() && !SaveStorage(Record.OwnerId, Storage, Error)))
 		{
 			Database.Execute(TEXT("ROLLBACK;")); Result.Error=Error; return Result;
 		}
@@ -880,6 +970,7 @@ FMT2PersistenceLoadResult FMT2PersistenceBackend::Load(FName EntityType,const FS
 	FScopeLock Lock(&Impl->Mutex);
 	const FString Type=EntityType.ToString().ToLower();
 	if(Type==TEXT("player"))return Impl->LoadPlayer(EntityId);
+	if(Type==TEXT("storage"))return Impl->LoadStorage(EntityId);
 	if(Type==TEXT("admin"))return Impl->LoadAdmin(EntityId.ToLower());
 	FMT2PersistenceLoadResult Result;Result.Error=FString::Printf(TEXT("No relational persistence adapter for entity type '%s'."),*Type);return Result;
 }

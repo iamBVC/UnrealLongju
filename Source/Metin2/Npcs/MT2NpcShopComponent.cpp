@@ -16,6 +16,7 @@
 #include "Npcs/MT2Npc.h"
 #include "Npcs/MT2NpcInteractionComponent.h"
 #include "Player/MT2PlayerState.h"
+#include "Storage/MT2StorageComponent.h"
 #include "Trade/MT2PrivateShopComponent.h"
 
 namespace
@@ -77,13 +78,13 @@ bool UMT2NpcShopComponent::CanOpenFor(const AMT2PlayerCharacter* Player) const
 	const AMT2PlayerState* State = Player ? Player->GetPlayerState<AMT2PlayerState>() : nullptr;
 	return IsValid(Npc) && IsValid(Player) && Npc->HasAuthority() && Player->HasAuthority() &&
 		Npc->GetWorld() == Player->GetWorld() && !ShopEntries.IsEmpty() && IsPlayerInRange(Player) &&
-		!Player->IsTradingOrSelling();
+		!Player->IsTradingOrSelling() && !Player->GetStorageComponent()->IsOpen();
 }
 
 bool UMT2NpcShopComponent::BuyItem(AMT2PlayerCharacter* Player, int32 EntryIndex, int32 Count)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !ShopEntries.IsValidIndex(EntryIndex) ||
-		Count <= 0 || !IsPlayerInRange(Player) || Player->GetPrivateShop()->IsOpen())
+		Count <= 0 || !IsPlayerInRange(Player) || Player->GetPrivateShop()->IsOpen() || Player->GetStorageComponent()->IsOpen())
 	{
 		return false;
 	}
@@ -118,7 +119,7 @@ bool UMT2NpcShopComponent::BuyItem(AMT2PlayerCharacter* Player, int32 EntryIndex
 
 bool UMT2NpcShopComponent::SellItem(AMT2PlayerCharacter* Player, int32 InventorySlot, int32 Count)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority() || Count <= 0 || !IsPlayerInRange(Player))
+	if (!GetOwner() || !GetOwner()->HasAuthority() || Count <= 0 || !IsPlayerInRange(Player) || Player->GetStorageComponent()->IsOpen())
 	{
 		return false;
 	}

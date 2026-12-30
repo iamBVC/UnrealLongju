@@ -545,6 +545,16 @@ public:
 	EMT2QuestDragonSoulOperation Operation = EMT2QuestDragonSoulOperation::GiveQualification;
 };
 
+// game.open_safebox: asks for the password of the storeroom.
+UCLASS(DisplayName = "Open Storage")
+class METIN2_API UMT2QuestNode_OpenStorage : public UMT2QuestNode
+{
+	GENERATED_BODY()
+
+public:
+	virtual EMT2QuestNodeResult Execute(const FMT2QuestContext& Context) override;
+};
+
 // pc.setqf / pc.set_quest_flag.
 UCLASS(DisplayName = "Set Flag")
 class METIN2_API UMT2QuestNode_SetFlag : public UMT2QuestNode

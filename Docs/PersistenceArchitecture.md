@@ -17,6 +17,8 @@ One database, `metin2.db`, lives below `db_root`. The schema is embedded in [MT2
 | `accounts` | Identity, password verifier, status, failed-login lock state. |
 | `players` | Character ownership, progression, appearance, stats, resources, currency, location, skill group, and compact skills/quickslots/affects fields. |
 | `items` | Inventory/equipment rows, slot, VNUM, count, five normal/two rare bonuses, and three sockets. |
+| `account_storage` | Storeroom password of an account, salted and hashed; empty while it is the default. |
+| `account_items` | Items in the storeroom, with the columns of `items` and their expiry. Written with the character who opened it. |
 | `player_quests`, `player_quest_flags` | Quest state/journal fields and per-player flags. |
 | `admins` | Normalized character-name authority and enabled state. |
 | `guilds`, `guild_members`, `guild_ranks` | Coordinator guild records, membership, contributions, and editable ranks. |

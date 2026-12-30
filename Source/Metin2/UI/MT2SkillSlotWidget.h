@@ -15,7 +15,6 @@
 #include "MT2SkillSlotWidget.generated.h"
 
 class UButton;
-class UCanvasPanel;
 class UMT2AtlasImage;
 class UMT2CombatStatsComponent;
 class UMT2PrimaryStatsComponent;
@@ -24,7 +23,7 @@ class UMT2SkillTooltipWidget;
 class UMT2SlotEffectWidget;
 class UProgressBar;
 class UTextBlock;
-class UTexture2D;
+class UWidget;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FMT2SkillSlotClickedSignature, int32, SkillVnum);
 
@@ -33,8 +32,7 @@ enum class EMT2SlotCover : uint8 { None, Frame, Closed };
 
 // One 32x32 skill cell of the character window: slot background, atlas icon, level count text
 // bottom-right, and a plus button shown when the skill can be leveled - the old CSlotWindow cell.
-// Built entirely in native code; the page widget lays these out at the old client's coordinates.
-UCLASS()
+UCLASS(Abstract)
 class METIN2_API UMT2SkillSlotWidget : public UMT2UserWidget
 {
 	GENERATED_BODY()
@@ -48,12 +46,6 @@ public:
 	void SetPlusVisible(bool bVisible);
 	void SetCover(EMT2SlotCover InCover);
 
-	// Display-only cells still draw the icon, level and cooldown drain and still raise the tooltip,
-	// but never handle clicks or show the plus button, so a host widget keeps its own mouse
-	// behavior - the quick slot bar embeds one of these and drives use/carry/clear itself. The host
-	// already paints slot_base, so the cell drops its own background too.
-	void SetDisplayOnly(bool bInDisplayOnly);
-
 	int32 GetSkillVnum() const { return SkillVnum; }
 
 	UPROPERTY(BlueprintAssignable, Category = "Skills")
@@ -66,7 +58,7 @@ public:
 	FMT2SkillSlotClickedSignature OnSlotRightClicked;
 
 protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeOnInitialized() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
@@ -80,22 +72,38 @@ private:
 	UFUNCTION() void HandlePrimaryStatsChanged(FMT2PrimaryStats OldStats, FMT2PrimaryStats NewStats);
 	UFUNCTION() void HandleCombatStatsChanged(FMT2CombatStats OldStats, FMT2CombatStats NewStats);
 
-	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> RootCanvas;
-	UPROPERTY(Transient) TObjectPtr<UMT2AtlasImage> BackgroundImage;
-	UPROPERTY(Transient) TObjectPtr<UMT2AtlasImage> IconImage;
-	UPROPERTY(Transient) TObjectPtr<UMT2AtlasImage> CoverImage;
-	UPROPERTY(Transient) TObjectPtr<UMT2SlotEffectWidget> ActiveEffectWidget;
-	UPROPERTY(Transient) TObjectPtr<UButton> SlotButton;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> CountText;
-	UPROPERTY(Transient) TObjectPtr<UButton> PlusButton;
-	UPROPERTY(Transient) TObjectPtr<UProgressBar> CooldownBar;
+	// Display-only cells still draw the icon, level and cooldown drain and still raise the tooltip,
+	// but never handle clicks or show the plus button, so a host widget keeps its own mouse
+	// behavior - the quick slot bar embeds one of these and drives use/carry/clear itself. The host
+	// already paints slot_base, so the cell drops its own background too.
+	UPROPERTY(EditAnywhere, Category = "Skills")
+	bool bDisplayOnly = false;
+
+	UPROPERTY(EditAnywhere, Category = "Skills")
+	TSubclassOf<UMT2SkillTooltipWidget> TooltipClass;
+
+	// Tint of the icon while the skill recharges.
+	UPROPERTY(EditAnywhere, Category = "Skills")
+	FLinearColor CooldownTint = FLinearColor(0.45f, 0.5f, 0.7f, 1.0f);
+
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UWidget> SlotBackground;
+	// The skill set chooses its picture.
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UMT2AtlasImage> IconImage;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UMT2SlotEffectWidget> ActiveEffect;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UProgressBar> CooldownBar;
+	// The frame of a usable skill, the same under the mouse, and the lid over a grade not reached.
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UWidget> CoverImage;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UWidget> HoveredCoverImage;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UWidget> ClosedCoverImage;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> SlotButton;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> CountText;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> PlusButton;
 	UPROPERTY(Transient) TObjectPtr<UMT2SkillTooltipWidget> SkillTooltip;
 
 	void RefreshTooltip();
 	void RefreshCover();
 	void BindStatSources();
 	void UnbindStatSources();
-	void ApplyDisplayOnly();
 	ESlateVisibility GetIconVisibility() const;
 
 	TWeakObjectPtr<const UMT2SkillDefinition> SkillDefinition;
@@ -108,6 +116,5 @@ private:
 	EMT2SlotCover Cover = EMT2SlotCover::None;
 	bool bOnCooldown = false;
 	bool bActiveSkill = false;
-	bool bDisplayOnly = false;
 	bool bCurrentGradeCell = false;
 };

@@ -36,17 +36,6 @@ struct FMT2AtlasRegion
 	FVector2D Size() const { return FVector2D(Right - Left, Bottom - Top); }
 };
 
-class UVerticalBox;
-
-/** uiscript/questiondialog.py */
-struct FMT2Question
-{
-	UCanvasPanel* Panel = nullptr;
-	UTextBlock* Message = nullptr;
-	UButton* Yes = nullptr;
-	UButton* No = nullptr;
-};
-
 class METIN2_API FMT2UIStyle
 {
 public:
@@ -79,20 +68,10 @@ public:
 	static FText Money(int64 Amount);
 	// Height of a line the text widgets make in this font.
 	static float LineHeight(int32 Pixels = TextPixels);
-	// public/middle_button_01 to 03, 61x21, with its caption. It can be held down.
-	static UButton* MiddleButton(UWidgetTree& Tree, const FText& Caption);
 	// Gives the caption of a button the place the original gives it.
 	static void PlaceCaption(UTextBlock* Caption, float ButtonHeight = 21.0f);
-	// Shared board and title bar of the windows. Size and place are those of the slot.
-	static UWidget* Board(UWidgetTree& Tree);
-	static class UMT2TitleBarWidget* TitleBar(UWidgetTree& Tree, const FText& Title, float TextOffset = 0.0f);
-	// Message and two buttons on a board in the middle of the screen, hidden at first.
-	static FMT2Question Question(UWidgetTree& Tree, UCanvasPanel* Root);
 	// ui.py Bar3D: a sunken dark field.
 	static void PlaceBar3D(UWidgetTree& Tree, UCanvasPanel* Canvas, const FVector2D& Position, const FVector2D& Size);
-	// uitooltip.py: thin board of at least this width; every line takes 17 pixels, centred and outlined.
-	static UWidget* TooltipBoard(UWidgetTree& Tree, UVerticalBox* Lines, float Width);
-	static void AddTooltipLine(UVerticalBox* Lines, UTextBlock* Line);
 	static UTextBlock* Label(UWidgetTree& Tree, const FText& Text, int32 Pixels = TextPixels, ETextJustify::Type Justification = ETextJustify::Center);
 	static UCanvasPanelSlot* Place(UCanvasPanel* Canvas, UWidget* Widget, const FVector2D& Position, const FVector2D& Size,
 		const FAnchors& Anchors = FAnchors(0.0f), const FVector2D& Alignment = FVector2D::ZeroVector);

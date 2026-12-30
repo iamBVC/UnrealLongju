@@ -16,39 +16,41 @@
 #include "MT2EmotionPageWidget.generated.h"
 
 class UImage;
-class UCanvasPanel;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FMT2EmotionSlotSignature, EMT2Emotion);
 
 // One 32x32 cell: a left click picks the emotion up for the quick slots, a right click performs it.
-UCLASS()
+UCLASS(Abstract)
 class METIN2_API UMT2EmotionSlotWidget : public UMT2UserWidget
 {
 	GENERATED_BODY()
 
 public:
-	void SetEmotion(EMT2Emotion InEmotion) { Emotion = InEmotion; }
 	EMT2Emotion GetEmotion() const { return Emotion; }
 
 	FMT2EmotionSlotSignature OnPickedUp;
 	FMT2EmotionSlotSignature OnPerformed;
 
 protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativePreConstruct() override;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
 
 private:
-	void SetCoverRegion(bool bOver);
+	void ShowCover(bool bHovered);
 
-	UPROPERTY(Transient) TObjectPtr<UImage> Cover;
-	EMT2Emotion Emotion = EMT2Emotion::None;
+	// Chosen for every slot in the Blueprint of the page. None leaves the slot empty.
+	UPROPERTY(EditAnywhere, Category = "Emotion") EMT2Emotion Emotion = EMT2Emotion::None;
+
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UImage> IconImage;
+	// Frame over a usable slot, and the one under the mouse.
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UImage> CoverImage;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UImage> HoveredCoverImage;
 };
 
-// The character window's emotion page, after uiscript/characterwindow.py Emoticon_Page: a 6x3 grid
-// for the player alone and one for the emotions with a partner.
-UCLASS()
+// The character window's emotion page. Its Blueprint may hold any number of emotion slots, in any place.
+UCLASS(Abstract)
 class METIN2_API UMT2EmotionPageWidget : public UMT2UserWidget
 {
 	GENERATED_BODY()
@@ -57,10 +59,9 @@ public:
 	const TArray<TObjectPtr<UMT2EmotionSlotWidget>>& GetSlots() const { return EmotionSlots; }
 
 protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeOnInitialized() override;
 
 private:
-	void BuildGrid(UCanvasPanel* Canvas, const FText& Title, float Top, bool bWithPartner);
 	void HandlePickedUp(EMT2Emotion Emotion);
 	void HandlePerformed(EMT2Emotion Emotion);
 

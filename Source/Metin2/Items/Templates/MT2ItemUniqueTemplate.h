@@ -80,6 +80,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unique|Effects")
 	bool bUnderstandsEveryLanguage = false;
 
+	// Storage Chests: the storeroom opens with three pages instead of one.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unique|Effects")
+	bool bEnlargesStorage = false;
+
 	// Shown once around the wearer when the item is put on.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unique|Effects")
 	TSoftObjectPtr<UParticleSystem> EquipEffect;

@@ -136,6 +136,18 @@ void UMT2InventorySlotWidget::SetItemVisual(UTexture2D* InIcon, int32 InCount, F
 	}
 }
 
+void UMT2InventorySlotWidget::SetIconTint(const FLinearColor& Tint)
+{
+	IconImage->SetColorAndOpacity(Tint);
+}
+
+void UMT2InventorySlotWidget::SetIconHeight(int32 HeightInCells)
+{
+	IconImage->SetRenderTransformPivot(FVector2D::ZeroVector);
+	IconImage->SetRenderScale(FVector2D(1.0, HeightInCells));
+	CountText->SetRenderTranslation(FVector2D(0.0, (HeightInCells - 1) * 32.0));
+}
+
 void UMT2InventorySlotWidget::SetItemByVnum(
 	int32 Vnum, int32 Count, const TArray<FMT2ItemBonus>& Bonuses,
 	const TArray<FMT2MetinSocket>& MetinSockets, int32 SkillVnum,
@@ -179,9 +191,7 @@ void UMT2InventorySlotWidget::SetItemByVnum(
 		// Inventory cells are fixed at 32x32. Render-transform the icon from that cell to its original
 		// 1/2/3-cell height; equipment slots already have their full authored dimensions.
 		const float ItemHeight = static_cast<float>(FMath::Clamp(Template->InventorySize, 1, 3));
-		IconImage->SetRenderScale(FVector2D(1.0f, ItemHeight));
-		// The amount stands in the last cell of a tall item.
-		CountText->SetRenderTranslation(FVector2D(0.0f, (ItemHeight - 1.0f) * 32.0f));
+		SetIconHeight(FMath::Clamp(Template->InventorySize, 1, 3));
 		for (UMT2SlotEffectWidget* Effect : {ActiveEffect.Get(), NewItemEffect.Get()})
 		{
 			if (Effect)
@@ -281,7 +291,7 @@ void UMT2InventorySlotWidget::SetCovered(bool bInCovered)
 	else if (SlotBackground)
 	{
 		SlotBackground->SetVisibility(ESlateVisibility::Visible);
-		SlotBackground->SetRenderOpacity(SlotKind == EMT2InventorySlotKind::Equipment ? 0.0f : 1.0f);
+		SlotBackground->SetRenderOpacity(GetBackgroundOpacity());
 	}
 }
 
@@ -358,6 +368,6 @@ void UMT2InventorySlotWidget::RefreshVisuals()
 	if (SlotBackground)
 	{
 		SlotBackground->SetVisibility(ESlateVisibility::Visible);
-		SlotBackground->SetRenderOpacity(SlotKind == EMT2InventorySlotKind::Equipment ? 0.0f : 1.0f);
+		SlotBackground->SetRenderOpacity(GetBackgroundOpacity());
 	}
 }

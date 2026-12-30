@@ -9,6 +9,7 @@
 
 #include "Quests/MT2QuestNode.h"
 #include "Items/DragonSoul/MT2DragonSoulComponent.h"
+#include "Storage/MT2StorageComponent.h"
 #include "Dungeons/MT2DungeonSubsystem.h"
 #include "Dungeons/MT2DungeonRoom.h"
 #include "Config/MT2GameplaySettings.h"
@@ -491,6 +492,12 @@ EMT2QuestNodeResult UMT2QuestNode_DragonSoul::Execute(const FMT2QuestContext& Co
 	if (!DragonSouls) { return EMT2QuestNodeResult::Continue; }
 	if (Operation == EMT2QuestDragonSoulOperation::GiveQualification) { DragonSouls->GiveQualification(); }
 	else { DragonSouls->OpenRefinement(Context.TargetActor); }
+	return EMT2QuestNodeResult::Continue;
+}
+
+EMT2QuestNodeResult UMT2QuestNode_OpenStorage::Execute(const FMT2QuestContext& Context)
+{
+	if (Context.Player && Context.Player->HasAuthority()) { Context.Player->GetStorageComponent()->AskPassword(); }
 	return EMT2QuestNodeResult::Continue;
 }
 

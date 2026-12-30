@@ -14,9 +14,6 @@
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
-#include "UI/MT2QuestLogWidget.h"
-#include "UI/MT2EmotionPageWidget.h"
-#include "UI/MT2SkillPageWidget.h"
 #include "Components/Image.h"
 #include "Components/MT2HealthComponent.h"
 #include "Components/MT2ManaComponent.h"
@@ -33,10 +30,6 @@
 
 namespace
 {
-	// Place of the skill, emotion and mission pages in the window.
-	const FVector2D PageOrigin(0.0, 24.0);
-	const FVector2D PageSize(253.0, 304.0);
-
 	void SetNumber(UTextBlock* Text, int64 Value)
 	{
 		if (Text)
@@ -60,42 +53,10 @@ void UMT2CharacterWindowWidget::NativeConstruct()
 	IntelligencePlusButton->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleIntelligencePlusClicked);
 	StrengthPlusButton->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleStrengthPlusClicked);
 	DexterityPlusButton->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleDexterityPlusClicked);
-	BuildMinusButtons();
-	// The skill page content is fully native (old-client layout); the Blueprint page canvas only
-	// hosts it. Existing designer children of SkillsPage stay underneath.
-	if (SkillsPage && !SkillPageWidget)
-	{
-		SkillPageWidget = CreateWidget<UMT2SkillPageWidget>(GetOwningPlayer(), UMT2SkillPageWidget::StaticClass());
-		if (UCanvasPanelSlot* PageSlot = SkillsPage->AddChildToCanvas(SkillPageWidget))
-		{
-			PageSlot->SetPosition(PageOrigin);
-			PageSlot->SetSize(PageSize);
-		}
-	}
-
-	if (EmotionsPage && !EmotionPageWidget)
-	{
-		// The Blueprint page only has a placeholder heading, which would show through.
-		EmotionsPage->ClearChildren();
-		EmotionPageWidget = CreateWidget<UMT2EmotionPageWidget>(GetOwningPlayer(), UMT2EmotionPageWidget::StaticClass());
-		if (UCanvasPanelSlot* PageSlot = EmotionsPage->AddChildToCanvas(EmotionPageWidget))
-		{
-			PageSlot->SetPosition(PageOrigin);
-			PageSlot->SetSize(PageSize);
-		}
-	}
-
-	// Same arrangement for the quest log: native content hosted by the Blueprint's page canvas.
-	if (QuestsPage && !QuestLogWidget)
-	{
-		QuestLogWidget = CreateWidget<UMT2QuestLogWidget>(GetOwningPlayer(), UMT2QuestLogWidget::StaticClass());
-		if (UCanvasPanelSlot* PageSlot = QuestsPage->AddChildToCanvas(QuestLogWidget))
-		{
-			PageSlot->SetPosition(PageOrigin);
-			PageSlot->SetSize(PageSize);
-		}
-	}
-
+	ConstitutionMinusButton->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleConstitutionMinusClicked);
+	IntelligenceMinusButton->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleIntelligenceMinusClicked);
+	StrengthMinusButton->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleStrengthMinusClicked);
+	DexterityMinusButton->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleDexterityMinusClicked);
 	BindPlayerState();
 	BindPlayerCharacter();
 	SetActivePage(ActivePage);
@@ -215,12 +176,13 @@ void UMT2CharacterWindowWidget::RefreshStats()
 
 	const int32 ResetCount = State->GetStatResetCount();
 	const FMT2PrimaryStats Initial = MT2PlayerStatFormula::GetInitialPrimaryStats(State->GetCharacterAppearance().Race);
+	UButton* const MinusButtons[] = {ConstitutionMinusButton, IntelligenceMinusButton, StrengthMinusButton, DexterityMinusButton};
 	const TTuple<FText, bool> Minus[] = {
 		{NSLOCTEXT("MT2Character", "VitalityMinus", "Vitality Adjustment (Remaining chance: {0})"), BasePrimaryStats.Constitution > Initial.Constitution},
 		{NSLOCTEXT("MT2Character", "IntelligenceMinus", "Intelligence Adjustment (Remaining chance: {0})"), BasePrimaryStats.Intelligence > Initial.Intelligence},
 		{NSLOCTEXT("MT2Character", "StrengthMinus", "Strength Adjustment (Remaining chance: {0})"), BasePrimaryStats.Strength > Initial.Strength},
 		{NSLOCTEXT("MT2Character", "DexterityMinus", "Dexterity Adjustment (Remaining chance: {0})"), BasePrimaryStats.Dexterity > Initial.Dexterity}};
-	for (int32 Index = 0; Index < MinusButtons.Num() && Index < UE_ARRAY_COUNT(Minus); ++Index)
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Minus); ++Index)
 	{
 		MinusButtons[Index]->SetVisibility(ResetCount > 0 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		MinusButtons[Index]->SetIsEnabled(Minus[Index].Get<1>());
@@ -354,27 +316,6 @@ void UMT2CharacterWindowWidget::ReduceStat(EMT2PrimaryStat Stat)
 	{
 		State->ServerReduceStat(Stat);
 	}
-}
-
-void UMT2CharacterWindowWidget::BuildMinusButtons()
-{
-	if (!MinusButtons.IsEmpty())
-	{
-		return;
-	}
-	// Windows.dds btn_minus_{up,over,down}.sub, left of the rows the plus buttons belong to.
-	UTexture2D* Windows = FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_WindowsAtlas")));
-	for (int32 Index = 0; Index < 4; ++Index)
-	{
-		UButton* Button = FMT2UIStyle::AtlasButton(*WidgetTree, Windows, FMT2AtlasRegion(443, 135, 456, 148),
-			FMT2AtlasRegion(430, 135, 443, 148), FMT2AtlasRegion(417, 135, 430, 148));
-		FMT2UIStyle::Place(StatsPage, Button, FVector2D(5.0, 135.0 + Index * 23.0), FVector2D(13.0, 13.0));
-		MinusButtons.Add(Button);
-	}
-	MinusButtons[0]->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleConstitutionMinusClicked);
-	MinusButtons[1]->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleIntelligenceMinusClicked);
-	MinusButtons[2]->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleStrengthMinusClicked);
-	MinusButtons[3]->OnClicked.AddUniqueDynamic(this, &UMT2CharacterWindowWidget::HandleDexterityMinusClicked);
 }
 
 void UMT2CharacterWindowWidget::HandleConstitutionMinusClicked() { ReduceStat(EMT2PrimaryStat::Constitution); }

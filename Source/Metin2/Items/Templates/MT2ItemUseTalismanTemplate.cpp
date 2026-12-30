@@ -19,6 +19,7 @@
 #include "Player/MT2PlayerController.h"
 #include "Player/MT2PlayerState.h"
 #include "Quests/MT2QuestTableAsset.h"
+#include "Storage/MT2StorageComponent.h"
 #include "World/MT2MapPresentationActor.h"
 #include "World/MT2PlayerTravel.h"
 
@@ -76,6 +77,7 @@ EMT2ItemUseExecution UMT2ItemUseTalismanTemplate::ExecuteUse(
 	{
 		return EMT2ItemUseExecution::Rejected;
 	}
+	if (Character.GetStorageComponent()->RefuseTravel()) { return EMT2ItemUseExecution::Rejected; }
 	const float NeededHealth = Health->GetMaxHealth() * HealthCostPercent / 100.0f;
 	if (Health->GetHealth() < NeededHealth)
 	{

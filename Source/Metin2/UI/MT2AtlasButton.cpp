@@ -66,8 +66,8 @@ FSlateBrush UMT2AtlasButton::MakeStateBrush(const FSlateBrush& SourceBrush, cons
 		Result.DrawAs = ESlateBrushDrawType::Image;
 		Result.TintColor = FLinearColor::White;
 	}
-	const float TextureWidth = FMath::Max(1, AtlasTexture->GetSizeX());
-	const float TextureHeight = FMath::Max(1, AtlasTexture->GetSizeY());
+	const float TextureWidth = FMath::Max(1, AtlasTexture->GetImportedSize().X);
+	const float TextureHeight = FMath::Max(1, AtlasTexture->GetImportedSize().Y);
 	Result.SetUVRegion(FBox2f(
 		FVector2f(Region.X / TextureWidth, Region.Y / TextureHeight),
 		FVector2f((Region.X + Region.Width) / TextureWidth, (Region.Y + Region.Height) / TextureHeight)));

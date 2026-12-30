@@ -9,9 +9,9 @@
 
 #include "Items/MT2ItemTemplate.h"
 #include "Config/MT2GameplaySettings.h"
+#include "Config/MT2PathSettings.h"
 #include "Items/MT2ItemUtils.h"
 #include "UI/MT2ItemTooltipWidget.h"
-#include "UI/MT2ItemTooltipWidgets.h"
 #include "Skills/MT2SkillSet.h"
 
 int32 UMT2ItemTemplate::GetMaxStackSize() const
@@ -78,11 +78,5 @@ TSubclassOf<UMT2ItemTooltipWidget> UMT2ItemTemplate::ResolveTooltipClass() const
 	{
 		return TooltipWidgetOverride;
 	}
-	return GetDefaultTooltipClass();
-}
-
-TSubclassOf<UMT2ItemTooltipWidget> UMT2ItemTemplate::GetDefaultTooltipClass() const
-{
-	// Base/material/quest/etc.: name + description + any bonuses.
-	return UMT2ItemTooltipWidget::StaticClass();
+	return LoadClass<UMT2ItemTooltipWidget>(nullptr, UMT2PathSettings::Path(TEXT("UI_MT2ItemTooltip")));
 }

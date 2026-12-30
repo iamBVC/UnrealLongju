@@ -86,9 +86,12 @@ private:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> CountText;
 
-	void EnsureSkillSlot();
+	// Shown instead of IconImage while a skill is bound. Display-only: this widget keeps owning the clicks (use, carry, clear).
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMT2SkillSlotWidget> QuickSkillSlot;
 
-	UPROPERTY(Transient) TObjectPtr<UMT2SkillSlotWidget> SkillSlot;
-	UPROPERTY(Transient) TObjectPtr<UMT2SlotEffectWidget> ItemActiveEffect;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UMT2SlotEffectWidget> ActiveItemEffect;
+
 	int32 SkillBindingVnum = 0;
 };

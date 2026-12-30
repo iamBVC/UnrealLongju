@@ -9,36 +9,16 @@
 
 #include "UI/MT2SkillTooltipWidget.h"
 
-#include "Components/Spacer.h"
-
-#include "Blueprint/WidgetTree.h"
-#include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
-#include "Components/VerticalBoxSlot.h"
 #include "Characters/MT2PlayerCharacter.h"
 #include "Player/MT2PlayerState.h"
 #include "Skills/MT2SkillComponent.h"
 #include "Skills/MT2SkillDefinition.h"
 #include "Skills/MT2SkillFormula.h"
 #include "Skills/MT2SkillTypes.h"
-#include "UI/MT2UIStyle.h"
 
 namespace
 {
-	FLinearColor Shade(float Red, float Green, float Blue)
-	{
-		return FLinearColor::FromSRGBColor(FLinearColor(Red, Green, Blue).ToFColor(false));
-	}
-
-	// Colours of uitooltip.py.
-	const FLinearColor TitleColor = Shade(0.9490f, 0.9058f, 0.7568f);
-	const FLinearColor BodyColor = Shade(0.7607f, 0.7607f, 0.7607f);
-	const FLinearColor StatColor = BodyColor;
-	const FLinearColor NegativeColor = Shade(0.9f, 0.4745f, 0.4627f);
-	const FLinearColor NextLevelColor = NegativeColor;
-	const FLinearColor RequirementColor = FLinearColor::FromSRGBColor(FColor(0x8E, 0xC2, 0x92));
-	constexpr float TooltipWidth = 200.0f;
-
 	// uitooltip.py AFFECT_NAME_DICT: the POINT_ON name -> the label the old tooltip prints.
 	// "HP" is the attack line - negative HP polys are damage, positive ones are a heal.
 	const TCHAR* GetAffectLabel(const FString& PointOnName, bool bHeal)
@@ -62,38 +42,9 @@ namespace
 	}
 }
 
-TSharedRef<SWidget> UMT2SkillTooltipWidget::RebuildWidget()
-{
-	if (WidgetTree && !WidgetTree->RootWidget)
-	{
-		LinesBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("TooltipLines"));
-		WidgetTree->RootWidget = FMT2UIStyle::TooltipBoard(*WidgetTree, LinesBox, TooltipWidth);
-	}
-	return Super::RebuildWidget();
-}
-
-void UMT2SkillTooltipWidget::AddLine(const FString& Text, const FLinearColor& Color, int32 Pixels)
-{
-	UTextBlock* Line = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	Line->SetText(FText::FromString(Text));
-	Line->SetFont(FMT2UIStyle::Font(Pixels));
-	Line->SetColorAndOpacity(FSlateColor(Color));
-	Line->SetWrapTextAt(TooltipWidth - 16.0f);
-	FMT2UIStyle::AddTooltipLine(LinesBox, Line);
-}
-
-void UMT2SkillTooltipWidget::AddSpace()
-{
-	USpacer* Spacer = WidgetTree->ConstructWidget<USpacer>();
-	Spacer->SetSize(FVector2D(1.0f, 5.0f));
-	LinesBox->AddChildToVerticalBox(Spacer);
-}
-
 void UMT2SkillTooltipWidget::SetSkill(const UMT2SkillDefinition* Definition, int32 SkillLevel)
 {
-	// Ensure the tree exists even before the widget was ever displayed.
-	TakeWidget();
-	if (!LinesBox || !Definition)
+	if (!Definition)
 	{
 		return;
 	}
@@ -122,7 +73,7 @@ void UMT2SkillTooltipWidget::SetSkill(const UMT2SkillDefinition* Definition, int
 		AddLine(bMaxed
 			? FString::Printf(TEXT("Current Level: %d (Master)"), SkillLevel)
 			: FString::Printf(TEXT("Current Level: %d"), SkillLevel), BodyColor);
-		AppendLevelBlock(Definition, SkillLevel, StatColor);
+		AppendLevelBlock(Definition, SkillLevel, BodyColor);
 	}
 
 	// Next level, greyed - the old tooltip always previews what one more point buys.

@@ -21,7 +21,6 @@
 #include "Skills/MT2SkillTypes.h"
 #include "UI/MT2SkillSlotWidget.h"
 #include "UI/MT2SlotEffectWidget.h"
-#include "UI/MT2WidgetUtils.h"
 
 void UMT2QuickSlotWidget::InitializeQuickSlot(int32 InSlotIndex, const FText& InHotkeyLabel, UTexture2D* InSlotTexture)
 {
@@ -59,46 +58,21 @@ void UMT2QuickSlotWidget::SetIcon(UTexture2D* InIcon)
 	}
 }
 
-void UMT2QuickSlotWidget::EnsureSkillSlot()
-{
-	if (SkillSlot || !IconImage || !WidgetTree)
-	{
-		return;
-	}
-	SkillSlot = WidgetTree->ConstructWidget<UMT2SkillSlotWidget>(
-		UMT2SkillSlotWidget::StaticClass(), TEXT("QuickSkillSlot"));
-	// Display-only: this widget keeps owning the clicks (use, carry, clear), the cell only draws
-	// and raises its tooltip.
-	SkillSlot->SetDisplayOnly(true);
-	if (!MT2WidgetUtils::PlaceOver(IconImage, SkillSlot))
-	{
-		SkillSlot = nullptr;
-	}
-}
-
 void UMT2QuickSlotWidget::SetSkillBinding(const UMT2SkillDefinition* Definition, int32 SkillLevel)
 {
 	SkillBindingVnum = Definition ? Definition->Vnum : 0;
 	if (!Definition)
 	{
-		if (SkillSlot)
-		{
-			SkillSlot->SetEmpty();
-			SkillSlot->SetVisibility(ESlateVisibility::Collapsed);
-		}
+		QuickSkillSlot->SetEmpty();
+		QuickSkillSlot->SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
 
-	EnsureSkillSlot();
-	if (!SkillSlot)
-	{
-		return;
-	}
 	// The bar shows the grade the skill actually reached, i.e. the same lit cell as the skill window.
 	const int32 Grade = FMath::Min(static_cast<int32>(MT2SkillMastery::FromLevel(SkillLevel)), 2);
-	SkillSlot->SetSkill(Definition, Grade);
-	SkillSlot->SetLevel(SkillLevel, true);
-	SkillSlot->SetVisibility(ESlateVisibility::Visible);
+	QuickSkillSlot->SetSkill(Definition, Grade);
+	QuickSkillSlot->SetLevel(SkillLevel, true);
+	QuickSkillSlot->SetVisibility(ESlateVisibility::Visible);
 	// The cell draws the icon now; the Blueprint's plain image would double it up.
 	if (IconImage)
 	{
@@ -135,19 +109,7 @@ void UMT2QuickSlotWidget::SetStackCount(int32 InCount)
 
 void UMT2QuickSlotWidget::SetItemActive(bool bActive)
 {
-	if (!ItemActiveEffect && IconImage && WidgetTree)
-	{
-		ItemActiveEffect = WidgetTree->ConstructWidget<UMT2SlotEffectWidget>(
-			UMT2SlotEffectWidget::StaticClass(), TEXT("ActiveItemEffect"));
-		if (!MT2WidgetUtils::PlaceOver(IconImage, ItemActiveEffect))
-		{
-			ItemActiveEffect = nullptr;
-		}
-	}
-	if (ItemActiveEffect)
-	{
-		ItemActiveEffect->SetEffectVisible(bActive);
-	}
+	ActiveItemEffect->SetEffectVisible(bActive);
 }
 
 FReply UMT2QuickSlotWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)

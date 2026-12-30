@@ -11,6 +11,7 @@
 #include "Items/DragonSoul/MT2DragonSoulComponent.h"
 #include "UI/MT2DragonSoulRefineWidget.h"
 #include "UI/MT2DragonSoulWidget.h"
+#include "UI/MT2WidgetUtils.h"
 #include "Items/Templates/MT2ItemArmorTemplate.h"
 #include "Items/Templates/MT2ItemBonusConsumableTemplate.h"
 #include "Items/Templates/MT2ItemCostumeTemplate.h"
@@ -101,6 +102,7 @@
 #include "Npcs/MT2Npc.h"
 #include "Npcs/MT2NpcInteractionComponent.h"
 #include "Npcs/MT2NpcShopComponent.h"
+#include "Storage/MT2StorageComponent.h"
 #include "Trade/MT2PrivateShopComponent.h"
 #include "UI/MT2ShopWidget.h"
 #include "Player/MT2PlayerController.h"
@@ -191,6 +193,7 @@ AMT2PlayerCharacter::AMT2PlayerCharacter()
 	MiningComponent = CreateDefaultSubobject<UMT2MiningComponent>(TEXT("MiningComponent"));
 	EmotionComponent = CreateDefaultSubobject<UMT2EmotionComponent>(TEXT("EmotionComponent"));
 	PrivateShop = CreateDefaultSubobject<UMT2PrivateShopComponent>(TEXT("PrivateShop"));
+	Storage = CreateDefaultSubobject<UMT2StorageComponent>(TEXT("Storage"));
 	PrimaryStatsComponent = CreateDefaultSubobject<UMT2PrimaryStatsComponent>(TEXT("PrimaryStatsComponent"));
 	MountComponent = CreateDefaultSubobject<UMT2MountComponent>(TEXT("MountComponent"));
 	DragonSoulComponent = CreateDefaultSubobject<UMT2DragonSoulComponent>(TEXT("DragonSoulComponent"));
@@ -1340,6 +1343,7 @@ void AMT2PlayerCharacter::HandleDeath()
 	{
 		PrivateShop->CloseShop();
 		PrivateShop->Leave();
+		Storage->Close();
 	}
 	if (HasAuthority() && MountComponent && !MountComponent->Dismount())
 	{
@@ -2211,9 +2215,8 @@ void AMT2PlayerCharacter::OpenRefinementDialogLocal(
 	}
 	if (!RefinementDialogWidget)
 	{
-		RefinementDialogWidget = CreateWidget<UMT2RefinementDialogWidget>(
-			GetController<APlayerController>(),
-			UMT2RefinementDialogWidget::StaticClass());
+		RefinementDialogWidget = MT2WidgetUtils::CreateFromBlueprint<UMT2RefinementDialogWidget>(
+			GetController<APlayerController>(), TEXT("UI_MT2RefinementDialog"));
 		if (RefinementDialogWidget)
 		{
 			RefinementDialogWidget->AddToViewport(120);
@@ -2279,7 +2282,8 @@ void AMT2PlayerCharacter::ClientOpenNpcShop_Implementation(AMT2Npc* Npc)
 	}
 	if (!ShopWidget)
 	{
-		ShopWidget = CreateWidget<UMT2ShopWidget>(GetWorld(), UMT2ShopWidget::StaticClass());
+		ShopWidget = MT2WidgetUtils::CreateFromBlueprint<UMT2ShopWidget>(
+			GetController<APlayerController>(), TEXT("UI_MT2Shop"));
 		if (ShopWidget)
 		{
 			ShopWidget->AddToViewport(60);
@@ -3249,7 +3253,7 @@ UMT2DragonSoulWidget* AMT2PlayerCharacter::GetOrCreateDragonSoulWidget()
 {
 	if (!DragonSoulWidget && IsLocallyControlled())
 	{
-		DragonSoulWidget = CreateWidget<UMT2DragonSoulWidget>(GetController<APlayerController>(), UMT2DragonSoulWidget::StaticClass());
+		DragonSoulWidget = MT2WidgetUtils::CreateFromBlueprint<UMT2DragonSoulWidget>(GetController<APlayerController>(), TEXT("UI_MT2DragonSoul"));
 		if (DragonSoulWidget) { DragonSoulWidget->AddToViewport(60); }
 	}
 	return DragonSoulWidget;
@@ -3269,8 +3273,8 @@ void AMT2PlayerCharacter::OpenDragonSoulRefinement(AActor* Npc)
 	if (!Npc || !IsLocallyControlled()) { return; }
 	if (!DragonSoulRefineWidget)
 	{
-		DragonSoulRefineWidget = CreateWidget<UMT2DragonSoulRefineWidget>(
-			GetController<APlayerController>(), UMT2DragonSoulRefineWidget::StaticClass());
+		DragonSoulRefineWidget = MT2WidgetUtils::CreateFromBlueprint<UMT2DragonSoulRefineWidget>(
+			GetController<APlayerController>(), TEXT("UI_MT2DragonSoulRefine"));
 		if (DragonSoulRefineWidget) { DragonSoulRefineWidget->AddToViewport(61); }
 	}
 	UMT2DragonSoulWidget* Bag = GetOrCreateDragonSoulWidget();

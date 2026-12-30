@@ -35,11 +35,10 @@ a **description** line. Weight and price are NOT in the base game tooltip - pric
 shop context, which is our addition (green if affordable, red if not).
 
 ## UE recreation
-- One `UMT2ItemTooltipWidget` subclass per item family (weapon/armor/accessory/use/default).
-- The template picks its class: `UMT2ItemTemplate::GetDefaultTooltipClass()` (virtual, overridden
-  per template subclass) with an optional `TooltipWidgetClassOverride` soft-class UPROPERTY so a
-  designer can point a template at a bespoke Blueprint tooltip.
-- The tooltip resolver instantiates that class and calls `BuildTooltip(Template, Count, Viewer)`.
+- One Blueprint, `MT2ItemTooltip` (class `UMT2ItemTooltipWidget`), for every item. The C++ class writes the lines of each
+  item family; the board, the look of a line and the colours belong to the Blueprint.
+- `UMT2ItemTemplate::TooltipWidgetOverride` can give one template a Blueprint of its own.
+- `UMT2ItemTooltipWidget::Create` instantiates the class and fills it.
 - Weapon damage math reuses `UMT2ItemWeaponTemplate::GetPhysical/MagicDamageMin/Max`; defense uses
   Values[1] + Values[5]*2; applies use the shared APPLY-ordinal names; limits colored vs the
   viewer's level.

@@ -47,7 +47,7 @@ Use `Saved/MT2QuestConversionReport.txt` from an import of the intended dataset 
 ## Remaining priorities
 
 1. Complete quest scoping, resumable expression/result-list propagation, function values, table-field assignment and unresolved triggers/gates.
-2. Implement authoritative dungeon/instance, cube, safebox/mall, pet, guild-war/building, and remaining non-horse backends.
+2. Implement authoritative dungeon/instance, cube, item shop storeroom, pet, guild-war/building, and remaining non-horse backends.
 3. Audit accepted quest bindings and complete end-to-end quest playthroughs.
 4. Validate AI routes, authored spawn/warp destinations, water materials, animation and editor streaming with the intended content.
 5. Measure multiplayer CPU/bandwidth and test latency, packet loss, travel, reconnect and cooked client/server builds. A 200-player map is a capacity target, not an established result.

@@ -14,6 +14,9 @@
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/Widget.h"
+#if WITH_EDITOR
+#include "Editor/WidgetCompilerLog.h"
+#endif
 
 bool MT2WidgetUtils::PlaceOver(UWidget* ReferenceWidget, UWidget* OverlayWidget, int32 ZOrder)
 {
@@ -44,3 +47,23 @@ bool MT2WidgetUtils::PlaceOver(UWidget* ReferenceWidget, UWidget* OverlayWidget,
 	}
 	return false;
 }
+
+FName MT2WidgetUtils::GetNumberedName(const TCHAR* Prefix, int32 Index)
+{
+	return FName(*FString::Printf(TEXT("%s%02d"), Prefix, Index));
+}
+
+#if WITH_EDITOR
+void MT2WidgetUtils::ValidateNumbered(const UWidgetTree& Tree, const UClass* Class, const TCHAR* Prefix, int32 Count, IWidgetCompilerLog& CompileLog)
+{
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		const UWidget* Widget = Tree.FindWidget(GetNumberedName(Prefix, Index));
+		if (!Widget || !Widget->IsA(Class))
+		{
+			CompileLog.Error(FText::Format(NSLOCTEXT("MT2UI", "MissingNumberedWidget", "The widget needs a {0} called {1}."),
+				Class->GetDisplayNameText(), FText::FromName(GetNumberedName(Prefix, Index))));
+		}
+	}
+}
+#endif

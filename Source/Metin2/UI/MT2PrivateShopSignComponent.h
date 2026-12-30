@@ -17,7 +17,7 @@
 class UTextBlock;
 
 // The board with the name of a private shop. A click on it visits the shop.
-UCLASS()
+UCLASS(Abstract)
 class METIN2_API UMT2PrivateShopSignWidget : public UMT2UserWidget
 {
 	GENERATED_BODY()
@@ -27,12 +27,11 @@ public:
 	TWeakObjectPtr<AActor> Shopkeeper;
 
 protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeOnInitialized() override;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 private:
-	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> SignText;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> SignText;
 };
 
 // Local decoration of a player whose shop is open; created by UMT2PrivateShopComponent.

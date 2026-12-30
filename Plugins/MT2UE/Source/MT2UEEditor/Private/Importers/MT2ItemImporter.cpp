@@ -448,6 +448,7 @@ namespace
 		Unique.bLovebirdFeather = Empty->bLovebirdFeather;
 		Unique.bAllowsEmotions = Empty->bAllowsEmotions;
 		Unique.bUnderstandsEveryLanguage = Empty->bUnderstandsEveryLanguage;
+		Unique.bEnlargesStorage = Empty->bEnlargesStorage;
 		const auto SetMarriageBonus = [&Unique](EMT2MarriageBonus Bonus, TArray<int32> ByGrade)
 		{
 			Unique.MarriageBonus = Bonus;
@@ -459,6 +460,7 @@ namespace
 		case 10002: Unique.ItemDropPercent = 100; break;
 		case 10009: Unique.bImprovesFishing = true; break;
 		case 10010: Unique.PartyExperiencePercent = 30; break;
+		case 10021: Unique.bEnlargesStorage = true; break;
 		case 10024: Unique.YangPercent = 100; break;
 		case 10025: Unique.bUnderstandsEveryLanguage = true; break;
 		default: break;

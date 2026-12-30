@@ -41,6 +41,8 @@ private:
 	void RefreshVisuals();
 
 	UPROPERTY(EditAnywhere, Category = "Title Bar") FText Title = FText::FromString(TEXT("Window"));
+	// Moves the title down.
+	UPROPERTY(EditAnywhere, Category = "Title Bar") float TextOffset = 0.0f;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UImage> TitleLeft;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UImage> TitleCenter;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UImage> TitleRight;

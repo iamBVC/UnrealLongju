@@ -12,8 +12,6 @@
 #include "Items/MT2ItemTemplate.h"
 #include "Config/MT2GameplaySettings.h"
 #include "Items/MT2ItemUtils.h"
-#include "UI/MT2ItemTooltipWidget.h"
-#include "UI/MT2ItemTooltipWidgets.h"
 #include "Skills/MT2SkillSet.h"
 
 void UMT2ItemArmorTemplate::InitializeDefaultFamilyState(FMT2ItemInstanceData& Data) const
@@ -27,9 +25,4 @@ void UMT2ItemArmorTemplate::CaptureDefaultFamilyState(const FMT2ItemInstanceData
 	Super::CaptureDefaultFamilyState(Data);
 	DefaultMetinSockets = Data.GetMetinSockets();
 	DefaultAccessorySockets = Data.GetAccessorySockets();
-}
-
-TSubclassOf<UMT2ItemTooltipWidget> UMT2ItemArmorTemplate::GetDefaultTooltipClass() const
-{
-	return UMT2ArmorTooltipWidget::StaticClass();
 }

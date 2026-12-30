@@ -21,7 +21,6 @@ public:
 	virtual void CaptureDefaultFamilyState(const FMT2ItemInstanceData& Data) override;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|Sockets")
 	TArray<FMT2MetinSocket> DefaultSockets;
-	virtual TSubclassOf<UMT2ItemTooltipWidget> GetDefaultTooltipClass() const override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")
 	EMT2WeaponSubType WeaponSubType = EMT2WeaponSubType::Sword;

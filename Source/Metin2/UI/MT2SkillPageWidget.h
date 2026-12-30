@@ -14,19 +14,16 @@
 #include "UI/MT2UserWidget.h"
 #include "MT2SkillPageWidget.generated.h"
 
-class UButton;
-class UCanvasPanel;
-class UMT2AtlasImage;
+class UMT2AtlasButton;
 class UMT2SkillComponent;
 class UMT2SkillSlotWidget;
 class UTextBlock;
 class AMT2PlayerState;
 
-// The character window's skill page, recreating uiscript/characterwindow.py Skill_Page 1:1:
-// active-skills title bar (group name + points), the skill board with 8 active skills x 3
-// mastery-grade cells at the old coordinates (or the horse skills on the riding tab), and the 6x2 support grid below. Content is built
-// in native code; the Blueprint only provides the page canvas this widget is injected into.
-UCLASS()
+// The character window's skill page (uiscript/characterwindow.py Skill_Page): the skill groups and points, 8 active
+// skills x 3 mastery grades (or the horse skills on the riding tab), and the support skills below. The cells are called
+// ActiveSlot00 to ActiveSlot23, skill by skill, and SupportSlot00 to SupportSlot11.
+UCLASS(Abstract)
 class METIN2_API UMT2SkillPageWidget : public UMT2UserWidget
 {
 	GENERATED_BODY()
@@ -35,7 +32,10 @@ public:
 	void RefreshSkills();
 
 protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeOnInitialized() override;
+#if WITH_EDITOR
+	virtual void ValidateCompiledWidgetTree(const UWidgetTree& BlueprintWidgetTree, class IWidgetCompilerLog& CompileLog) const override;
+#endif
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
@@ -58,15 +58,13 @@ private:
 	// The two bar buttons choose the skill group first, then switch between its skills and the riding page.
 	void HandleBarButton(EMT2SkillGroup Group, bool bInHorsePage);
 	void SelectPage(bool bInHorsePage);
-	void SetGroupButtonDown(UButton* Button, bool bDown) const;
 
-	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> PageCanvas;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> GroupNameText;
-	UPROPERTY(Transient) TObjectPtr<UButton> GroupButton1;
-	UPROPERTY(Transient) TObjectPtr<UButton> GroupButton2;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> GroupButton1Text;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> GroupButton2Text;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> ActivePointsText;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> GroupNameText;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UMT2AtlasButton> GroupButton1;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UMT2AtlasButton> GroupButton2;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> GroupButton1Text;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> GroupButton2Text;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> ActivePointsText;
 
 	// [skill 0..7][grade 0..2] - the 24 active cells of the old board.
 	UPROPERTY(Transient) TArray<TObjectPtr<UMT2SkillSlotWidget>> ActiveSlots;

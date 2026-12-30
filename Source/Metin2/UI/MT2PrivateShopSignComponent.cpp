@@ -9,26 +9,19 @@
 
 #include "UI/MT2PrivateShopSignComponent.h"
 
-#include "Blueprint/WidgetTree.h"
 #include "Characters/MT2PlayerCharacter.h"
 #include "Components/TextBlock.h"
 #include "InputCoreTypes.h"
-#include "UI/MT2UIStyle.h"
+#include "UI/MT2WidgetUtils.h"
 
-TSharedRef<SWidget> UMT2PrivateShopSignWidget::RebuildWidget()
+void UMT2PrivateShopSignWidget::NativeOnInitialized()
 {
-	if (WidgetTree && !WidgetTree->RootWidget)
-	{
-		SignText = FMT2UIStyle::Label(*WidgetTree, FText::GetEmpty());
-		WidgetTree->RootWidget = FMT2UIStyle::ThinBoard(*WidgetTree, SignText, FMargin(10.0f, 3.0f));
-		SetVisibility(ESlateVisibility::Visible);
-	}
-	return Super::RebuildWidget();
+	Super::NativeOnInitialized();
+	SetVisibility(ESlateVisibility::Visible);
 }
 
 void UMT2PrivateShopSignWidget::SetSign(const FString& Sign)
 {
-	TakeWidget();
 	SignText->SetText(FText::FromString(Sign));
 }
 
@@ -62,7 +55,7 @@ void UMT2PrivateShopSignComponent::SetSign(const FString& Sign)
 	auto* Board = Cast<UMT2PrivateShopSignWidget>(GetWidget());
 	if (!Board)
 	{
-		Board = CreateWidget<UMT2PrivateShopSignWidget>(Controller, UMT2PrivateShopSignWidget::StaticClass());
+		Board = MT2WidgetUtils::CreateFromBlueprint<UMT2PrivateShopSignWidget>(Controller, TEXT("UI_MT2PrivateShopSign"));
 		if (!Board) { return; }
 		Board->Shopkeeper = GetOwner();
 		SetWidget(Board);

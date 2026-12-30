@@ -28,10 +28,8 @@
 
 namespace
 {
-	constexpr int32 InputColumns = 5;
 	// Strength recipe: the bean comes first.
 	constexpr int32 BeanCell = 0;
-	const FLinearColor MissingTint(1.0f, 1.0f, 1.0f, 0.35f);
 
 	const FMT2DragonSoulStrengthRules* FindBeanRules(const UMT2ItemTemplate* Item)
 	{
@@ -48,35 +46,18 @@ namespace
 	}
 }
 
-UMT2DragonSoulRefineWidget::UMT2DragonSoulRefineWidget(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
+int32 UMT2DragonSoulRefineWidget::GetSlotCount() const
 {
-	Title = LOCTEXT("Title", "Refinement Window");
-	BackgroundArt = TEXT("dragon_soul_refine_bg");
-	StartPosition = FVector2D(-190.0, 0.0);
-	TitlePosition = FVector2D(5.0, 7.0);
-	TitleWidth = 275.0f;
-	TitleTextOffset = 1.0f;
+	return UMT2DragonSoulComponent::RefineSlotCount + 1;
 }
 
-void UMT2DragonSoulRefineWidget::BuildContent()
+void UMT2DragonSoulRefineWidget::NativeOnInitialized()
 {
-	for (int32 Cell = 0; Cell < UMT2DragonSoulComponent::RefineSlotCount; ++Cell)
-	{
-		AddCell(FVector2D(15.0 + Cell % InputColumns * CellSize, 39.0 + Cell / InputColumns * CellSize));
-	}
-	AddCell(FVector2D(207.0, 39.0)); // The original shows up to 2x3 results, but there is never more than one.
-
-	const FText Names[] = {LOCTEXT("Class", "Class"), LOCTEXT("Clarity", "Clarity grade"), LOCTEXT("Level", "Level")};
-	const double Positions[] = {36.0, 118.0, 198.0};
-	for (int32 Index = 0; Index < 3; ++Index)
-	{
-		KindButtons.Add(AddButton(TEXT("button_01"), TEXT("button_02"), TEXT("button_03"), FVector2D(Positions[Index], 148.0), Names[Index]));
-	}
-	KindButtons[0]->OnClicked.AddUniqueDynamic(this, &UMT2DragonSoulRefineWidget::HandleGrade);
-	KindButtons[1]->OnClicked.AddUniqueDynamic(this, &UMT2DragonSoulRefineWidget::HandleStep);
-	KindButtons[2]->OnClicked.AddUniqueDynamic(this, &UMT2DragonSoulRefineWidget::HandleStrength);
-	FeeText = AddLabel(FVector2D(102.0, 181.0), FVector2D(150.0, 16.0), ETextJustify::Right);
-	RefineButton = AddButton(TEXT("l_button01"), TEXT("l_button02"), TEXT("l_button03"), FVector2D(188.0, 200.0), LOCTEXT("Refine", "Refine"));
+	Super::NativeOnInitialized();
+	KindButtons = {ClassButton, ClarityButton, LevelButton};
+	ClassButton->OnClicked.AddUniqueDynamic(this, &UMT2DragonSoulRefineWidget::HandleGrade);
+	ClarityButton->OnClicked.AddUniqueDynamic(this, &UMT2DragonSoulRefineWidget::HandleStep);
+	LevelButton->OnClicked.AddUniqueDynamic(this, &UMT2DragonSoulRefineWidget::HandleStrength);
 	RefineButton->OnClicked.AddUniqueDynamic(this, &UMT2DragonSoulRefineWidget::HandleRefine);
 }
 
@@ -218,7 +199,7 @@ void UMT2DragonSoulRefineWidget::Refresh()
 			SetCell(Cell, UMT2DragonSoulWidget::LoadStoneIcon(this, Stone.Vnum), UMT2DragonSoulWidget::MakeStoneTooltip(*this, Stone));
 		}
 		else if (Index < Required) { SetCell(Cell, First ? UMT2DragonSoulWidget::LoadStoneIcon(this, First->Vnum) : nullptr, nullptr, MissingTint); }
-		else { SetCell(Cell, LoadArt(TEXT("cap"))); }
+		else { SetCell(Cell, LockedSlotIcon); }
 	}
 	// The stone can arrive after the message that announces it.
 	const FMT2ItemSlot Result = BoundStones->GetStone(ResultSlot);
@@ -227,12 +208,7 @@ void UMT2DragonSoulRefineWidget::Refresh()
 
 	FeeText->SetText(FText::Format(LOCTEXT("Fee", "{0} Yang"), FText::AsNumber(Fee)));
 	RefineButton->SetIsEnabled(First && Stones.Num() == Required && (!bStrength || Bean));
-	for (int32 Index = 0; Index < KindButtons.Num(); ++Index)
-	{
-		const bool bSelected = Index == static_cast<int32>(Kind);
-		SetButtonArt(KindButtons[Index], bSelected ? TEXT("button_03") : TEXT("button_01"),
-			bSelected ? TEXT("button_03") : TEXT("button_02"), TEXT("button_03"));
-	}
+	for (int32 Index = 0; Index < KindButtons.Num(); ++Index) { HoldButton(KindButtons[Index], Index == static_cast<int32>(Kind)); }
 }
 
 void UMT2DragonSoulRefineWidget::HandleRefine()

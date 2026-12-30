@@ -79,12 +79,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Item|Flags")
 	bool HasItemFlag(UPARAM(meta=(Bitmask,BitmaskEnum="/Script/Metin2.EMT2ItemFlag")) int32 ItemFlag) const { return (Flags & ItemFlag) != 0; }
 
-	// The tooltip widget class used when this item is hovered. Uses the designer override if set,
-	// otherwise the native per-type default. Subclasses return their family's default class.
+	// The tooltip Blueprint used when this item is hovered: TooltipWidgetOverride if set, otherwise MT2ItemTooltip.
 	TSubclassOf<UMT2ItemTooltipWidget> ResolveTooltipClass() const;
-
-	// Native default tooltip class for this item family; overridden per template subclass.
-	virtual TSubclassOf<UMT2ItemTooltipWidget> GetDefaultTooltipClass() const;
 
 	static constexpr int32 StackableFlag = 1 << 2;
 
@@ -183,7 +179,7 @@ public:
 	UPROPERTY() bool bTypedFamilyDefaults = false;
 
 	// Optional designer override: point a template at a bespoke tooltip Blueprint. Empty = the
-	// native per-type default from GetDefaultTooltipClass().
+	// common one, MT2ItemTooltip.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
 	TSubclassOf<UMT2ItemTooltipWidget> TooltipWidgetOverride;
 

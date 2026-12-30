@@ -24,7 +24,6 @@ public:
 	TArray<FMT2MetinSocket> DefaultMetinSockets;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Armor|Accessory Sockets")
 	FMT2AccessorySocketState DefaultAccessorySockets;
-	virtual TSubclassOf<UMT2ItemTooltipWidget> GetDefaultTooltipClass() const override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Armor")
 	EMT2ArmorSubType ArmorSubType = EMT2ArmorSubType::Body;

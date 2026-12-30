@@ -9,52 +9,45 @@
 
 #include "UI/MT2ItemTooltipWidget.h"
 #include "Items/DragonSoul/MT2DragonSoulTypes.h"
-#include "Items/Templates/MT2ItemDragonSoulTemplate.h"
-#include "Items/Templates/MT2ItemUseTimeChargePercentTemplate.h"
-#include "EngineUtils.h"
-#include "Items/Templates/MT2ItemUseTalismanTemplate.h"
-#include "Items/Templates/MT2ItemUniqueSpecialRideTemplate.h"
-#include "Items/Use/MT2MountItemTemplate.h"
-#include "Quests/MT2QuestTableAsset.h"
-#include "World/MT2MapPresentationActor.h"
-#include "Items/Templates/MT2ItemArmorTemplate.h"
-#include "Items/Templates/MT2ItemAutoRecoveryTemplate.h"
-#include "Items/Templates/MT2ItemBlendTemplate.h"
-#include "Items/Templates/MT2ItemEquipmentTemplate.h"
-#include "Items/Templates/MT2ItemMetinStoneTemplate.h"
-#include "Items/Templates/MT2ItemSkillBookTemplate.h"
-#include "Items/Templates/MT2ItemUseTemplate.h"
 
+#include "Characters/MT2PlayerCharacter.h"
+#include "Components/VerticalBox.h"
+#include "Engine/Texture2D.h"
+#include "EngineUtils.h"
 #include "Items/MT2AccessorySocketRules.h"
 #include "Items/MT2InventoryComponent.h"
-#include "Items/MT2ItemUtils.h"
-#include "Characters/MT2PlayerCharacter.h"
-#include "Config/MT2PathSettings.h"
-#include "UI/MT2AtlasImage.h"
-
-#include "Blueprint/WidgetTree.h"
-#include "Components/Border.h"
-#include "Components/HorizontalBox.h"
-#include "Components/HorizontalBoxSlot.h"
-#include "Components/Image.h"
-#include "Components/Overlay.h"
-#include "Components/OverlaySlot.h"
-#include "Components/SizeBox.h"
-#include "Components/Spacer.h"
-#include "Components/TextBlock.h"
-#include "Components/VerticalBox.h"
-#include "Components/VerticalBoxSlot.h"
-#include "Engine/Texture2D.h"
-#include "Items/MT2ItemTemplate.h"
 #include "Items/MT2ItemBonusSettings.h"
 #include "Items/MT2ItemBonusUtils.h"
+#include "Items/MT2ItemTemplate.h"
+#include "Items/MT2ItemUtils.h"
+#include "Items/Templates/MT2ItemArmorTemplate.h"
+#include "Items/Templates/MT2ItemAutoRecoveryTemplate.h"
+#include "Items/Templates/MT2ItemBeltTemplate.h"
+#include "Items/Templates/MT2ItemBlendTemplate.h"
+#include "Items/Templates/MT2ItemDragonSoulTemplate.h"
+#include "Items/Templates/MT2ItemEquipmentTemplate.h"
+#include "Items/Templates/MT2ItemMetinStoneTemplate.h"
+#include "Items/Templates/MT2ItemRecoveryTemplate.h"
+#include "Items/Templates/MT2ItemRingTemplate.h"
+#include "Items/Templates/MT2ItemSkillBookTemplate.h"
+#include "Items/Templates/MT2ItemUniqueSpecialRideTemplate.h"
+#include "Items/Templates/MT2ItemUseAbilityUpTemplate.h"
+#include "Items/Templates/MT2ItemUseAffectTemplate.h"
+#include "Items/Templates/MT2ItemUsePotionContinueTemplate.h"
+#include "Items/Templates/MT2ItemUsePotionNoDelayTemplate.h"
+#include "Items/Templates/MT2ItemUseTalismanTemplate.h"
+#include "Items/Templates/MT2ItemUseTemplate.h"
+#include "Items/Templates/MT2ItemUseTimeChargePercentTemplate.h"
+#include "Items/Templates/MT2ItemWeaponTemplate.h"
+#include "Items/Use/MT2MountItemTemplate.h"
 #include "Player/MT2PlayerState.h"
+#include "Quests/MT2QuestTableAsset.h"
 #include "Skills/MT2SkillComponent.h"
 #include "Skills/MT2SkillDefinition.h"
 #include "Skills/MT2SkillSet.h"
+#include "UI/MT2TooltipSocketWidget.h"
 #include "UI/MT2UIStyle.h"
-
-const FLinearColor UMT2ItemTooltipWidget::NormalColor = FLinearColor::FromSRGBColor(FColor(194, 194, 194));
+#include "World/MT2MapPresentationActor.h"
 
 FString UMT2ItemTooltipWidget::DescribeAccessoryMaterial(const UMT2ItemTemplate* Template)
 {
@@ -82,10 +75,6 @@ FString UMT2ItemTooltipWidget::AccessoryBonusLines(const UMT2ItemTemplate* Templ
 	}
 	return FString::Join(Lines,TEXT("\n"));
 }
-const FLinearColor UMT2ItemTooltipWidget::PositiveColor = FLinearColor::FromSRGBColor(FColor(138, 185, 142));
-const FLinearColor UMT2ItemTooltipWidget::NegativeColor = FLinearColor::FromSRGBColor(FColor(230, 121, 118));
-const FLinearColor UMT2ItemTooltipWidget::TitleColor = FLinearColor::FromSRGBColor(FColor(242, 231, 193));
-const FLinearColor UMT2ItemTooltipWidget::MaxBonusColor(0.72f, 0.38f, 0.95f);
 
 namespace
 {
@@ -146,12 +135,8 @@ UMT2ItemTooltipWidget* UMT2ItemTooltipWidget::Create(
 	{
 		return nullptr;
 	}
-	TSubclassOf<UMT2ItemTooltipWidget> TooltipClass = Template->ResolveTooltipClass();
-	if (!TooltipClass)
-	{
-		TooltipClass = UMT2ItemTooltipWidget::StaticClass();
-	}
-	UMT2ItemTooltipWidget* Tooltip = CreateWidget<UMT2ItemTooltipWidget>(Owner, TooltipClass);
+	const TSubclassOf<UMT2ItemTooltipWidget> TooltipClass = Template->ResolveTooltipClass();
+	UMT2ItemTooltipWidget* Tooltip = TooltipClass ? CreateWidget<UMT2ItemTooltipWidget>(Owner, TooltipClass) : nullptr;
 	if (Tooltip)
 	{
 		Tooltip->BuildTooltip(
@@ -161,33 +146,98 @@ UMT2ItemTooltipWidget* UMT2ItemTooltipWidget::Create(
 	return Tooltip;
 }
 
-TSharedRef<SWidget> UMT2ItemTooltipWidget::RebuildWidget()
+void UMT2ItemTooltipWidget::AddTypeSpecific(const UMT2ItemTemplate* Template)
 {
-	if (WidgetTree && !WidgetTree->RootWidget)
+	if (const auto* Use = Cast<UMT2ItemUseTemplate>(Template))
 	{
-		// The old client's tooltip background is ui.ThinBoard: a thin 9-slice frame over a
-		// translucent black base, with the text centered inside.
-		LinesBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ItemTooltipLines"));
-		WidgetTree->RootWidget = FMT2UIStyle::TooltipBoard(*WidgetTree, LinesBox, 190.0f);
+		AddConsumable(Use);
+		return;
 	}
-	return Super::RebuildWidget();
+	if (const auto* Weapon = Cast<UMT2ItemWeaponTemplate>(Template))
+	{
+		AddSpace();
+		const int32 PhysMin = Weapon->GetPhysicalDamageMin();
+		const int32 PhysMax = Weapon->GetPhysicalDamageMax();
+		if (PhysMax > 0)
+		{
+			AddLine(PhysMax > PhysMin
+				? FString::Printf(TEXT("Attack Power: %d - %d"), PhysMin, PhysMax)
+				: FString::Printf(TEXT("Attack Power: %d"), PhysMin), PositiveColor);
+		}
+		const int32 MagicMin = Weapon->GetMagicDamageMin();
+		const int32 MagicMax = Weapon->GetMagicDamageMax();
+		if (MagicMax > 0)
+		{
+			AddLine(MagicMax > MagicMin
+				? FString::Printf(TEXT("Magic Attack: %d - %d"), MagicMin, MagicMax)
+				: FString::Printf(TEXT("Magic Attack: %d"), MagicMin), PositiveColor);
+		}
+	}
+	else if (const auto* Armor = Cast<UMT2ItemArmorTemplate>(Template))
+	{
+		if (Armor->Defense > 0)
+		{
+			AddSpace();
+			AddLine(FString::Printf(TEXT("Defence: %d"), Armor->Defense + Armor->RefinementDefense * 2), PositiveColor);
+		}
+	}
+	else if (Template->IsA<UMT2ItemRingTemplate>() || Template->IsA<UMT2ItemBeltTemplate>()) { AddSpace(); }
+	else { return; }
+	AddApplies(Template);
 }
 
-void UMT2ItemTooltipWidget::AddLine(const FString& Text, const FLinearColor& Color, int32 Pixels)
+void UMT2ItemTooltipWidget::AddConsumable(const UMT2ItemUseTemplate* Use)
 {
-	UTextBlock* Line = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	Line->SetText(FText::FromString(Text));
-	Line->SetFont(FMT2UIStyle::Font(Pixels));
-	Line->SetColorAndOpacity(FSlateColor(Color));
-	Line->SetWrapTextAt(240.0f);
-	FMT2UIStyle::AddTooltipLine(LinesBox, Line);
-}
+	const auto* Recovery = Cast<UMT2ItemRecoveryTemplate>(Use);
+	switch (Use->UseSubType)
+	{
+	case EMT2UseSubType::PotionContinue:
+		if (!Recovery) break;
+		if (Recovery->HealthRecovery > 0) AddLine(FString::Printf(TEXT("Recovers %d HP per second"), Recovery->HealthRecovery), PositiveColor);
+		else if (Recovery->ManaRecovery > 0) AddLine(FString::Printf(TEXT("Recovers %d MP per second"), Recovery->ManaRecovery), PositiveColor);
+		if (const auto* ContinuedPotion = Cast<UMT2ItemUsePotionContinueTemplate>(Use))
+			if (ContinuedPotion->RecoveryDurationSeconds > 0)
+				AddLine(FString::Printf(TEXT("Duration: %d sec"), ContinuedPotion->RecoveryDurationSeconds), NormalColor);
+		break;
+	case EMT2UseSubType::Potion:  // USE_POTION: over-time restore
+	case EMT2UseSubType::PotionNoDelay: // USE_POTION_NODELAY: instant restore
+		if (!Recovery) break;
+		if (Recovery->HealthRecovery > 0) AddLine(FString::Printf(TEXT("Restores %d HP"), Recovery->HealthRecovery), PositiveColor);
+		if (Recovery->ManaRecovery > 0) AddLine(FString::Printf(TEXT("Restores %d MP"), Recovery->ManaRecovery), PositiveColor);
+		if (const auto* InstantPotion = Cast<UMT2ItemUsePotionNoDelayTemplate>(Use))
+		{
+			if (InstantPotion->HealthRecoveryPercent > 0) AddLine(FString::Printf(TEXT("Restores %d%% of Max HP"), InstantPotion->HealthRecoveryPercent), PositiveColor);
+			if (InstantPotion->ManaRecoveryPercent > 0) AddLine(FString::Printf(TEXT("Restores %d%% of Max MP"), InstantPotion->ManaRecoveryPercent), PositiveColor);
+		}
+		break;
 
-void UMT2ItemTooltipWidget::AddSpace(float Height)
-{
-	USpacer* Spacer = WidgetTree->ConstructWidget<USpacer>(USpacer::StaticClass());
-	Spacer->SetSize(FVector2D(1.0f, Height));
-	LinesBox->AddChildToVerticalBox(Spacer);
+	case EMT2UseSubType::AbilityUp: // USE_ABILITY_UP: timed stat buff (VALUE0=apply, VALUE1=duration s, VALUE2=magnitude)
+	case EMT2UseSubType::Affect:
+	{
+		const auto* Ability = Cast<UMT2ItemUseAbilityUpTemplate>(Use);
+		const auto* Affect = Cast<UMT2ItemUseAffectTemplate>(Use);
+		if (!Ability && !Affect) break;
+		const auto Bonus = Ability ? Ability->BonusType : Affect->BonusType;
+		const int32 Amount = Ability ? Ability->BonusAmount : Affect->BonusAmount;
+		AddLine(FormatApply(static_cast<int32>(Bonus), Amount), PositiveColor);
+		const int32 Duration = Ability ? Ability->DurationSeconds : Affect->DurationSeconds;
+		if (Duration > 0)
+		{
+			const int32 Minutes = Duration / 60;
+			const int32 Seconds = Duration % 60;
+			const FString DurationText = (Minutes > 0 && Seconds > 0)
+				? FString::Printf(TEXT("Duration: %dm %ds"), Minutes, Seconds)
+				: (Minutes > 0 ? FString::Printf(TEXT("Duration: %d min"), Minutes)
+							   : FString::Printf(TEXT("Duration: %d sec"), Seconds));
+			AddLine(DurationText, NormalColor);
+		}
+		break;
+	}
+
+	default:
+		AddApplies(Use);
+		break;
+	}
 }
 
 FString UMT2ItemTooltipWidget::FormatApply(int32 ApplyType, int32 Value)
@@ -293,8 +343,8 @@ void UMT2ItemTooltipWidget::AddWearableRaces(const UMT2ItemTemplate* Template)
 	}
 	if (!AllowedRaces.IsEmpty())
 	{
-		AddSpace(4.0f);
-		AddLine(FString::Join(AllowedRaces, TEXT(" ")), FLinearColor::White);
+		AddSpace();
+		AddLine(FString::Join(AllowedRaces, TEXT(" ")), RaceColor);
 	}
 }
 
@@ -317,7 +367,7 @@ void UMT2ItemTooltipWidget::AddMetinSockets(
 
 		if (!bAddedSection)
 		{
-			AddSpace(7.0f);
+			AddSpace();
 			bAddedSection = true;
 		}
 		AddSocketRow(Socket.Type,Stone,FString());
@@ -332,7 +382,7 @@ void UMT2ItemTooltipWidget::AddAccessorySockets(const UMT2ItemTemplate* Template
 	// The client uses the same socket row for jewelry minerals and the belt's dark stone.
 	const int32 MaterialVnum = Armor ? MT2AccessorySockets::RequiredMineral(Template->Vnum,Armor->ArmorSubType) : 18900;
 	const auto* Material = MT2ItemUtils::ResolveTemplate(this,MaterialVnum);
-	AddSpace(7.0f);
+	AddSpace();
 	for (int32 Grade = 1; Grade <= State.MaximumGrade; ++Grade)
 	{
 		const bool bFilled = Grade <= State.CurrentGrade;
@@ -345,75 +395,23 @@ void UMT2ItemTooltipWidget::AddAccessorySockets(const UMT2ItemTemplate* Template
 void UMT2ItemTooltipWidget::AddSocketRow(EMT2MetinSocketType Type, const UMT2ItemTemplate* Material,
 	const FString& Bonuses, int32 RemainingSeconds, bool bFilled)
 {
-	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(
-		UHorizontalBox::StaticClass());
-	USizeBox* IconSize = WidgetTree->ConstructWidget<USizeBox>(
-		USizeBox::StaticClass());
-	IconSize->SetWidthOverride(36.0f);
-	IconSize->SetHeightOverride(36.0f);
-	UOverlay* IconLayers = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass());
-	UMT2AtlasImage* Frame = WidgetTree->ConstructWidget<UMT2AtlasImage>(UMT2AtlasImage::StaticClass());
-	Frame->SetAtlas(FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_WindowsAtlas"))),
-		FMT2AtlasRect(Type == EMT2MetinSocketType::Gold ? 242.f : 278.f,152.f,36.f,36.f));
-	IconLayers->AddChildToOverlay(Frame);
-	if (bFilled && Material)
-	{
-		UImage* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-		Icon->SetBrushFromTexture(Material->Icon.LoadSynchronous(),true);
-		USizeBox* ItemSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		ItemSize->SetWidthOverride(32.f); ItemSize->SetHeightOverride(32.f); ItemSize->SetContent(Icon);
-		if (UOverlaySlot* IconSlot = IconLayers->AddChildToOverlay(ItemSize))
-		{ IconSlot->SetHorizontalAlignment(HAlign_Center); IconSlot->SetVerticalAlignment(VAlign_Center); }
-	}
-	IconSize->SetContent(IconLayers);
-	if (UHorizontalBoxSlot* IconSlot = Row->AddChildToHorizontalBox(IconSize))
-	{
-		IconSlot->SetPadding(FMargin(0.0f, 1.0f, 7.0f, 1.0f));
-		IconSlot->SetVerticalAlignment(VAlign_Center);
-	}
-
-	UVerticalBox* Details = WidgetTree->ConstructWidget<UVerticalBox>(
-		UVerticalBox::StaticClass());
-	const auto AddDetailLine = [this, Details](
-		const FString& Text, const FLinearColor& Color)
-	{
-		UTextBlock* Line = WidgetTree->ConstructWidget<UTextBlock>(
-			UTextBlock::StaticClass());
-		Line->SetText(FText::FromString(Text));
-		Line->SetFont(FMT2UIStyle::Font());
-		Line->SetColorAndOpacity(FSlateColor(Color));
-		Line->SetAutoWrapText(false);
-		if (UVerticalBoxSlot* Slot = Details->AddChildToVerticalBox(Line))
-		{
-			Slot->SetHorizontalAlignment(HAlign_Left);
-		}
-	};
-
-	const FString Name = Material ? MT2ItemUtils::GetDisplayName(Material,Material->Vnum).ToString()
-		: bFilled ? TEXT("Filled socket") : TEXT("Empty socket");
-	AddDetailLine(Name, NormalColor);
+	UMT2TooltipSocketWidget* Row = SocketClass ? CreateWidget<UMT2TooltipSocketWidget>(GetOwningPlayer(), SocketClass) : nullptr;
+	if (!Row) { return; }
+	TArray<FString> Gains, Penalties;
 	if (const auto* Stone = Cast<UMT2ItemMetinStoneTemplate>(Material))
 	{
 		for (const auto& Apply : Stone->Applies)
 		{
 			if (Apply.Type != EMT2ItemBonusType::None && Apply.Value != 0)
-			{ AddDetailLine(FormatApply(static_cast<int32>(Apply.Type),Apply.Value),Apply.Value > 0 ? PositiveColor : NegativeColor); }
+			{ (Apply.Value > 0 ? Gains : Penalties).Add(FormatApply(static_cast<int32>(Apply.Type), Apply.Value)); }
 		}
 	}
-	else if (!Bonuses.IsEmpty()) { AddDetailLine(Bonuses,PositiveColor); }
-	if (RemainingSeconds > 0)
-	{
-		AddDetailLine(FString::Printf(TEXT("Remaining: %dh %dm %ds"),RemainingSeconds/3600,RemainingSeconds/60%60,RemainingSeconds%60),NormalColor);
-	}
-	if (UHorizontalBoxSlot* DetailsSlot = Row->AddChildToHorizontalBox(Details))
-	{
-		DetailsSlot->SetVerticalAlignment(VAlign_Center);
-	}
-	if (UVerticalBoxSlot* RowSlot = LinesBox->AddChildToVerticalBox(Row))
-	{
-		RowSlot->SetPadding(FMargin(2.0f, 1.0f));
-		RowSlot->SetHorizontalAlignment(HAlign_Left);
-	}
+	else if (!Bonuses.IsEmpty()) { Gains.Add(Bonuses); }
+	Row->SetSocket(Type == EMT2MetinSocketType::Gold, bFilled && Material ? Material->Icon.LoadSynchronous() : nullptr,
+		Material ? MT2ItemUtils::GetDisplayName(Material, Material->Vnum).ToString() : bFilled ? TEXT("Filled socket") : TEXT("Empty socket"),
+		FString::Join(Gains, TEXT("\n")), FString::Join(Penalties, TEXT("\n")),
+		RemainingSeconds > 0 ? FString::Printf(TEXT("Remaining: %dh %dm %ds"), RemainingSeconds / 3600, RemainingSeconds / 60 % 60, RemainingSeconds % 60) : FString());
+	LinesBox->AddChildToVerticalBox(Row);
 }
 
 void UMT2ItemTooltipWidget::BuildTooltip(
@@ -421,8 +419,7 @@ void UMT2ItemTooltipWidget::BuildTooltip(
 	const TArray<FMT2ItemBonus>* Bonuses, const TArray<FMT2MetinSocket>* MetinSockets,
 	int32 SkillVnum, int32 AutoRecoveryRemainingAmount, const FMT2AccessorySocketState* AccessorySockets, const FMT2ItemInstanceData* InstanceData, int32 ExactVnum)
 {
-	TakeWidget();
-	if (!LinesBox || !Template)
+	if (!Template)
 	{
 		return;
 	}
@@ -442,8 +439,7 @@ void UMT2ItemTooltipWidget::BuildTooltip(
 	{
 		Name += FString::Printf(TEXT(" (%d)"), Count);
 	}
-	// An item with bonuses has a golden name.
-	AddLine(Name, Bonuses && !Bonuses->IsEmpty() ? FLinearColor::FromSRGBColor(FColor(255, 200, 0)) : TitleColor);
+	AddLine(Name, Bonuses && !Bonuses->IsEmpty() ? BonusTitleColor : TitleColor);
 
 	const bool bEquippable = Cast<UMT2ItemEquipmentTemplate>(Template) != nullptr;
 	if (bEquippable && !Template->IsA<UMT2ItemDragonSoulTemplate>())
@@ -467,7 +463,7 @@ void UMT2ItemTooltipWidget::BuildTooltip(
 	{
 		AddLimits(Template, Viewer);
 	}
-	BuildTypeSpecific(Template, Viewer);
+	AddTypeSpecific(Template);
 	if (Cast<UMT2ItemBlendTemplate>(Template) && InstanceData)
 	{
 		const int32 Type = MT2ItemUtils::GetNumericSocket(*InstanceData, 0);
@@ -567,7 +563,7 @@ void UMT2ItemTooltipWidget::BuildTooltip(
 			}
 		};
 
-		// Old tooltip order: proto values/applies (already emitted by BuildTypeSpecific), automatic
+		// Old tooltip order: proto values/applies (already emitted by AddTypeSpecific), automatic
 		// weapon addon values, normal attributes, then the two rare attributes.
 		AddBonusGroup([&](const FMT2ItemBonus& Bonus)
 		{

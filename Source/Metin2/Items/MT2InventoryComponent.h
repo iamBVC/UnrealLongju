@@ -181,6 +181,10 @@ public:
 
 	// Server-only. Removes up to Count from an inventory stack for a world drop. Anti-drop and
 	// anti-give items are rejected, matching the original server's DropItem validation.
+	// Server-only. Takes everything in a slot, also from the Dragon Soul bag.
+	FMT2ItemSlot TakeItem(int32 InventorySlot);
+	// Server-only. Only into empty cells.
+	bool PlaceItem(int32 InventorySlot, const FMT2ItemSlot& Item);
 	bool ExtractItemForDrop(int32 InventorySlot, int32 Count, FMT2ItemSlot& OutDroppedItem);
 
 	// Server-only all-or-nothing exchange. Offered slots are revalidated against the expected item

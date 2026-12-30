@@ -97,7 +97,7 @@ Quest flags are signed 32-bit, including stored timestamps; the 2038 limitation 
 
 - Remaining dungeon bindings, cross-process entry/continuation and configured room layouts for additional dungeons.
 - Pets, guild wars/buildings, forked-road events and remaining horse APIs.
-- Cube, safebox/mall and unresolved quest/UI integration.
+- Cube, item shop storeroom (`game.open_mall`) and unresolved quest/UI integration.
 - Placeholder bindings such as polymorph and wear/part queries. Review each binding's actual return behavior instead of assuming name registration means parity.
 - Dialogue/broadcast ownership, cross-map entity identity/relevancy and persistence/reconnect behavior.
 

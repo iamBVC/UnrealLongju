@@ -10,17 +10,19 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UI/MT2NativeWindow.h"
+#include "UI/MT2WindowWidget.h"
 #include "MT2DragonSoulWidget.generated.h"
 
 class UMT2CursorCarrySubsystem;
 class UMT2DragonSoulComponent;
 class UMT2DragonSoulRefineWidget;
+class UTextBlock;
+class UWidgetSwitcher;
 struct FMT2ItemSlot;
 
 // The original "Dragon Stone Alchemy" window: one of the two sets on top, one page of the bag below.
-UCLASS()
-class METIN2_API UMT2DragonSoulWidget : public UMT2NativeWindow
+UCLASS(Abstract)
+class METIN2_API UMT2DragonSoulWidget : public UMT2WindowWidget
 {
 	GENERATED_BODY()
 
@@ -35,7 +37,8 @@ public:
 	static UWidget* MakeStoneTooltip(const UUserWidget& Widget, const FMT2ItemSlot& Stone);
 
 protected:
-	virtual void BuildContent() override;
+	virtual void NativeOnInitialized() override;
+	virtual int32 GetSlotCount() const override;
 	virtual void HandleCellClicked(int32 Cell, bool bRightButton) override;
 
 private:
@@ -69,7 +72,26 @@ private:
 	TWeakObjectPtr<UMT2DragonSoulRefineWidget> RefineWidget;
 	UPROPERTY(Transient) TArray<TObjectPtr<UButton>> SetButtons;
 	UPROPERTY(Transient) TArray<TObjectPtr<UButton>> GradeButtons;
-	UPROPERTY(Transient) TObjectPtr<UButton> ActivateButton;
-	UPROPERTY(Transient) TObjectPtr<UImage> TypeTabs;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> TypeText;
+
+	// In the order of the tabs.
+	UPROPERTY(EditDefaultsOnly, Category = "Dragon Stones") TArray<FText> TypeNames;
+	UPROPERTY(EditDefaultsOnly, Category = "Dragon Stones") FLinearColor ExpiredTint = FLinearColor(0.35f, 0.35f, 0.35f);
+
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> EarthButton;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> SkyButton;
+	// One picture of the tabs per chosen type.
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UWidgetSwitcher> TypeTabs;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> TypeText;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> TypeButton0;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> TypeButton1;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> TypeButton2;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> TypeButton3;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> TypeButton4;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> TypeButton5;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> GradeButton0;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> GradeButton1;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> GradeButton2;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> GradeButton3;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> GradeButton4;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> ActivateButton;
 };

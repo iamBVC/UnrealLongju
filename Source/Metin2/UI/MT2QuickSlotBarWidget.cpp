@@ -317,7 +317,7 @@ void UMT2QuickSlotBarWidget::HandleSlotActivated(int32 SlotIndex)
 	// another quickslot - move semantics).
 	if (Carry->IsCarrying())
 	{
-		if (Carry->GetCarryKind() == EMT2CarryKind::DragonSoul) { Carry->EndCarry(); return; }
+		if (Carry->GetCarryKind() == EMT2CarryKind::DragonSoul || Carry->GetCarryKind() == EMT2CarryKind::Storage) { Carry->EndCarry(); return; }
 		const EMT2QuickSlotType SlotType = Carry->GetCarryKind() == EMT2CarryKind::Skill
 			? EMT2QuickSlotType::Skill : Carry->GetCarryKind() == EMT2CarryKind::Emotion
 			? EMT2QuickSlotType::Emotion : EMT2QuickSlotType::Item;

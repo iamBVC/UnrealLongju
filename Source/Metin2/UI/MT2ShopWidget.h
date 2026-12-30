@@ -11,16 +11,12 @@
 
 #include "CoreMinimal.h"
 #include "Config/MT2PathSettings.h"
-#include "UI/MT2UserWidget.h"
+#include "UI/MT2WindowWidget.h"
 #include "MT2ShopWidget.generated.h"
 
 class AMT2Npc;
 class UButton;
 class USoundBase;
-class UCanvasPanel;
-class UCanvasPanelSlot;
-class UImage;
-class UTextBlock;
 
 UENUM()
 enum class EMT2ShopMode : uint8
@@ -29,33 +25,33 @@ enum class EMT2ShopMode : uint8
 	Sell
 };
 
-// The old shop window: a draggable board of the NPC's stock. A Buy/Sell mode toggle drives what
-// right-click does - in Buy mode right-clicking a shop item buys it; in Sell mode right-clicking
-// an inventory item sells it (after a confirmation popup). Built natively.
-UCLASS()
-class METIN2_API UMT2ShopWidget : public UMT2UserWidget
+// The old shop window: the NPC's stock. A Buy/Sell mode toggle drives what right-click does - in Buy mode
+// right-clicking a shop item buys it; in Sell mode right-clicking an inventory item sells it (after a question).
+UCLASS(Abstract)
+class METIN2_API UMT2ShopWidget : public UMT2WindowWidget
 {
 	GENERATED_BODY()
 
 public:
-	void OpenShop(AMT2Npc* Npc);
-	void CloseShop();
+	static constexpr int32 Columns = 5;
+	static constexpr int32 Rows = 8;
 
-	// Open = anything but Collapsed (shown as SelfHitTestInvisible so the fullscreen root doesn't
-	// eat input meant for the windows behind it).
-	bool IsShopOpen() const { return GetVisibility() != ESlateVisibility::Collapsed; }
+	void OpenShop(AMT2Npc* Npc);
+	void CloseShop() { Close(); }
+	virtual void Close() override;
+
+	bool IsShopOpen() const { return IsOpen(); }
 	EMT2ShopMode GetShopMode() const { return ShopMode; }
 
-	// Inventory right-click while in Sell mode routes here: shows the sell-confirmation popup.
+	// Inventory right-click while in Sell mode routes here: asks before selling.
 	void RequestSellFromInventory(int32 InventorySlot, int32 Vnum, int32 Count);
 
 protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeOnInitialized() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
-	virtual FReply NativeOnPreviewKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
-	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
-	virtual FReply NativeOnMouseMove(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
-	virtual FReply NativeOnMouseButtonUp(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual int32 GetSlotCount() const override { return Columns * Rows; }
+	virtual int32 GetSlotColumns() const override { return Columns; }
+	virtual void HandleCellClicked(int32 Cell, bool bRightButton) override;
 
 private:
 	// The old client's buy/sell "money" sound (uishop.py OnSellItem / OnBuyItem).
@@ -64,42 +60,16 @@ private:
 		TSoftObjectPtr<USoundBase>(FSoftObjectPath(UMT2PathSettings::Path(TEXT("sound_ui_money"))));
 
 	void PlayTransactionSound();
-
-	UFUNCTION() void HandleCloseClicked();
-	UFUNCTION() void HandleBuyModeClicked();
-	UFUNCTION() void HandleSellModeClicked();
-	UFUNCTION() void HandleSellConfirmYes();
-	UFUNCTION() void HandleSellConfirmNo();
+	void SetShopMode(EMT2ShopMode Mode);
 	void RefreshEntries();
-	void RefreshModeButtons();
-	int32 FindHoveredEntry() const;
-	void SetSellConfirmVisible(bool bVisible);
 
-	static constexpr int32 Columns = 5;
-	static constexpr int32 Rows = 8;
+	UFUNCTION() void HandleBuyModeClicked();
+	UFUNCTION() void HandleSellModeClicked() { SetShopMode(EMT2ShopMode::Sell); }
+
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> BuyModeButton;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> SellModeButton;
 
 	TWeakObjectPtr<AMT2Npc> ShopNpc;
 	EMT2ShopMode ShopMode = EMT2ShopMode::Buy;
-
-	// Pending sell awaiting confirmation.
-	int32 PendingSellSlot = INDEX_NONE;
-	int32 PendingSellCount = 0;
-
-	// Title-bar drag state.
-	bool bDragging = false;
-	FVector2D DragStartMouse = FVector2D::ZeroVector;
-	FVector2D DragStartBoardPos = FVector2D::ZeroVector;
-
-	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> RootCanvas;
-	UPROPERTY(Transient) TObjectPtr<UCanvasPanelSlot> BoardSlot;
-	UPROPERTY(Transient) TObjectPtr<UButton> BuyModeButton;
-	UPROPERTY(Transient) TObjectPtr<UButton> SellModeButton;
-	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> SellConfirmPanel;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> SellConfirmText;
-	UPROPERTY(Transient) TArray<TObjectPtr<UImage>> SlotIcons;
-	UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> SlotCounts;
-
 	TArray<int32> CellToEntry;
-
-	static constexpr float TitleBarBottom = 31.0f;
 };

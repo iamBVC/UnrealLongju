@@ -29,12 +29,14 @@
 #include "Player/MT2PlayerController.h"
 #include "Player/MT2PlayerState.h"
 #include "Quests/MT2QuestManagerComponent.h"
+#include "Storage/MT2StorageComponent.h"
 #include "Trade/MT2TradeComponent.h"
 #include "UI/MT2GameHUDWidget.h"
 #include "UI/MT2HUD.h"
 #include "UI/MT2InventoryWidget.h"
 #include "UI/MT2PrivateShopSignComponent.h"
 #include "UI/MT2PrivateShopWidget.h"
+#include "UI/MT2WidgetUtils.h"
 
 UMT2PrivateShopComponent::UMT2PrivateShopComponent()
 {
@@ -130,7 +132,8 @@ bool UMT2PrivateShopComponent::FitsAt(const TArray<FMT2PrivateShopEntry>& Entrie
 bool UMT2PrivateShopComponent::CanTradeNow() const
 {
 	const AMT2PlayerCharacter* Player = GetPlayer();
-	return Player && Player->HasAuthority() && !Player->GetHealthComponent()->IsDead() && !Player->IsTradingOrSelling();
+	return Player && Player->HasAuthority() && !Player->GetHealthComponent()->IsDead() &&
+		!Player->IsTradingOrSelling() && !Player->GetStorageComponent()->IsOpen();
 }
 
 bool UMT2PrivateShopComponent::CanOpenShop() const
@@ -385,7 +388,7 @@ UMT2PrivateShopWidget* UMT2PrivateShopComponent::GetOrCreateWidget()
 	APlayerController* Controller = Player && Player->IsLocallyControlled() ? Cast<APlayerController>(Player->GetController()) : nullptr;
 	if (!Widget && Controller && Controller->IsLocalController())
 	{
-		Widget = CreateWidget<UMT2PrivateShopWidget>(Controller, UMT2PrivateShopWidget::StaticClass());
+		Widget = MT2WidgetUtils::CreateFromBlueprint<UMT2PrivateShopWidget>(Controller, TEXT("UI_MT2PrivateShop"));
 		if (Widget) { Widget->AddToViewport(60); }
 	}
 	return Widget;

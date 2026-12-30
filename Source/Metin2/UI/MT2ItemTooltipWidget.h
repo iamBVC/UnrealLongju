@@ -9,24 +9,19 @@
 
 #pragma once
 
-#include "Blueprint/UserWidget.h"
-#include "UI/MT2UIStyle.h"
 #include "CoreMinimal.h"
 #include "Items/MT2ItemTypes.h"
+#include "UI/MT2TooltipWidget.h"
 #include "MT2ItemTooltipWidget.generated.h"
 
-class UBorder;
 class UMT2ItemTemplate;
-class UVerticalBox;
+class UMT2TooltipSocketWidget;
 class AMT2PlayerState;
 
-// Hover tooltip for an inventory/shop item, recreating uitooltip.py's per-type layout. The base
-// builds the common sections (name, description, level requirement, stat bonuses); subclasses per
-// item family (weapon/armor/accessory/use) override BuildTypeSpecific to add their lines. The
-// template chooses which subclass to instantiate via GetDefaultTooltipClass(), so hovering
-// different item types produces differently-styled tooltips (the old game's model).
-UCLASS(Blueprintable)
-class METIN2_API UMT2ItemTooltipWidget : public UUserWidget
+// Hover tooltip for an inventory/shop item, recreating uitooltip.py: name, description, level requirement, the lines
+// of its type (weapon, armor, accessory, consumable), bonuses and sockets. A template can name a Blueprint of its own.
+UCLASS(Abstract)
+class METIN2_API UMT2ItemTooltipWidget : public UMT2TooltipWidget
 {
 	GENERATED_BODY()
 
@@ -40,8 +35,7 @@ public:
 		int32 AutoRecoveryRemainingAmount = INDEX_NONE, const FMT2AccessorySocketState* AccessorySockets = nullptr,
 		const FMT2ItemInstanceData* InstanceData = nullptr, int32 ExactVnum = 0);
 
-	// Instantiates the right tooltip subclass for the item (Template->ResolveTooltipClass) and fills
-	// it. Returns null for an invalid template. ShopPrice >= 0 appends the affordability price line.
+	// Creates the tooltip of the item (Template->ResolveTooltipClass) and fills it. Returns null for an invalid template. ShopPrice >= 0 appends the affordability price line.
 	static UMT2ItemTooltipWidget* Create(
 		APlayerController* Owner, const UMT2ItemTemplate* Template, int32 Count,
 		const AMT2PlayerState* Viewer, int64 ShopPrice = -1,
@@ -50,23 +44,13 @@ public:
 		int32 AutoRecoveryRemainingAmount = INDEX_NONE, const FMT2AccessorySocketState* AccessorySockets = nullptr,
 		const FMT2ItemInstanceData* InstanceData = nullptr, int32 ExactVnum = 0);
 
-	// Old client colors.
-	static const FLinearColor NormalColor;
-	static const FLinearColor PositiveColor;
-	static const FLinearColor NegativeColor;
-	static const FLinearColor TitleColor;
-	static const FLinearColor MaxBonusColor;
 	static FString DescribeAccessoryMaterial(const UMT2ItemTemplate* Template);
 	static FString AccessoryBonusLines(const UMT2ItemTemplate* Template, int32 FromGrade, int32 ToGrade);
 
-protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
-
+private:
 	// Per-type body between the description and the shared stat-bonus footer.
-	virtual void BuildTypeSpecific(const UMT2ItemTemplate* Template, const AMT2PlayerState* Viewer) {}
-
-	void AddLine(const FString& Text, const FLinearColor& Color, int32 Pixels = FMT2UIStyle::TextPixels);
-	void AddSpace(float Height = 5.0f);
+	void AddTypeSpecific(const UMT2ItemTemplate* Template);
+	void AddConsumable(const class UMT2ItemUseTemplate* Use);
 	// Remaining wear time or time until a timed item disappears.
 	void AddLifetime(const UMT2ItemTemplate* Template, const FMT2ItemInstanceData* InstanceData);
 	void AddDragonSoul(int32 Vnum, const FMT2ItemInstanceData* InstanceData);
@@ -81,6 +65,18 @@ protected:
 	// Human-readable "STR +5" / "Movement Speed +10%" for an APPLY ordinal (shared with equip logic).
 	static FString FormatApply(int32 ApplyType, int32 Value);
 
-private:
-	UPROPERTY(Transient) TObjectPtr<UVerticalBox> LinesBox;
+	// One for each socket.
+	UPROPERTY(EditAnywhere, Category = "Tooltip")
+	TSubclassOf<UMT2TooltipSocketWidget> SocketClass;
+
+	// Old client colors.
+	UPROPERTY(EditAnywhere, Category = "Tooltip|Colors") FLinearColor TitleColor = FLinearColor::FromSRGBColor(FColor(242, 231, 193));
+	// The name of an item with bonuses.
+	UPROPERTY(EditAnywhere, Category = "Tooltip|Colors") FLinearColor BonusTitleColor = FLinearColor::FromSRGBColor(FColor(255, 200, 0));
+	UPROPERTY(EditAnywhere, Category = "Tooltip|Colors") FLinearColor NormalColor = FLinearColor::FromSRGBColor(FColor(194, 194, 194));
+	UPROPERTY(EditAnywhere, Category = "Tooltip|Colors") FLinearColor PositiveColor = FLinearColor::FromSRGBColor(FColor(138, 185, 142));
+	UPROPERTY(EditAnywhere, Category = "Tooltip|Colors") FLinearColor NegativeColor = FLinearColor::FromSRGBColor(FColor(230, 121, 118));
+	// The highest value a bonus can have.
+	UPROPERTY(EditAnywhere, Category = "Tooltip|Colors") FLinearColor MaxBonusColor = FLinearColor(0.72f, 0.38f, 0.95f);
+	UPROPERTY(EditAnywhere, Category = "Tooltip|Colors") FLinearColor RaceColor = FLinearColor::White;
 };

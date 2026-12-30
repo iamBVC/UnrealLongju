@@ -17,17 +17,17 @@
 
 class UButton;
 class UEditableTextBox;
-class UMT2BoardWidget;
-class USizeBox;
+class UMT2QuestDialogOptionWidget;
+class UPanelWidget;
 class UTextBlock;
-class UVerticalBox;
+class UWidget;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FMT2DialogOptionSignature, int32, ChoiceIndex);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FMT2DialogTextSignature, const FString&, Text);
 
 // The old quest conversation window (uiQuest): board, title line, say() text, select() option
-// buttons. Built natively; the quest component feeds it dialog payloads and receives the answer.
-UCLASS()
+// buttons. The quest component feeds it dialog payloads and receives the answer.
+UCLASS(Abstract)
 class METIN2_API UMT2QuestDialogWidget : public UMT2UserWidget
 {
 	GENERATED_BODY()
@@ -43,36 +43,29 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Quest")
 	FMT2DialogTextSignature OnTextSubmitted;
 
-	// The board sizes itself to its text, so short lines produce a tiny window. These set the floor it
-	// can shrink to; the board still grows past them for longer dialogs. 0 leaves that dimension free.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quest Dialog", meta = (ClampMin = "0.0"))
-	float MinimumWidth = 350.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quest Dialog", meta = (ClampMin = "0.0"))
-	float MinimumHeight = 300.0f;
-
-	// Applies the current minimums, so they can be changed at runtime as well as in the Blueprint.
-	UFUNCTION(BlueprintCallable, Category = "Quest Dialog")
-	void ApplyMinimumSize();
-
 protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeOnInitialized() override;
 	virtual FReply NativeOnPreviewKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 private:
-	UFUNCTION() void HandleOptionClicked();
-	UFUNCTION() void HandleCloseClicked();
+	void Choose(int32 Choice);
+	void SubmitText();
+	UFUNCTION() void HandleOkClicked();
 	UFUNCTION() void HandleInputCommitted(const FText& Text, ETextCommit::Type CommitMethod);
-	UFUNCTION() void HandleInputConfirmed();
 
-	UPROPERTY(Transient) TObjectPtr<USizeBox> BoardSizeBox;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> TitleText;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> BodyText;
-	UPROPERTY(Transient) TObjectPtr<UVerticalBox> OptionsBox;
-	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> InputBox;
-	UPROPERTY(Transient) TObjectPtr<UButton> InputConfirmButton;
-	UPROPERTY(Transient) TArray<TObjectPtr<UButton>> OptionButtons;
+	UPROPERTY(EditAnywhere, Category = "Quest Dialog")
+	TSubclassOf<UMT2QuestDialogOptionWidget> OptionClass;
+
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> TitleText;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> BodyText;
+	// One OptionClass for each answer.
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UPanelWidget> OptionsBox;
+	// Everything that belongs to the line of text a quest can ask for.
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UWidget> InputPanel;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UEditableTextBox> InputBox;
+	// Under a page without answers, and under the line of text.
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> OkButton;
+
+	bool bTextInputActive = false;
 	bool bNumericInputActive = false;
-
-	int32 FindClickedOption() const;
 };

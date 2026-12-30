@@ -60,6 +60,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Inventory Slot")
 	void SetItemVisual(UTexture2D* InIcon, int32 InCount, FName InItemId);
 
+	void SetIconTint(const FLinearColor& Tint);
+	// How many cells the icon covers, downwards. The amount stands in the last one.
+	void SetIconHeight(int32 HeightInCells);
+
 	// Resolves the item template for Vnum via the VNUM registry, loads its icon, and displays it (or
 	// clears the slot when Vnum <= 0). This is the bridge from replicated inventory data to the visuals.
 	UFUNCTION(BlueprintCallable, Category = "Inventory Slot")
@@ -106,6 +110,7 @@ private:
 	void RefreshInstanceTooltip();
 	void RefreshVisuals();
 	void EnsureSlotEffects();
+	float GetBackgroundOpacity() const { return bShowBackground && SlotKind != EMT2InventorySlotKind::Equipment ? 1.0f : 0.0f; }
 
 	UPROPERTY(EditAnywhere, Category = "Inventory Slot")
 	int32 SlotIndex = INDEX_NONE;
@@ -118,6 +123,10 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Inventory Slot")
 	FText Label;
+
+	// Off for windows whose own picture already shows the slot.
+	UPROPERTY(EditAnywhere, Category = "Inventory Slot")
+	bool bShowBackground = true;
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UMT2AtlasImage> SlotBackground;

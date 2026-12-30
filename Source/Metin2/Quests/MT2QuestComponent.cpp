@@ -13,6 +13,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "UI/MT2QuestDialogWidget.h"
+#include "UI/MT2WidgetUtils.h"
 #include "Player/MT2PlayerState.h"
 #include "Quests/MT2QuestManagerComponent.h"
 
@@ -149,7 +150,7 @@ UMT2QuestDialogWidget* UMT2QuestComponent::GetOrCreateDialogWidget()
 	{
 		return nullptr;
 	}
-	DialogWidget = CreateWidget<UMT2QuestDialogWidget>(Controller, UMT2QuestDialogWidget::StaticClass());
+	DialogWidget = MT2WidgetUtils::CreateFromBlueprint<UMT2QuestDialogWidget>(Controller, TEXT("UI_MT2QuestDialog"));
 	if (DialogWidget)
 	{
 		DialogWidget->OnOptionSelected.AddUniqueDynamic(this, &UMT2QuestComponent::HandleDialogOptionSelected);

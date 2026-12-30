@@ -17,7 +17,6 @@ class METIN2_API UMT2ItemUseTemplate : public UMT2ItemConsumableTemplate
 	GENERATED_BODY()
 
 public:
-	virtual TSubclassOf<UMT2ItemTooltipWidget> GetDefaultTooltipClass() const override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Use")
 	EMT2UseSubType UseSubType = EMT2UseSubType::Potion;

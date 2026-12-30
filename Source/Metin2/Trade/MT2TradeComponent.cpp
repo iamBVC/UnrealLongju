@@ -8,6 +8,7 @@
 */
 
 #include "Trade/MT2TradeComponent.h"
+#include "Storage/MT2StorageComponent.h"
 #include "Trade/MT2PrivateShopComponent.h"
 
 #include "Characters/MT2PlayerCharacter.h"
@@ -47,7 +48,7 @@ namespace
 {
 	bool IsShopping(const AMT2PlayerCharacter& Player)
 	{
-		return Player.GetPrivateShop()->IsOpen() || Player.GetPrivateShop()->IsVisiting();
+		return Player.GetPrivateShop()->IsOpen() || Player.GetPrivateShop()->IsVisiting() || Player.GetStorageComponent()->IsOpen();
 	}
 }
 

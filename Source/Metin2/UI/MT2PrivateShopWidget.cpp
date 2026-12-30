@@ -10,12 +10,8 @@
 #include "UI/MT2PrivateShopWidget.h"
 
 #include "Audio/MT2SoundPlaybackSubsystem.h"
-#include "Blueprint/WidgetTree.h"
 #include "Characters/MT2PlayerCharacter.h"
-#include "Components/Border.h"
 #include "Components/Button.h"
-#include "Components/CanvasPanel.h"
-#include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "Config/MT2PathSettings.h"
 #include "Engine/LocalPlayer.h"
@@ -29,19 +25,9 @@
 #include "Trade/MT2PrivateShopComponent.h"
 #include "UI/MT2CursorCarrySubsystem.h"
 #include "UI/MT2ItemTooltipWidget.h"
-#include "UI/MT2NumberText.h"
-#include "UI/MT2UIStyle.h"
+#include "UI/MT2QuestionWidget.h"
 
 #define LOCTEXT_NAMESPACE "MT2PrivateShop"
-
-UMT2PrivateShopWidget::UMT2PrivateShopWidget(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
-{
-	Title = LOCTEXT("Title", "Private Shop");
-	BoardSize = FVector2D(184.0, 354.0);
-	StartPosition = FVector2D(-60.0, 0.0);
-	TitlePosition = FVector2D(8.0, 8.0);
-	TitleTextOffset = 1.0f;
-}
 
 UMT2PrivateShopComponent* UMT2PrivateShopWidget::GetShop() const
 {
@@ -60,38 +46,21 @@ void UMT2PrivateShopWidget::Say(const FText& Message) const
 	if (auto* Controller = Cast<AMT2PlayerController>(GetOwningPlayer())) { Controller->AddInfoChatLine(Message.ToString()); }
 }
 
-void UMT2PrivateShopWidget::BuildContent()
+int32 UMT2PrivateShopWidget::GetSlotColumns() const
 {
-	FMT2UIStyle::PlaceBar3D(*WidgetTree, Window, FVector2D(13.0, 35.0), FVector2D(157.0, 18.0));
-	NameText = AddLabel(FVector2D(16.0, 39.0), FVector2D(151.0, 13.0), ETextJustify::Left);
-	NameText->SetClipping(EWidgetClipping::ClipToBounds);
+	return UMT2PrivateShopComponent::Columns;
+}
 
-	const auto CellPosition = [](int32 Cell)
-	{
-		return FVector2D(12.0 + Cell % UMT2PrivateShopComponent::Columns * CellSize, 60.0 + Cell / UMT2PrivateShopComponent::Columns * CellSize);
-	};
-	constexpr int32 CellCount = UMT2PrivateShopComponent::Columns * UMT2PrivateShopComponent::Rows;
-	UTexture2D* Atlas = FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_PublicAtlas")));
-	for (int32 Cell = 0; Cell < CellCount; ++Cell)
-	{
-		// Slot_Base.sub
-		UImage* Base = FMT2UIStyle::AtlasImage(*WidgetTree, Atlas, FMT2AtlasRegion(0.0f, 348.0f, 32.0f, 380.0f));
-		Base->SetVisibility(ESlateVisibility::HitTestInvisible);
-		FMT2UIStyle::Place(Window, Base, CellPosition(Cell), FVector2D(CellSize));
-	}
-	for (int32 Cell = 0; Cell < CellCount; ++Cell) { AddCell(CellPosition(Cell)); }
-	for (int32 Cell = 0; Cell < CellCount; ++Cell)
-	{
-		UMT2NumberText* Count = WidgetTree->ConstructWidget<UMT2NumberText>();
-		Count->SetVisibility(ESlateVisibility::HitTestInvisible);
-		FMT2UIStyle::Place(Window, Count, CellPosition(Cell) + FVector2D(CellSize - 4.0, CellSize - 10.0), FVector2D::ZeroVector,
-			FAnchors(0.0f), FVector2D(1.0, 0.0))->SetAutoSize(true);
-		CountTexts.Add(Count);
-	}
-	OpenButton = AddTextButton(LOCTEXT("Open", "OK"), FVector2D(21.0, 321.0));
+int32 UMT2PrivateShopWidget::GetSlotCount() const
+{
+	return UMT2PrivateShopComponent::Columns * UMT2PrivateShopComponent::Rows;
+}
+
+void UMT2PrivateShopWidget::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
 	OpenButton->OnClicked.AddUniqueDynamic(this, &UMT2PrivateShopWidget::HandleOpenClicked);
-	AddTextButton(LOCTEXT("Close", "Close"), FVector2D(104.0, 321.0))
-		->OnClicked.AddUniqueDynamic(this, &UMT2PrivateShopWidget::HandleEndClicked);
+	CloseButton->OnClicked.AddUniqueDynamic(this, &UMT2PrivateShopWidget::HandleEndClicked);
 }
 
 void UMT2PrivateShopWidget::OpenBuilder(const TArray<FMT2PrivateShopPrice>& Prices)
@@ -113,12 +82,12 @@ void UMT2PrivateShopWidget::OpenBuilder(const TArray<FMT2PrivateShopPrice>& Pric
 void UMT2PrivateShopWidget::AskName()
 {
 	// The shelves appear once the shop has a name.
-	Window->SetVisibility(ESlateVisibility::Collapsed);
-	AskText(LOCTEXT("AskName", "Name of the private shop."), FString(), [this](const FString& Name)
+	WindowPanel->SetVisibility(ESlateVisibility::Collapsed);
+	QuestionWidget->AskText(LOCTEXT("AskName", "Name of the private shop."), FString(), [this](const FString& Name)
 	{
 		ShopName = Name.TrimStartAndEnd().Left(UMT2PrivateShopComponent::MaxSignLength).TrimEnd();
 		if (ShopName.IsEmpty()) { AskName(); return; }
-		Window->SetVisibility(ESlateVisibility::Visible);
+		WindowPanel->SetVisibility(ESlateVisibility::Visible);
 		Refresh();
 	}, [this] { Hide(); });
 }
@@ -135,10 +104,10 @@ void UMT2PrivateShopWidget::ShowView()
 	const EMT2PrivateShopMode NewMode = Keeper == GetOwningPlayerPawn() ? EMT2PrivateShopMode::Keep : EMT2PrivateShopMode::Visit;
 	if (!IsOpen() || Mode != NewMode)
 	{
-		DismissQuestion();
+		QuestionWidget->Dismiss();
 		Mode = NewMode;
 		Open();
-		Window->SetVisibility(ESlateVisibility::Visible);
+		WindowPanel->SetVisibility(ESlateVisibility::Visible);
 	}
 	Refresh();
 }
@@ -148,7 +117,7 @@ void UMT2PrivateShopWidget::Close()
 	UMT2PrivateShopComponent* Shop = GetShop();
 	if (Shop && Mode == EMT2PrivateShopMode::Keep && Shop->GetView().Keeper)
 	{
-		Ask(LOCTEXT("AskClose", "Do you want to close the private shop?"), [this]
+		QuestionWidget->Ask(LOCTEXT("AskClose", "Do you want to close the private shop?"), [this]
 		{
 			if (UMT2PrivateShopComponent* OwnShop = GetShop()) { OwnShop->ServerCloseShop(); }
 		});
@@ -186,22 +155,17 @@ void UMT2PrivateShopWidget::Refresh()
 	NameText->SetText(FText::FromString(Mode == EMT2PrivateShopMode::Build ? ShopName
 		: Keeper && Keeper->GetPrivateShop() ? Keeper->GetPrivateShop()->GetSign() : FString()));
 	OpenButton->SetVisibility(Mode == EMT2PrivateShopMode::Build ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	for (int32 Cell = 0; Cell < GetCellCount(); ++Cell)
-	{
-		SetCell(Cell, nullptr);
-		CountTexts[Cell]->SetText(FText::GetEmpty());
-	}
+	for (int32 Cell = 0; Cell < GetSlotCount(); ++Cell) { SetCell(Cell, nullptr); }
 	const auto* Viewer = GetOwningPlayer() ? GetOwningPlayer()->GetPlayerState<AMT2PlayerState>() : nullptr;
 	for (const FMT2PrivateShopEntry& Entry : GetEntries())
 	{
 		const UMT2ItemTemplate* Template = MT2ItemUtils::ResolveTemplate(this, Entry.Item.Vnum);
-		if (!Template || Entry.Cell < 0 || Entry.Cell >= GetCellCount()) { continue; }
+		if (!Template || Entry.Cell < 0 || Entry.Cell >= GetSlotCount()) { continue; }
 		const FMT2ItemSlot& Item = Entry.Item;
 		SetCell(Entry.Cell, Template->Icon.LoadSynchronous(), Viewer ? UMT2ItemTooltipWidget::Create(GetOwningPlayer(), Template,
 			Item.Count, Viewer, Entry.Price, &Item.GetBonuses(), &Item.GetMetinSockets(), Item.GetSkillVnum(),
-			Item.GetAutoRecoveryState().RemainingAmount, &Item.GetAccessorySockets(), &Item, Item.Vnum) : nullptr);
-		SetCellHeight(Entry.Cell, MT2ItemUtils::GetInventorySize(this, Item.Vnum));
-		if (Item.Count > 1) { CountTexts[Entry.Cell]->SetText(FText::AsNumber(Item.Count)); }
+			Item.GetAutoRecoveryState().RemainingAmount, &Item.GetAccessorySockets(), &Item, Item.Vnum) : nullptr,
+			FLinearColor::White, Item.Count, MT2ItemUtils::GetInventorySize(this, Item.Vnum));
 	}
 }
 
@@ -245,7 +209,7 @@ void UMT2PrivateShopWidget::AskPrice(int32 Cell, int32 InventorySlot)
 	}
 	const FMT2ItemSlot& Item = *Cast<AMT2PlayerCharacter>(GetOwningPlayerPawn())->GetInventoryComponent()->FindItem(InventorySlot);
 	const int64* Remembered = RememberedPrices.Find(Item.Vnum);
-	AskText(LOCTEXT("AskPrice", "Price"), Remembered ? LexToString(*Remembered * Item.Count) : FString(),
+	QuestionWidget->AskText(LOCTEXT("AskPrice", "Price"), Remembered ? LexToString(*Remembered * Item.Count) : FString(),
 		[this, Cell, InventorySlot](const FString& PriceText) { AddOwnItem(Cell, InventorySlot, PriceText); });
 }
 
@@ -274,7 +238,7 @@ void UMT2PrivateShopWidget::AskToBuy(const FMT2PrivateShopEntry& Entry)
 {
 	const FText Name = MT2ItemUtils::GetDisplayName(MT2ItemUtils::ResolveTemplate(this, Entry.Item.Vnum), Entry.Item.Vnum);
 	const FText Price = FText::Format(LOCTEXT("Yang", "{0} Yang"), FText::AsNumber(Entry.Price));
-	Ask(Entry.Item.Count > 1
+	QuestionWidget->Ask(Entry.Item.Count > 1
 		? FText::Format(LOCTEXT("AskBuyMany", "Do you want to buy {0} {1} for {2}?"), FText::AsNumber(Entry.Item.Count), Name, Price)
 		: FText::Format(LOCTEXT("AskBuy", "Do you want to buy {0} for {1}?"), Name, Price), [this, Cell = Entry.Cell]
 	{

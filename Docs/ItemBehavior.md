@@ -200,7 +200,7 @@ saves the character at once, so the scroll and the HP are spent first and given 
 
 Differences from the original: the blocked maps apply to all scrolls, not only to 22000, 22010, 22011 and
 22020; 22011 and 22020 work, while the original always finds them too close to the destination; the
-ten-second wait after storage, shops, trades and refining is not ported.
+ten-second wait after shops, trades and refining is not ported (the one after opening the storeroom is).
 `-run=MT2ConfigureItemBehaviors -TeleportScrollsOnly` refreshes these 9 Blueprints.
 
 ## Ride seals
@@ -262,8 +262,8 @@ inventory slots (`UMT2InventoryComponent::FindItem`). Saves use container 2 for 
 sets. Stones saved in the inventory by earlier versions move to the bag when they are loaded.
 
 The windows are `UMT2DragonSoulWidget`, opened from the equipment panel, and
-`UMT2DragonSoulRefineWidget`, opened by NPC 20001. Both derive from `UMT2NativeWindow`, which can serve
-other windows made of original artwork. The first set shows the character for sky but is called
+`UMT2DragonSoulRefineWidget`, opened by NPC 20001. Their Blueprints are `MT2DragonSoul` and
+`MT2DragonSoulRefine` (see "Item windows"). The first set shows the character for sky but is called
 "Earth", and the second the reverse: the original English client does the same.
 
 Not ported: the original blocks attaching stones for 1.5 seconds after an attack or a skill. Normal
@@ -410,6 +410,7 @@ special item group or the single item:
 | 70050; 70051 | Doubles the recovery of negative karma over time; from monsters |
 | 71011, 71033, 72028-72030 | Allows emotions; see "Emotions" |
 | 70006, 70047, 71005-71007 | Understands, and is understood by, every kingdom; see "Language Rings" |
+| 72019-72021 | The storeroom opens with three pages; see "Storeroom" |
 | 71135, 71136, 71143, 71145, 71148, 71149, 71158 | Bonuses of their ATTR group, and an effect when put on |
 
 71016 and 71017 are not unique items in the installed item data, so their Blueprints do not have these effects.
@@ -422,9 +423,67 @@ ten levels below the player (`MobKillKarma*` and `PlayTimeKarma*` in the gamepla
 of a point). Maximum HP/SP percentages, limited to 3500 HP and 800 SP, and flat maximum SP now
 work from every source.
 
-These items still have no effect because the system they change does not exist here: 70012 (experience lost on death), 70040 (stamina use), 70052 (negative privileges)
-and 72019-72021 (storage). 72016-72018 (third hand) collect Yang automatically, which Unreal does for everyone.
+These items still have no effect because the system they change does not exist here: 70012 (experience lost on death), 70040 (stamina use) and 70052 (negative privileges). 72016-72018 (third hand) collect Yang automatically, which Unreal does for everyone.
 The original gives no effect to 39002, 70046, 70053, 70054, 71008-71010, 72302 and 72303.
+
+## Item windows
+
+The layout, pictures, captions and tooltips of these windows belong to Widget Blueprints in `/Game/UI` and can be changed
+in the designer. The C++ class only binds the widgets by name and fills them.
+
+| Blueprint | Used for |
+| --- | --- |
+| `MT2Storage`, `MT2StoragePassword`, `MT2StorageChangePassword` | Storeroom |
+| `MT2PrivateShop`, `MT2PrivateShopSign` | Private shop and the board above it |
+| `MT2DragonSoul`, `MT2DragonSoulRefine` | Dragon Souls. Names of the types, tints and the picture of a locked slot are class defaults. |
+| `MT2EmotionPage`, `MT2EmotionSlot` | Emotions, placed in `MT2CharacterWindow` |
+| `MT2Question` | The question inside every window: yes/no, a single OK, or a line of text |
+| `MT2Shop` | Shop of an NPC |
+| `MT2RefinementDialog`, `MT2RefinementMaterial`, `MT2ItemCell` | Refinement, one material of it, and an item on as many slots as it takes |
+| `MT2ItemTooltip`, `MT2TooltipSocket` | Tooltip of every item, one socket of it. Colours and the gap between groups are class defaults. |
+| `MT2SkillTooltip` | Tooltip of a skill, with the same settings |
+| `MT2QuestDialog`, `MT2QuestDialogOption` | Conversation of a quest and one of its answers. `DialogSizeBox` holds the smallest size. |
+| `MT2QuestLog`, `MT2QuestLogEntry` | Quest page, placed in `MT2CharacterWindow`, and one quest |
+| `MT2SkillPage`, `MT2SkillSlot` | Skill page, placed in `MT2CharacterWindow`, and its slots. `MT2QuickSlot` contains one with `Display Only`. |
+
+The storeroom, private shop, Dragon Soul and NPC shop windows derive from `UMT2WindowWidget` and need `WindowPanel`, `TitleBarWidget` and `QuestionWidget`. Their item slots are
+`MT2InventorySlot` widgets called `Slot00`, `Slot01` and so on; they can stand anywhere, and the Blueprint does not
+compile when one is missing. The title is a property of the title bar, and `Show Background` hides the frame of a slot
+whose window picture already has one. The window is dragged by its title bar, and a chosen button keeps its own
+pressed picture. The skill page finds its slots the same way: `ActiveSlot00` to `ActiveSlot23`, three grades per skill, and
+`SupportSlot00` to `SupportSlot11`. The classes are loaded through the `UI_MT2...` keys in `Config/DefaultGame.ini`.
+
+`LineText` in a tooltip is an example: every line copies its font, wrapping, alignment and margins, and takes its colour from the
+class defaults. Rows that repeat (materials, answers, quests, sockets) are Blueprints of their own, chosen in the class
+defaults of the Blueprint that lists them.
+
+`-run=MT2GenerateUIBlueprints -ItemWindows` creates the Blueprints that are missing and never changes existing ones. To
+get the original layout of one back, delete it first.
+
+## Storeroom
+
+The storekeeper (quest `stash`) rents a storeroom for 500 Yang. It belongs to the account, so all its
+characters share it. The rules are in `UMT2StorageComponent` on the player; the windows are in `UI/MT2StorageWidget`,
+with the Blueprints `MT2Storage`, `MT2StoragePassword` and `MT2StorageChangePassword` (see "Item windows").
+
+| Rule | Behavior |
+| --- | --- |
+| Size | One page of 5 x 9 cells. Three pages when it is opened while wearing a Storage Chest (72019, 72020, 72021). Without the chest the other pages are hidden; their items are kept. Items cannot cross a page edge. |
+| Password | At most six characters, `000000` until it is changed in the window. Stored as a salted hash. |
+| Opening | Only within 1000 units of the place where the storekeeper asked for the password, once every ten seconds (a wrong password counts too), and not while trading, selling or visiting a private shop. |
+| Moving items | Whole stacks into free cells. Stacks merge only inside the storeroom. Dragon Souls go back to their own bag. Refused: items with the anti-storage flag, 71009, active recovery potions. |
+| While open | No trade, private shop or NPC shop. Teleport scrolls and the Wedding Ring are refused, and for ten seconds after opening. |
+| Closing | By hand, by death, or by walking more than 1000 units away. Closing saves the character. |
+
+The storeroom is read from the database the first time a character opens it and then saved in the same transaction as
+the character (`account_storage`, `account_items`), so an item is never in both places or in neither. Without
+persistence it lasts as long as the character.
+
+Not ported: the item shop storeroom (`game.open_mall`), because nothing delivers items to it, and storing an item
+straight from an equipment slot. The importer accepts `game.set_safebox_level(1)`; other sizes stay unconverted.
+
+To refresh the chests: `-run=MT2ConfigureItemBehaviors -UniqueItemsOnly -Vnums=72019_72020_72021`. To refresh the quest:
+`-run=MT2ImportQuests -Quests=warehouse -Verify=BP_Quest_stash`.
 
 ## Private shop
 
@@ -524,7 +583,8 @@ page with X skips the engagement.
 
 Emotion Masks (71011, 71033, 72028-72030) let the wearer use the emotions; on the wedding map everybody
 can. `UMT2EmotionComponent` on the player holds the rules, `MT2Emotions` the list, and
-`UMT2EmotionPageWidget` is the page in the character window.
+`UMT2EmotionPageWidget` is the page in the character window. The Blueprint `MT2EmotionPage` decides which
+emotion each `MT2EmotionSlot` shows and where it stands.
 
 | Rule | Behavior |
 | --- | --- |

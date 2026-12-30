@@ -3440,6 +3440,15 @@ namespace
 					continue;
 				}
 			}
+			if (ExtractCallArguments(Line, TEXT("game.open_safebox"), Arguments))
+			{
+				FlushSay();
+				Nodes.Add(NewObject<UMT2QuestNode_OpenStorage>(State.Outer));
+				++State.Result->NodesCreated;
+				continue;
+			}
+			// One page is what every storeroom has.
+			if (ExtractCallArguments(Line, TEXT("game.set_safebox_level"), Arguments) && Arguments.TrimStartAndEnd() == TEXT("1")) { continue; }
 			// pc.give_exp_perc(name, level, percent): the reward the hunting missions promise ("you get
 			// 10% of a level"). Level and percent both matter, so it is handled apart from the flat forms.
 			if (ExtractCallArguments(Line, TEXT("pc.give_exp_perc"), Arguments))

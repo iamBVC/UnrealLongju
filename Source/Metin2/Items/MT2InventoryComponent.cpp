@@ -1232,6 +1232,26 @@ const UMT2ItemTemplate* UMT2InventoryComponent::GetTemplateAtSlot(int32 Inventor
 	return Slots.IsValidIndex(InventorySlot) ? ResolveTemplate(Slots[InventorySlot].Vnum) : nullptr;
 }
 
+FMT2ItemSlot UMT2InventoryComponent::TakeItem(int32 InventorySlot)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority()) { return FMT2ItemSlot(); }
+	if (UMT2DragonSoulComponent::IsBagSlot(InventorySlot)) { return GetDragonSouls()->TakeStone(InventorySlot); }
+	if (!Slots.IsValidIndex(InventorySlot) || Slots[InventorySlot].IsEmpty()) { return FMT2ItemSlot(); }
+	const FMT2ItemSlot Taken = Slots[InventorySlot];
+	Slots[InventorySlot] = FMT2ItemSlot();
+	OnInventoryChanged.Broadcast();
+	return Taken;
+}
+
+bool UMT2InventoryComponent::PlaceItem(int32 InventorySlot, const FMT2ItemSlot& Item)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || Item.IsEmpty() || !CanPlaceAt(InventorySlot, GetItemSize(Item.Vnum))) { return false; }
+	Slots[InventorySlot] = Item;
+	OnInventoryChanged.Broadcast();
+	if (Item.RealtimeExpiresAt > 0) { ProcessItemExpiry(); }
+	return true;
+}
+
 bool UMT2InventoryComponent::ExtractItemForDrop(
 	int32 InventorySlot, int32 Count, FMT2ItemSlot& OutDroppedItem)
 {

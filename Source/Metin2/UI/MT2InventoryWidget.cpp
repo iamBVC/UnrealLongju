@@ -41,6 +41,7 @@
 #include "Sound/SoundBase.h"
 #include "Engine/LocalPlayer.h"
 #include "UI/MT2CurrencyPanelWidget.h"
+#include "Storage/MT2StorageComponent.h"
 #include "UI/MT2CursorCarrySubsystem.h"
 #include "UI/MT2ShopWidget.h"
 #include "UI/MT2UIStyle.h"
@@ -358,6 +359,12 @@ void UMT2InventoryWidget::HandleSlotClicked(int32 SlotIndex, EMT2InventorySlotKi
 			if (SlotKind == EMT2InventorySlotKind::Item)
 			{
 				Player->ServerUnequipItem(Carry->GetCarryPayload());
+			}
+			break;
+		case EMT2CarryKind::Storage:
+			if (SlotKind == EMT2InventorySlotKind::Item)
+			{
+				Player->GetStorageComponent()->ServerWithdraw(Carry->GetCarryPayload(), SlotIndex);
 			}
 			break;
 		default:

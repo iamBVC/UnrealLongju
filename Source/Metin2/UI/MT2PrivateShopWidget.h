@@ -11,10 +11,11 @@
 
 #include "CoreMinimal.h"
 #include "Trade/MT2PrivateShopTypes.h"
-#include "UI/MT2NativeWindow.h"
+#include "UI/MT2WindowWidget.h"
 #include "MT2PrivateShopWidget.generated.h"
 
 class UMT2PrivateShopComponent;
+class UTextBlock;
 
 enum class EMT2PrivateShopMode : uint8
 {
@@ -24,14 +25,12 @@ enum class EMT2PrivateShopMode : uint8
 };
 
 // The original private shop window in its three uses.
-UCLASS()
-class METIN2_API UMT2PrivateShopWidget : public UMT2NativeWindow
+UCLASS(Abstract)
+class METIN2_API UMT2PrivateShopWidget : public UMT2WindowWidget
 {
 	GENERATED_BODY()
 
 public:
-	UMT2PrivateShopWidget(const FObjectInitializer& ObjectInitializer);
-
 	// Asks for the name of the shop, then shows the empty shelves. Prices are per piece.
 	void OpenBuilder(const TArray<FMT2PrivateShopPrice>& Prices);
 	// Follows UMT2PrivateShopComponent::GetView.
@@ -39,7 +38,9 @@ public:
 	virtual void Close() override;
 
 protected:
-	virtual void BuildContent() override;
+	virtual void NativeOnInitialized() override;
+	virtual int32 GetSlotCount() const override;
+	virtual int32 GetSlotColumns() const override;
 	virtual void HandleCellClicked(int32 Cell, bool bRightButton) override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
@@ -63,10 +64,7 @@ private:
 	UPROPERTY(Transient)
 	TArray<FMT2PrivateShopEntry> Offers;
 
-	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> NameText;
-	UPROPERTY(Transient)
-	TObjectPtr<UButton> OpenButton;
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UTextBlock>> CountTexts;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> NameText;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> OpenButton;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> CloseButton;
 };

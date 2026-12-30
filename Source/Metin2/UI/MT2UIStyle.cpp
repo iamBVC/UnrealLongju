@@ -16,9 +16,6 @@
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/SlateRenderer.h"
-#include "UI/MT2BoardWidget.h"
-#include "UI/MT2ThinBoard.h"
-#include "UI/MT2TitleBarWidget.h"
 #include "UI/MT2AtlasButton.h"
 #include "Config/MT2PathSettings.h"
 
@@ -177,62 +174,6 @@ void FMT2UIStyle::PlaceCaption(UTextBlock* Caption, float ButtonHeight)
 	}
 }
 
-UButton* FMT2UIStyle::MiddleButton(UWidgetTree& Tree, const FText& Caption)
-{
-	UMT2AtlasButton* Button = Tree.ConstructWidget<UMT2AtlasButton>();
-	Button->IsFocusable = false;
-	FButtonStyle Style = Button->GetStyle();
-	Style.SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0));
-	Button->SetStyle(Style);
-	Button->SetAtlasRegions(LoadTexture(UMT2PathSettings::Path(TEXT("UI_PublicAtlas"))),
-		FMT2AtlasRect(194, 142, 61, 21), FMT2AtlasRect(88, 181, 61, 21), FMT2AtlasRect(149, 181, 61, 21));
-	UTextBlock* Text = Label(Tree, Caption);
-	Button->AddChild(Text);
-	PlaceCaption(Text);
-	return Button;
-}
-
-UWidget* FMT2UIStyle::Board(UWidgetTree& Tree)
-{
-	UClass* Class = LoadClass<UMT2BoardWidget>(nullptr, UMT2PathSettings::Path(TEXT("UI_MT2Board")));
-	return Class ? Tree.ConstructWidget<UWidget>(Class) : nullptr;
-}
-
-UMT2TitleBarWidget* FMT2UIStyle::TitleBar(UWidgetTree& Tree, const FText& Title, float TextOffset)
-{
-	UClass* Class = LoadClass<UMT2TitleBarWidget>(nullptr, UMT2PathSettings::Path(TEXT("UI_MT2TitleBar")));
-	UMT2TitleBarWidget* Bar = Class ? Tree.ConstructWidget<UMT2TitleBarWidget>(Class) : nullptr;
-	if (Bar)
-	{
-		Bar->InitializeTitleBar(0.0f, Title, TextOffset);
-	}
-	return Bar;
-}
-
-FMT2Question FMT2UIStyle::Question(UWidgetTree& Tree, UCanvasPanel* Root)
-{
-	FMT2Question Result;
-	Result.Panel = Tree.ConstructWidget<UCanvasPanel>();
-	Result.Panel->SetVisibility(ESlateVisibility::Collapsed);
-	Place(Root, Result.Panel, FVector2D(-170.0, -53.0), FVector2D(340.0, 105.0), FAnchors(0.5f))->SetZOrder(100);
-	// The board lets the mouse through; nothing behind it may be clicked.
-	UBorder* Base = Tree.ConstructWidget<UBorder>();
-	Base->SetBrushColor(FLinearColor::Transparent);
-	Place(Result.Panel, Base, FVector2D::ZeroVector, FVector2D(340.0, 105.0));
-	if (UWidget* Back = Board(Tree))
-	{
-		Place(Result.Panel, Back, FVector2D::ZeroVector, FVector2D(340.0, 105.0));
-	}
-	Result.Message = Label(Tree, FText::GetEmpty());
-	Result.Message->SetWrapTextAt(310.0f);
-	Place(Result.Panel, Result.Message, FVector2D(170.0, 39.0), FVector2D::ZeroVector, FAnchors(0.0f), FVector2D(0.5, 0.5))->SetAutoSize(true);
-	Result.Yes = MiddleButton(Tree, NSLOCTEXT("MT2UI", "Yes", "Yes"));
-	Place(Result.Panel, Result.Yes, FVector2D(100.0, 63.0), FVector2D(61.0, 21.0));
-	Result.No = MiddleButton(Tree, NSLOCTEXT("MT2UI", "No", "No"));
-	Place(Result.Panel, Result.No, FVector2D(180.0, 63.0), FVector2D(61.0, 21.0));
-	return Result;
-}
-
 void FMT2UIStyle::PlaceBar3D(UWidgetTree& Tree, UCanvasPanel* Canvas, const FVector2D& Position, const FVector2D& Size)
 {
 	const auto Fill = [&](const FVector2D& Offset, const FVector2D& Extent, const FLinearColor& Color)
@@ -249,39 +190,6 @@ void FMT2UIStyle::PlaceBar3D(UWidgetTree& Tree, UCanvasPanel* Canvas, const FVec
 	Fill(FVector2D::ZeroVector, FVector2D(1.0, Size.Y), Dark);
 	Fill(FVector2D(0.0, Size.Y), FVector2D(Size.X + 1.0, 1.0), Light);
 	Fill(FVector2D(Size.X, 0.0), FVector2D(1.0, Size.Y + 1.0), Light);
-}
-
-UWidget* FMT2UIStyle::TooltipBoard(UWidgetTree& Tree, UVerticalBox* Lines, float Width)
-{
-	USizeBox* Box = Tree.ConstructWidget<USizeBox>();
-	Box->SetMinDesiredWidth(Width);
-	UOverlay* Layers = Tree.ConstructWidget<UOverlay>();
-	Box->AddChild(Layers);
-	UOverlaySlot* Back = Layers->AddChildToOverlay(Tree.ConstructWidget<UMT2ThinBoard>());
-	Back->SetHorizontalAlignment(HAlign_Fill);
-	Back->SetVerticalAlignment(VAlign_Fill);
-	UOverlaySlot* Front = Layers->AddChildToOverlay(Lines);
-	Front->SetHorizontalAlignment(HAlign_Fill);
-	Front->SetPadding(FMargin(8.0f, 12.0f, 8.0f, 10.0f));
-	return Box;
-}
-
-void FMT2UIStyle::AddTooltipLine(UVerticalBox* Lines, UTextBlock* Line)
-{
-	FSlateFontInfo Outlined = Line->GetFont();
-	Outlined.OutlineSettings = FFontOutlineSettings(1, FLinearColor::Black);
-	Line->SetFont(Outlined);
-	Line->SetJustification(ETextJustify::Center);
-	// Every line, wrapped or not, takes 17 pixels with the outline.
-	const float Height = FSlateApplication::IsInitialized() && FSlateApplication::Get().GetRenderer()
-		? FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->GetMaxCharacterHeight(Outlined) + 2.0f : 15.0f;
-	Line->SetLineHeightPercentage(17.0f / Height);
-	Line->SetApplyLineHeightToBottomLine(true);
-	if (UVerticalBoxSlot* Slot = Lines->AddChildToVerticalBox(Line))
-	{
-		Slot->SetHorizontalAlignment(HAlign_Center);
-		Slot->SetPadding(FMargin(0.0f));
-	}
 }
 
 FText FMT2UIStyle::Money(int64 Amount)

@@ -21,9 +21,6 @@ class UImage;
 class UTextBlock;
 class UMT2AtlasImage;
 class UMT2BoardWidget;
-class UMT2EmotionPageWidget;
-class UMT2SkillPageWidget;
-class UMT2QuestLogWidget;
 class UMT2TitleBarWidget;
 class AMT2PlayerCharacter;
 class AMT2PlayerState;
@@ -81,7 +78,6 @@ private:
 	void RefreshStats();
 	void SpendStatPoint(EMT2PrimaryStat Stat);
 	void ReduceStat(EMT2PrimaryStat Stat);
-	void BuildMinusButtons();
 	EMT2CharacterWindowPage ActivePage = EMT2CharacterWindowPage::Stats;
 	TWeakObjectPtr<AMT2PlayerState> BoundPlayerState;
 	TWeakObjectPtr<AMT2PlayerCharacter> BoundPlayerCharacter;
@@ -94,11 +90,8 @@ private:
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> QuestsTabButton;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UCanvasPanel> StatsPage;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UCanvasPanel> SkillsPage;
-	UPROPERTY(Transient) TObjectPtr<UMT2SkillPageWidget> SkillPageWidget;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UCanvasPanel> EmotionsPage;
-	UPROPERTY(Transient) TObjectPtr<UMT2EmotionPageWidget> EmotionPageWidget;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UCanvasPanel> QuestsPage;
-	UPROPERTY(Transient) TObjectPtr<UMT2QuestLogWidget> QuestLogWidget;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UImage> FaceImage;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> GuildNameText;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> CharacterNameText;
@@ -126,5 +119,8 @@ private:
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> StrengthPlusButton;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> DexterityPlusButton;
 	// Vitality, intelligence, strength, dexterity. Only shown while stat resets are left.
-	UPROPERTY(Transient) TArray<TObjectPtr<UButton>> MinusButtons;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> ConstitutionMinusButton;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> IntelligenceMinusButton;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> StrengthMinusButton;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> DexterityMinusButton;
 };

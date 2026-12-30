@@ -15,6 +15,4 @@ UCLASS(Blueprintable)
 class METIN2_API UMT2ItemRingTemplate : public UMT2ItemEquipmentTemplate
 {
 	GENERATED_BODY()
-public:
-	virtual TSubclassOf<UMT2ItemTooltipWidget> GetDefaultTooltipClass() const override;
 };

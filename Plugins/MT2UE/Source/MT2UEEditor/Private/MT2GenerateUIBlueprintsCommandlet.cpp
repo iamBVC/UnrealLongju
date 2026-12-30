@@ -31,6 +31,7 @@
 #include "Components/TextBlock.h"
 #include "Components/Throbber.h"
 #include "Components/VerticalBox.h"
+#include "Components/WidgetSwitcher.h"
 #include "Engine/Texture2D.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -76,6 +77,36 @@
 #include "UI/MT2GuildWidget.h"
 #include "UI/MT2GuildInviteDialogWidget.h"
 #include "UI/MT2TitleBarWidget.h"
+#include "UI/MT2DragonSoulRefineWidget.h"
+#include "UI/MT2DragonSoulWidget.h"
+#include "UI/MT2EmotionPageWidget.h"
+#include "UI/MT2PrivateShopSignComponent.h"
+#include "UI/MT2PrivateShopWidget.h"
+#include "UI/MT2QuestionWidget.h"
+#include "UI/MT2StorageWidget.h"
+#include "UI/MT2ItemCellWidget.h"
+#include "UI/MT2ItemTooltipWidget.h"
+#include "UI/MT2NumberText.h"
+#include "UI/MT2QuestDialogOptionWidget.h"
+#include "UI/MT2QuestDialogWidget.h"
+#include "UI/MT2QuestLogEntryWidget.h"
+#include "UI/MT2QuestLogWidget.h"
+#include "UI/MT2RefinementDialogWidget.h"
+#include "UI/MT2RefinementMaterialWidget.h"
+#include "UI/MT2ShopWidget.h"
+#include "UI/MT2SkillPageWidget.h"
+#include "UI/MT2SkillSlotWidget.h"
+#include "UI/MT2SkillTooltipWidget.h"
+#include "UI/MT2SlotEffectWidget.h"
+#include "UI/MT2ThinBoard.h"
+#include "UI/MT2TooltipSocketWidget.h"
+#include "Components/ButtonSlot.h"
+#include "Components/SizeBoxSlot.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Items/DragonSoul/MT2DragonSoulComponent.h"
+#include "Storage/MT2StorageComponent.h"
+#include "Trade/MT2PrivateShopComponent.h"
+#include "Emotions/MT2EmotionTypes.h"
 #include "UI/MT2MessengerWidget.h"
 #include "UI/MT2FriendAddDialogWidget.h"
 #include "Components/WrapBox.h"
@@ -1158,6 +1189,956 @@ namespace
 		UButton* Cancel = MakeMT2Button(Tree, TEXT("CancelButton"), TEXT("Cancel"), EMT2GeneratedButtonSize::Middle);
 		Place(Root, Cancel, FVector2D(296,166), FVector2D(78,20));
 		return CompileAndSave(BP);
+	}
+
+	// Item windows (-ItemWindows). Every function builds its Blueprint once and leaves an existing one alone, because
+	// from then on the asset belongs to the designer.
+	bool BeginNew(const TCHAR* Name, UClass* ParentClass, UWidgetBlueprint*& BP, UWidgetTree*& Tree)
+	{
+		const UWidgetBlueprint* Existing = FPackageName::DoesPackageExist(FString::Printf(TEXT("%s%s"), UIPath(), Name)) ? LoadBP(Name) : nullptr;
+		// An asset without any widget is only a shell that was never used.
+		if (Existing && Existing->WidgetTree && Existing->WidgetTree->RootWidget)
+		{
+			UE_LOG(LogTemp, Display, TEXT("%s exists and is left as it is."), Name);
+			return false;
+		}
+		return BeginOrCreate(Name, ParentClass, BP, Tree);
+	}
+
+	template <typename T>
+	void SetInstanceValue(UObject* Object, const TCHAR* PropertyName, const T& Value)
+	{
+		FProperty* Property = Object->GetClass()->FindPropertyByName(PropertyName);
+		check(Property && Property->GetElementSize() == sizeof(T));
+		*Property->ContainerPtrToValuePtr<T>(Object) = Value;
+	}
+
+	template <typename T>
+	T* Name(T* Widget, const TCHAR* NewName)
+	{
+		Widget->Rename(NewName);
+		Widget->bIsVariable = true;
+		return Widget;
+	}
+
+	UTexture2D* LoadDragonSoulArt(const TCHAR* ArtName)
+	{
+		return FMT2UIStyle::LoadTexture(*UMT2PathSettings::Format(TEXT("UI_DragonSoulTexture"), TEXT("%s%s"), ArtName, ArtName));
+	}
+
+	FVector2D ArtSize(UTexture2D* Texture)
+	{
+		return Texture ? FVector2D(Texture->GetImportedSize()) : FVector2D(32.0);
+	}
+
+	UTextBlock* PlaceLabel(UWidgetTree* Tree, UCanvasPanel* Canvas, const TCHAR* LabelName, const FText& Text, const FVector2D& Position,
+		const FVector2D& Size, ETextJustify::Type Justification = ETextJustify::Center, const FLinearColor& Color = FMT2UIStyle::TextColor())
+	{
+		UTextBlock* Label = Name(FMT2UIStyle::Label(*Tree, Text, FMT2UIStyle::TextPixels, Justification), LabelName);
+		Label->SetColorAndOpacity(Color);
+		Label->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Place(Canvas, Label, Position, Size);
+		return Label;
+	}
+
+	void AddCaption(UWidgetTree* Tree, UButton* Button, const FText& Caption, float Height)
+	{
+		FButtonStyle Style = Button->GetStyle();
+		Style.SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0));
+		Button->SetStyle(Style);
+		if (Caption.IsEmpty()) { return; }
+		UTextBlock* Label = Name(FMT2UIStyle::Label(*Tree, Caption), *(Button->GetName() + TEXT("Label")));
+		Button->AddChild(Label);
+		FMT2UIStyle::PlaceCaption(Label, Height);
+	}
+
+	UButton* MakeAtlasButton(UWidgetTree* Tree, const TCHAR* ButtonName, const FText& Caption, const TCHAR* AtlasKey,
+		const FMT2AtlasRegion& Normal, const FMT2AtlasRegion& Hovered, const FMT2AtlasRegion& Pressed)
+	{
+		UMT2AtlasButton* Button = Make<UMT2AtlasButton>(Tree, ButtonName);
+		Button->IsFocusable = false;
+		AddCaption(Tree, Button, Caption, Normal.Size().Y);
+		SetButtonAtlas(Button, FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(AtlasKey)), Normal, Hovered, Pressed);
+		return Button;
+	}
+
+	// middle_button_01 to 03
+	UButton* PlaceMiddleButton(UWidgetTree* Tree, UCanvasPanel* Canvas, const TCHAR* ButtonName, const FText& Caption, const FVector2D& Position)
+	{
+		UButton* Button = MakeAtlasButton(Tree, ButtonName, Caption, TEXT("UI_PublicAtlas"), {194, 142, 255, 163}, {88, 181, 149, 202}, {149, 181, 210, 202});
+		Place(Canvas, Button, Position, FVector2D(61.0, 21.0));
+		return Button;
+	}
+
+	// Button with one Dragon Soul picture per state, in the size of the picture.
+	UButton* PlaceArtButton(UWidgetTree* Tree, UCanvasPanel* Canvas, const TCHAR* ButtonName, const FText& Caption, const FString& Art, const FVector2D& Position)
+	{
+		UTexture2D* Normal = LoadDragonSoulArt(*(Art + TEXT("1")));
+		UButton* Button = Name(FMT2UIStyle::TextureButton(*Tree, Normal, LoadDragonSoulArt(*(Art + TEXT("2"))), LoadDragonSoulArt(*(Art + TEXT("3")))), ButtonName);
+		AddCaption(Tree, Button, Caption, ArtSize(Normal).Y);
+		Place(Canvas, Button, Position, ArtSize(Normal));
+		return Button;
+	}
+
+	UMT2AtlasImage* PlaceAtlasImage(UWidgetTree* Tree, UCanvasPanel* Canvas, const TCHAR* ImageName, const FMT2AtlasRegion& Region, const FVector2D& Position,
+		const TCHAR* AtlasKey = TEXT("UI_PublicAtlas"))
+	{
+		UMT2AtlasImage* Image = Make<UMT2AtlasImage>(Tree, ImageName);
+		SetImageAtlas(Image, FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(AtlasKey)), Region);
+		Image->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Place(Canvas, Image, Position, Region.Size());
+		return Image;
+	}
+
+	// The common board stretches to the size of its slot, but lets the mouse through.
+	bool PlaceBoard(UWidgetTree* Tree, UCanvasPanel* Canvas, const FVector2D& Size)
+	{
+		UBorder* Blocker = Make<UBorder>(Tree, TEXT("InputBlocker"));
+		Blocker->SetBrushColor(FLinearColor::Transparent);
+		Place(Canvas, Blocker, FVector2D::ZeroVector, Size);
+		UWidget* Board = MakeChild(Tree, TEXT("MT2Board"), UMT2BoardWidget::StaticClass(), TEXT("BoardWidget"));
+		Place(Canvas, Board, FVector2D::ZeroVector, Size);
+		return Board != nullptr;
+	}
+
+	struct FItemWindow
+	{
+		UWidgetBlueprint* BP = nullptr;
+		UWidgetTree* Tree = nullptr;
+		UCanvasPanel* Window = nullptr;
+	};
+
+	// Full screen root, the window (around the middle unless told otherwise) and the question on top. Without a background the window
+	// gets the common board.
+	bool BeginWindow(const TCHAR* AssetName, UClass* ParentClass, const FText& Title, FVector2D Size, UTexture2D* Background,
+		const FVector2D& Offset, const FVector2D& TitlePosition, float TitleWidth, float TitleTextOffset, FItemWindow& Out,
+		const FAnchors& Anchors = FAnchors(0.5f), const FVector2D& Alignment = FVector2D(0.5))
+	{
+		if (!BeginNew(AssetName, ParentClass, Out.BP, Out.Tree)) { return false; }
+		UCanvasPanel* Root = Make<UCanvasPanel>(Out.Tree, TEXT("ScreenRoot"));
+		// The root covers the screen, so only the window itself may take the mouse.
+		Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		Out.Tree->RootWidget = Root;
+		Out.Window = Make<UCanvasPanel>(Out.Tree, TEXT("WindowPanel"));
+		if (Background)
+		{
+			Size = ArtSize(Background);
+			UImage* Image = Name(FMT2UIStyle::Image(*Out.Tree, Background), TEXT("BackgroundImage"));
+			Place(Out.Window, Image, FVector2D::ZeroVector, Size);
+		}
+		else if (!PlaceBoard(Out.Tree, Out.Window, Size)) { return false; }
+		Place(Root, Out.Window, Offset, Size, Anchors, Alignment);
+
+		UWidget* TitleBar = MakeChild(Out.Tree, TEXT("MT2TitleBar"), UMT2TitleBarWidget::StaticClass(), TEXT("TitleBarWidget"));
+		UWidget* Question = MakeChild(Out.Tree, TEXT("MT2Question"), UMT2QuestionWidget::StaticClass(), TEXT("QuestionWidget"));
+		if (!TitleBar || !Question) { return false; }
+		SetInstanceValue(TitleBar, TEXT("Title"), Title);
+		SetInstanceValue(TitleBar, TEXT("TextOffset"), TitleTextOffset);
+		Place(Out.Window, TitleBar, TitlePosition, FVector2D(TitleWidth, 23.0));
+		// Not in the way of the designer; the window shows it when there is something to ask.
+		Question->SetVisibility(ESlateVisibility::Collapsed);
+		Place(Root, Question, FVector2D(-170.0, -53.0), FVector2D(340.0, 105.0), FAnchors(0.5f))->SetZOrder(100);
+		return true;
+	}
+
+	bool PlaceSlot(const FItemWindow& Window, int32 Cell, const FVector2D& Position, bool bShowBackground)
+	{
+		UWidget* Slot = MakeChild(Window.Tree, TEXT("MT2InventorySlot"), UMT2InventorySlotWidget::StaticClass(), *FString::Printf(TEXT("Slot%02d"), Cell));
+		if (!Slot) { return false; }
+		SetInstanceValue(Slot, TEXT("bShowBackground"), bShowBackground);
+		Place(Window.Window, Slot, Position, FVector2D(32.0));
+		return true;
+	}
+
+	bool PlaceSlotGrid(const FItemWindow& Window, int32 FirstCell, int32 Count, int32 Columns, const FVector2D& Position, bool bShowBackground)
+	{
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			if (!PlaceSlot(Window, FirstCell + Index, Position + FVector2D(Index % Columns, Index / Columns) * 32.0, bShowBackground)) { return false; }
+		}
+		return true;
+	}
+
+	UEditableTextBox* MakeLineInput(UWidgetTree* Tree, const TCHAR* InputName, const FSlateBrush& Background)
+	{
+		UEditableTextBox* Input = Make<UEditableTextBox>(Tree, InputName);
+		FEditableTextBoxStyle Style = Input->GetWidgetStyle();
+		Style.SetBackgroundImageNormal(Background).SetBackgroundImageHovered(Background).SetBackgroundImageFocused(Background);
+		Style.SetFont(FMT2UIStyle::Font()).SetPadding(FMargin(3.0f, 3.0f));
+		Style.SetForegroundColor(FMT2UIStyle::TextColor()).SetFocusedForegroundColor(FMT2UIStyle::TextColor());
+		Input->SetWidgetStyle(Style);
+		return Input;
+	}
+
+	// uiscript/questiondialog.py
+	void BuildQuestion()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (!BeginNew(TEXT("MT2Question"), UMT2QuestionWidget::StaticClass(), BP, Tree)) { return; }
+		UCanvasPanel* Root = Make<UCanvasPanel>(Tree, TEXT("QuestionRoot"));
+		Tree->RootWidget = Root;
+		if (!PlaceBoard(Tree, Root, FVector2D(340.0, 105.0))) { return; }
+		auto Message = [Tree](UCanvasPanel* Canvas, const TCHAR* TextName, float CentreY)
+		{
+			UTextBlock* Text = Name(FMT2UIStyle::Label(*Tree, NSLOCTEXT("MT2UI", "Question", "Question")), TextName);
+			Text->SetWrapTextAt(310.0f);
+			Place(Canvas, Text, FVector2D(170.0, CentreY), FVector2D::ZeroVector, FAnchors(0.0f), FVector2D(0.5))->SetAutoSize(true);
+		};
+		Message(Root, TEXT("MessageText"), 39.0f);
+		UCanvasPanel* InputPanel = Make<UCanvasPanel>(Tree, TEXT("InputPanel"));
+		InputPanel->SetVisibility(ESlateVisibility::Collapsed);
+		Place(Root, InputPanel, FVector2D::ZeroVector, FVector2D(340.0, 63.0));
+		Message(InputPanel, TEXT("InputMessageText"), 24.0f);
+		FSlateBrush InputBack;
+		InputBack.TintColor = FLinearColor(0.0f, 0.0f, 0.0f, 0.6f);
+		Place(InputPanel, MakeLineInput(Tree, TEXT("AnswerInput"), InputBack), FVector2D(70.0, 40.0), FVector2D(200.0, 18.0));
+		PlaceMiddleButton(Tree, Root, TEXT("YesButton"), NSLOCTEXT("MT2UI", "Yes", "Yes"), FVector2D(100.0, 63.0));
+		PlaceMiddleButton(Tree, Root, TEXT("NoButton"), NSLOCTEXT("MT2UI", "No", "No"), FVector2D(180.0, 63.0));
+		PlaceMiddleButton(Tree, Root, TEXT("OkButton"), NSLOCTEXT("MT2UI", "Ok", "OK"), FVector2D(140.0, 63.0))->SetVisibility(ESlateVisibility::Collapsed);
+		CompileAndSave(BP);
+	}
+
+	// uiscript/safeboxwindow.py
+	void BuildStorage()
+	{
+		FItemWindow Window;
+		if (!BeginWindow(TEXT("MT2Storage"), UMT2StorageWidget::StaticClass(), NSLOCTEXT("MT2Storage", "Title", "Storeroom"),
+			FVector2D(176.0, 418.0), nullptr, FVector2D(-60.0, 0.0), FVector2D(8.0, 7.0), 161.0f, 0.0f, Window)) { return; }
+		UWidgetTree* Tree = Window.Tree;
+		if (!PlaceSlotGrid(Window, 0, UMT2StorageComponent::CellsPerPage, UMT2StorageComponent::Columns, FVector2D(8.0, 35.0), true)) { return; }
+		// The row stays centred when some of its buttons are hidden.
+		UHorizontalBox* Pages = Make<UHorizontalBox>(Tree, TEXT("PageButtonRow"));
+		const TCHAR* PageNames[] = {TEXT("FirstPageButton"), TEXT("SecondPageButton"), TEXT("ThirdPageButton")};
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(PageNames); ++Index)
+		{
+			USizeBox* Box = Make<USizeBox>(Tree, *FString::Printf(TEXT("%sSize"), PageNames[Index]));
+			Box->SetWidthOverride(52.0f);
+			Box->SetHeightOverride(19.0f);
+			// tab_button_middle_01 to 03
+			Box->AddChild(MakeAtlasButton(Tree, PageNames[Index], FText::FromString(FString::ChrN(Index + 1, TEXT('I'))), TEXT("UI_WindowsAtlas"),
+				{449, 53, 501, 72}, {220, 227, 272, 246}, {272, 227, 324, 246}));
+			Pages->AddChildToHorizontalBox(Box);
+		}
+		Place(Window.Window, Pages, FVector2D(88.0, 333.0), FVector2D::ZeroVector, FAnchors(0.0f), FVector2D(0.5, 0.0))->SetAutoSize(true);
+		// large_button_01 to 03
+		auto LargeButton = [&](const TCHAR* ButtonName, const FText& Caption, float Y)
+		{
+			Place(Window.Window, MakeAtlasButton(Tree, ButtonName, Caption, TEXT("UI_PublicAtlas"), {155, 0, 243, 21}, {106, 142, 194, 163}, {0, 181, 88, 202}),
+				FVector2D(44.0, Y), FVector2D(88.0, 21.0));
+		};
+		LargeButton(TEXT("ChangePasswordButton"), NSLOCTEXT("MT2Storage", "ChangePassword", "Change Password"), 360.0f);
+		LargeButton(TEXT("CloseButton"), NSLOCTEXT("MT2Storage", "Close", "Close"), 381.0f);
+		CompileAndSave(Window.BP);
+	}
+
+	void PlacePasswordInput(const FItemWindow& Window, const TCHAR* InputName, const FVector2D& Position)
+	{
+		// parameter_slot_02
+		const FMT2AtlasRegion Region(60, 232, 121, 250);
+		PlaceAtlasImage(Window.Tree, Window.Window, *FString::Printf(TEXT("%sFrame"), InputName), Region, Position);
+		FSlateBrush Clear;
+		Clear.DrawAs = ESlateBrushDrawType::NoDrawType;
+		UEditableTextBox* Input = MakeLineInput(Window.Tree, InputName, Clear);
+		Input->SetIsPassword(true);
+		Place(Window.Window, Input, Position, Region.Size());
+	}
+
+	// uiscript/passworddialog.py
+	void BuildStoragePassword()
+	{
+		FItemWindow Window;
+		if (!BeginWindow(TEXT("MT2StoragePassword"), UMT2StoragePasswordWidget::StaticClass(), NSLOCTEXT("MT2Storage", "PasswordTitle", "Saving Password"),
+			FVector2D(250.0, 150.0), nullptr, FVector2D::ZeroVector, FVector2D(8.0, 7.0), 235.0f, 0.0f, Window)) { return; }
+		const TPair<FText, double> Lines[] = {
+			{NSLOCTEXT("MT2Storage", "Password1", "Enter your password"), 30.0},
+			{NSLOCTEXT("MT2Storage", "Password2", "to open the storeroom."), 42.0},
+			{NSLOCTEXT("MT2Storage", "Password3", "Already changed your password?"), 80.0},
+			{NSLOCTEXT("MT2Storage", "Password4", "If not, your password will be '000000'."), 92.0},
+			{NSLOCTEXT("MT2Storage", "Password5", "Change your password in storage."), 104.0}};
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Lines); ++Index)
+		{
+			PlaceLabel(Window.Tree, Window.Window, *FString::Printf(TEXT("HintText%d"), Index), Lines[Index].Key, FVector2D(0.0, Lines[Index].Value),
+				FVector2D(250.0, 13.0), ETextJustify::Center, FMT2UIStyle::ScriptTextColor());
+		}
+		PlacePasswordInput(Window, TEXT("PasswordInput"), FVector2D(94.5, 56.0));
+		PlaceMiddleButton(Window.Tree, Window.Window, TEXT("OkButton"), NSLOCTEXT("MT2Storage", "Ok", "OK"), FVector2D(59.0, 120.0));
+		PlaceMiddleButton(Window.Tree, Window.Window, TEXT("CancelButton"), NSLOCTEXT("MT2Storage", "Cancel", "Cancel"), FVector2D(130.0, 120.0));
+		CompileAndSave(Window.BP);
+	}
+
+	// uiscript/changepassworddialog.py
+	void BuildStorageChangePassword()
+	{
+		FItemWindow Window;
+		if (!BeginWindow(TEXT("MT2StorageChangePassword"), UMT2StorageChangePasswordWidget::StaticClass(), NSLOCTEXT("MT2Storage", "ChangeTitle", "Password Change"),
+			FVector2D(220.0, 137.0), nullptr, FVector2D::ZeroVector, FVector2D(8.0, 7.0), 205.0f, 0.0f, Window)) { return; }
+		auto Row = [&](const TCHAR* InputName, const FText& Caption, float Y)
+		{
+			PlaceLabel(Window.Tree, Window.Window, *FString::Printf(TEXT("%sLabel"), InputName), Caption, FVector2D(25.0, Y + 3.0), FVector2D(195.0, 13.0),
+				ETextJustify::Left, FMT2UIStyle::ScriptTextColor());
+			PlacePasswordInput(Window, InputName, FVector2D(135.0, Y));
+		};
+		Row(TEXT("OldPasswordInput"), NSLOCTEXT("MT2Storage", "OldPassword", "Old Password"), 34.0f);
+		Row(TEXT("NewPasswordInput"), NSLOCTEXT("MT2Storage", "NewPassword", "New Password"), 59.0f);
+		Row(TEXT("ConfirmPasswordInput"), NSLOCTEXT("MT2Storage", "Confirm", "Confirm new Password"), 79.0f);
+		PlaceMiddleButton(Window.Tree, Window.Window, TEXT("OkButton"), NSLOCTEXT("MT2Storage", "Ok", "OK"), FVector2D(44.5, 103.0));
+		PlaceMiddleButton(Window.Tree, Window.Window, TEXT("CancelButton"), NSLOCTEXT("MT2Storage", "Cancel", "Cancel"), FVector2D(114.5, 103.0));
+		CompileAndSave(Window.BP);
+	}
+
+	// uiscript/privateshopbuilder.py
+	void BuildPrivateShop()
+	{
+		FItemWindow Window;
+		if (!BeginWindow(TEXT("MT2PrivateShop"), UMT2PrivateShopWidget::StaticClass(), NSLOCTEXT("MT2PrivateShop", "Title", "Private Shop"),
+			FVector2D(184.0, 354.0), nullptr, FVector2D(-60.0, 0.0), FVector2D(8.0, 8.0), 169.0f, 1.0f, Window)) { return; }
+		FMT2UIStyle::PlaceBar3D(*Window.Tree, Window.Window, FVector2D(13.0, 35.0), FVector2D(157.0, 18.0));
+		PlaceLabel(Window.Tree, Window.Window, TEXT("NameText"), NSLOCTEXT("MT2PrivateShop", "Name", "Shop name"), FVector2D(16.0, 39.0), FVector2D(151.0, 13.0),
+			ETextJustify::Left)->SetClipping(EWidgetClipping::ClipToBounds);
+		if (!PlaceSlotGrid(Window, 0, UMT2PrivateShopComponent::Columns * UMT2PrivateShopComponent::Rows, UMT2PrivateShopComponent::Columns,
+			FVector2D(12.0, 60.0), true)) { return; }
+		PlaceMiddleButton(Window.Tree, Window.Window, TEXT("OpenButton"), NSLOCTEXT("MT2PrivateShop", "Open", "OK"), FVector2D(21.0, 321.0));
+		PlaceMiddleButton(Window.Tree, Window.Window, TEXT("CloseButton"), NSLOCTEXT("MT2PrivateShop", "Close", "Close"), FVector2D(104.0, 321.0));
+		CompileAndSave(Window.BP);
+	}
+
+	void BuildPrivateShopSign()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (!BeginNew(TEXT("MT2PrivateShopSign"), UMT2PrivateShopSignWidget::StaticClass(), BP, Tree)) { return; }
+		UTextBlock* Sign = Name(FMT2UIStyle::Label(*Tree, NSLOCTEXT("MT2PrivateShop", "Name", "Shop name")), TEXT("SignText"));
+		Tree->RootWidget = FMT2UIStyle::ThinBoard(*Tree, Sign, FMargin(10.0f, 3.0f));
+		CompileAndSave(BP);
+	}
+
+	// uiscript/dragonsoulwindow.py
+	void BuildDragonSoul()
+	{
+		FItemWindow Window;
+		if (!BeginWindow(TEXT("MT2DragonSoul"), UMT2DragonSoulWidget::StaticClass(), NSLOCTEXT("MT2DragonSoul", "Title", "Dragon Stone Alchemy"),
+			FVector2D::ZeroVector, LoadDragonSoulArt(TEXT("dragon_soul_bg")), FVector2D(120.0, 0.0), FVector2D(8.0, 7.0), 271.0f, 0.0f, Window)) { return; }
+		UWidgetTree* Tree = Window.Tree;
+		UCanvasPanel* Canvas = Window.Window;
+		const FVector2D SetPositions[] = {{128, 53}, {59, 93}, {59, 179}, {128, 219}, {194, 179}, {194, 93}};
+		for (int32 Cell = 0; Cell < UE_ARRAY_COUNT(SetPositions); ++Cell)
+		{
+			if (!PlaceSlot(Window, Cell, SetPositions[Cell], false)) { return; }
+		}
+		if (!PlaceSlotGrid(Window, UE_ARRAY_COUNT(SetPositions), UMT2DragonSoulComponent::CellsPerPage, 8, FVector2D(15.0, 355.0), false)) { return; }
+		PlaceArtButton(Tree, Canvas, TEXT("EarthButton"), FText::GetEmpty(), TEXT("deck1_"), FVector2D(21.0, 230.0))->SetToolTipText(NSLOCTEXT("MT2DragonSoul", "Earth", "Earth"));
+		PlaceArtButton(Tree, Canvas, TEXT("SkyButton"), FText::GetEmpty(), TEXT("deck2_"), FVector2D(234.0, 230.0))->SetToolTipText(NSLOCTEXT("MT2DragonSoul", "Sky", "Sky"));
+		// The tabs are one picture per chosen type, with an invisible button over each of them.
+		UWidgetSwitcher* Tabs = Make<UWidgetSwitcher>(Tree, TEXT("TypeTabs"));
+		Tabs->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Place(Canvas, Tabs, FVector2D(10.0, 279.0), ArtSize(LoadDragonSoulArt(TEXT("tap01"))));
+		for (int32 Index = 0; Index < 6; ++Index)
+		{
+			Tabs->AddChild(Name(FMT2UIStyle::Image(*Tree, LoadDragonSoulArt(*FString::Printf(TEXT("tap%02d"), Index + 1))), *FString::Printf(TEXT("TypeTabs%d"), Index)));
+			UButton* Tab = Make<UButton>(Tree, *FString::Printf(TEXT("TypeButton%d"), Index));
+			Tab->IsFocusable = false;
+			Tab->SetBackgroundColor(FLinearColor::Transparent);
+			Place(Canvas, Tab, FVector2D(12.0 + Index * 40.0, 281.0), FVector2D(36.0, 27.0));
+		}
+		PlaceLabel(Tree, Canvas, TEXT("TypeText"), NSLOCTEXT("MT2DragonSoul", "Diamond", "Dragon Diamond"), FVector2D(18.0, 316.0), FVector2D(250.0, 16.0), ETextJustify::Left);
+		const FText GradeNames[] = {NSLOCTEXT("MT2DragonSoul", "Rough", "Rough"), NSLOCTEXT("MT2DragonSoul", "Cut", "Cut"), NSLOCTEXT("MT2DragonSoul", "Rare", "Rare"),
+			NSLOCTEXT("MT2DragonSoul", "Antique", "Antique"), NSLOCTEXT("MT2DragonSoul", "Legendary", "Legendary")};
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(GradeNames); ++Index)
+		{
+			PlaceArtButton(Tree, Canvas, *FString::Printf(TEXT("GradeButton%d"), Index), GradeNames[Index], TEXT("s_button0"), FVector2D(16.0 + Index * 51.0, 332.0));
+		}
+		PlaceArtButton(Tree, Canvas, TEXT("ActivateButton"), NSLOCTEXT("MT2DragonSoul", "Activate", "Activate"), TEXT("m_button0"), FVector2D(217.0, 492.0));
+		CompileAndSave(Window.BP);
+	}
+
+	// uiscript/dragonsoulrefinewindow.py
+	void BuildDragonSoulRefine()
+	{
+		FItemWindow Window;
+		if (!BeginWindow(TEXT("MT2DragonSoulRefine"), UMT2DragonSoulRefineWidget::StaticClass(), NSLOCTEXT("MT2DragonSoulRefine", "Title", "Refinement Window"),
+			FVector2D::ZeroVector, LoadDragonSoulArt(TEXT("dragon_soul_refine_bg")), FVector2D(-190.0, 0.0), FVector2D(5.0, 7.0), 275.0f, 1.0f, Window)) { return; }
+		if (!PlaceSlotGrid(Window, 0, UMT2DragonSoulComponent::RefineSlotCount, 5, FVector2D(15.0, 39.0), false)) { return; }
+		// The original shows up to 2x3 results, but there is never more than one.
+		if (!PlaceSlot(Window, UMT2DragonSoulComponent::RefineSlotCount, FVector2D(207.0, 39.0), false)) { return; }
+		UWidgetTree* Tree = Window.Tree;
+		UCanvasPanel* Canvas = Window.Window;
+		PlaceArtButton(Tree, Canvas, TEXT("ClassButton"), NSLOCTEXT("MT2DragonSoulRefine", "Class", "Class"), TEXT("button_0"), FVector2D(36.0, 148.0));
+		PlaceArtButton(Tree, Canvas, TEXT("ClarityButton"), NSLOCTEXT("MT2DragonSoulRefine", "Clarity", "Clarity grade"), TEXT("button_0"), FVector2D(118.0, 148.0));
+		PlaceArtButton(Tree, Canvas, TEXT("LevelButton"), NSLOCTEXT("MT2DragonSoulRefine", "Level", "Level"), TEXT("button_0"), FVector2D(198.0, 148.0));
+		PlaceLabel(Tree, Canvas, TEXT("FeeText"), FText::FromString(TEXT("0 Yang")), FVector2D(102.0, 181.0), FVector2D(150.0, 16.0), ETextJustify::Right);
+		PlaceArtButton(Tree, Canvas, TEXT("RefineButton"), NSLOCTEXT("MT2DragonSoulRefine", "Refine", "Refine"), TEXT("l_button0"), FVector2D(188.0, 200.0));
+		if (!CompileAndSave(Window.BP)) { return; }
+		SetInstanceValue(Window.BP->GeneratedClass->GetDefaultObject(), TEXT("LockedSlotIcon"), TObjectPtr<UTexture2D>(LoadDragonSoulArt(TEXT("cap"))));
+		CompileAndSave(Window.BP);
+	}
+
+	void BuildEmotionSlot()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (!BeginNew(TEXT("MT2EmotionSlot"), UMT2EmotionSlotWidget::StaticClass(), BP, Tree)) { return; }
+		UCanvasPanel* Root = Make<UCanvasPanel>(Tree, TEXT("SlotRoot"));
+		Tree->RootWidget = Root;
+		PlaceAtlasImage(Tree, Root, TEXT("SlotBackground"), FMT2AtlasRegion(0, 348, 32, 380), FVector2D::ZeroVector);
+		Place(Root, Make<UImage>(Tree, TEXT("IconImage")), FVector2D::ZeroVector, FVector2D(32.0));
+		// slot_cover_button_01 and 02
+		PlaceAtlasImage(Tree, Root, TEXT("CoverImage"), FMT2AtlasRegion(32, 348, 64, 380), FVector2D::ZeroVector);
+		PlaceAtlasImage(Tree, Root, TEXT("HoveredCoverImage"), FMT2AtlasRegion(64, 348, 96, 380), FVector2D::ZeroVector)->SetVisibility(ESlateVisibility::Collapsed);
+		CompileAndSave(BP);
+	}
+
+	// uiscript/characterwindow.py Emoticon_Page: a 6x3 grid for the player alone and one for the emotions with a partner.
+	void BuildEmotionPage()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (!BeginNew(TEXT("MT2EmotionPage"), UMT2EmotionPageWidget::StaticClass(), BP, Tree)) { return; }
+		UCanvasPanel* Root = Make<UCanvasPanel>(Tree, TEXT("EmotionRoot"));
+		Tree->RootWidget = Root;
+		auto Grid = [&](const TCHAR* Prefix, const FText& Title, float Top, bool bWithPartner)
+		{
+			FMT2UIStyle::PlaceHorizontalBar(*Tree, Root, FVector2D(12.0, Top), 223.0f);
+			PlaceLabel(Tree, Root, *FString::Printf(TEXT("%sTitle"), Prefix), Title, FVector2D(15.0, Top + 3.0), FVector2D(200.0, 13.0), ETextJustify::Left, FMT2UIStyle::ScriptTextColor());
+			const TArray<FMT2EmotionDefinition> Emotions = MT2Emotions::GetAll().FilterByPredicate(
+				[bWithPartner](const FMT2EmotionDefinition& Entry) { return Entry.HasPartner() == bWithPartner; });
+			for (int32 Index = 0; Index < 18; ++Index)
+			{
+				UWidget* Slot = MakeChild(Tree, TEXT("MT2EmotionSlot"), UMT2EmotionSlotWidget::StaticClass(), *FString::Printf(TEXT("%sSlot%02d"), Prefix, Index));
+				if (!Slot) { return false; }
+				if (Emotions.IsValidIndex(Index)) { SetInstanceValue(Slot, TEXT("Emotion"), Emotions[Index].Id); }
+				Place(Root, Slot, FVector2D(30.0 + Index % 6 * 32.0, Top + 22.0 + Index / 6 * 32.0), FVector2D(32.0));
+			}
+			return true;
+		};
+		if (Grid(TEXT("Alone"), NSLOCTEXT("MT2EmotionPage", "Alone", "Normal Emotion"), 11.0f, false) &&
+			Grid(TEXT("Partner"), NSLOCTEXT("MT2EmotionPage", "WithPartner", "Mutual Emotion"), 158.0f, true)) { CompileAndSave(BP); }
+	}
+
+	void PlaceLayer(UOverlay* Overlay, UWidget* Widget, EHorizontalAlignment Horizontal, EVerticalAlignment Vertical, const FMargin& Padding = FMargin(0.0f))
+	{
+		UOverlaySlot* Slot = Overlay->AddChildToOverlay(Widget);
+		Slot->SetHorizontalAlignment(Horizontal);
+		Slot->SetVerticalAlignment(Vertical);
+		Slot->SetPadding(Padding);
+	}
+
+	UVerticalBoxSlot* AddRow(UVerticalBox* Box, UWidget* Widget, EHorizontalAlignment Horizontal = HAlign_Fill, const FMargin& Padding = FMargin(0.0f))
+	{
+		UVerticalBoxSlot* Slot = Box->AddChildToVerticalBox(Widget);
+		Slot->SetHorizontalAlignment(Horizontal);
+		Slot->SetPadding(Padding);
+		return Slot;
+	}
+
+	// Zero leaves the measure to the content.
+	USizeBox* MakeSizeBox(UWidgetTree* Tree, const TCHAR* BoxName, UWidget* Content, float Width, float Height)
+	{
+		USizeBox* Box = Make<USizeBox>(Tree, BoxName);
+		if (Width > 0.0f) { Box->SetWidthOverride(Width); }
+		if (Height > 0.0f) { Box->SetHeightOverride(Height); }
+		if (Content) { Box->AddChild(Content); }
+		return Box;
+	}
+
+	UTextBlock* MakeLine(UWidgetTree* Tree, const TCHAR* TextName, const FText& Text, const FLinearColor& Color, ETextJustify::Type Justification = ETextJustify::Left)
+	{
+		UTextBlock* Line = Name(FMT2UIStyle::Label(*Tree, Text, FMT2UIStyle::TextPixels, Justification), TextName);
+		Line->SetColorAndOpacity(Color);
+		return Line;
+	}
+
+	void OutlineText(UTextBlock* Text)
+	{
+		FSlateFontInfo Font = Text->GetFont();
+		Font.OutlineSettings = FFontOutlineSettings(1, FLinearColor::Black);
+		Text->SetFont(Font);
+	}
+
+	// Values the finished class holds rather than one of its widgets.
+	template <typename T>
+	bool SaveWithDefault(UWidgetBlueprint* BP, const TCHAR* PropertyName, const T& Value)
+	{
+		if (!CompileAndSave(BP)) { return false; }
+		SetInstanceValue(BP->GeneratedClass->GetDefaultObject(), PropertyName, Value);
+		return CompileAndSave(BP);
+	}
+
+	UClass* LoadUIClass(const TCHAR* AssetName)
+	{
+		UClass* Class = LoadClass<UUserWidget>(nullptr, *FString::Printf(TEXT("%s%s.%s_C"), UIPath(), AssetName, AssetName));
+		UE_CLOG(!Class, LogTemp, Error, TEXT("Required widget class is missing: %s"), AssetName);
+		return Class;
+	}
+
+	// uiShop.py and uiscript/shopdialog.py
+	void BuildShop()
+	{
+		FItemWindow Window;
+		if (!BeginWindow(TEXT("MT2Shop"), UMT2ShopWidget::StaticClass(), NSLOCTEXT("MT2Shop", "Title", "Shop"), FVector2D(184.0, 358.0), nullptr,
+			FVector2D(-400.0, 10.0), FVector2D(8.0, 8.0), 169.0f, 0.0f, Window, FAnchors(1.0f, 0.0f), FVector2D::ZeroVector)) { return; }
+		if (!PlaceSlotGrid(Window, 0, UMT2ShopWidget::Columns * UMT2ShopWidget::Rows, UMT2ShopWidget::Columns, FVector2D(12.0, 34.0), true)) { return; }
+		PlaceMiddleButton(Window.Tree, Window.Window, TEXT("BuyModeButton"), NSLOCTEXT("MT2Shop", "Buy", "Buy"), FVector2D(21.0, 325.0));
+		PlaceMiddleButton(Window.Tree, Window.Window, TEXT("SellModeButton"), NSLOCTEXT("MT2Shop", "Sell", "Sell"), FVector2D(104.0, 325.0));
+		CompileAndSave(Window.BP);
+	}
+
+	// uitooltip.py: thin board of at least this width; every line takes 17 pixels, centred and outlined.
+	bool BeginTooltip(const TCHAR* AssetName, UClass* ParentClass, float MinimumWidth, float WrapWidth, UWidgetBlueprint*& BP)
+	{
+		UWidgetTree* Tree;
+		if (!BeginNew(AssetName, ParentClass, BP, Tree)) { return false; }
+		UOverlay* Layers = Make<UOverlay>(Tree, TEXT("TooltipLayers"));
+		USizeBox* Box = MakeSizeBox(Tree, TEXT("TooltipSize"), Layers, 0.0f, 0.0f);
+		Box->SetMinDesiredWidth(MinimumWidth);
+		Tree->RootWidget = Box;
+		PlaceLayer(Layers, Make<UMT2ThinBoard>(Tree, TEXT("BoardImage")), HAlign_Fill, VAlign_Fill);
+		UVerticalBox* Lines = Make<UVerticalBox>(Tree, TEXT("LinesBox"));
+		PlaceLayer(Layers, Lines, HAlign_Fill, VAlign_Top, FMargin(8.0f, 12.0f, 8.0f, 10.0f));
+		UTextBlock* Line = MakeLine(Tree, TEXT("LineText"), NSLOCTEXT("MT2UI", "TooltipLine", "Line of the tooltip"), FMT2UIStyle::TextColor(), ETextJustify::Center);
+		OutlineText(Line);
+		Line->SetWrapTextAt(WrapWidth);
+		// The outlined font has 13 pixels and the outline adds two.
+		Line->SetLineHeightPercentage(17.0f / 15.0f);
+		Line->SetApplyLineHeightToBottomLine(true);
+		AddRow(Lines, Line, HAlign_Center);
+		return true;
+	}
+
+	void BuildTooltipSocket()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (!BeginNew(TEXT("MT2TooltipSocket"), UMT2TooltipSocketWidget::StaticClass(), BP, Tree)) { return; }
+		UHorizontalBox* Row = Make<UHorizontalBox>(Tree, TEXT("SocketRow"));
+		UOverlay* Root = Make<UOverlay>(Tree, TEXT("SocketRoot"));
+		Tree->RootWidget = Root;
+		PlaceLayer(Root, Row, HAlign_Left, VAlign_Top, FMargin(2.0f, 1.0f));
+		UCanvasPanel* Cell = Make<UCanvasPanel>(Tree, TEXT("IconPanel"));
+		PlaceAtlasImage(Tree, Cell, TEXT("SilverFrame"), {278, 152, 314, 188}, FVector2D::ZeroVector, TEXT("UI_WindowsAtlas"));
+		PlaceAtlasImage(Tree, Cell, TEXT("GoldFrame"), {242, 152, 278, 188}, FVector2D::ZeroVector, TEXT("UI_WindowsAtlas"))->SetVisibility(ESlateVisibility::Collapsed);
+		Place(Cell, Make<UImage>(Tree, TEXT("IconImage")), FVector2D(2.0), FVector2D(32.0));
+		UHorizontalBoxSlot* CellSlot = Row->AddChildToHorizontalBox(MakeSizeBox(Tree, TEXT("IconSize"), Cell, 36.0f, 36.0f));
+		CellSlot->SetPadding(FMargin(0.0f, 1.0f, 7.0f, 1.0f));
+		CellSlot->SetVerticalAlignment(VAlign_Center);
+		UVerticalBox* Lines = Make<UVerticalBox>(Tree, TEXT("DetailsBox"));
+		Row->AddChildToHorizontalBox(Lines)->SetVerticalAlignment(VAlign_Center);
+		const FLinearColor Normal = FLinearColor::FromSRGBColor(FColor(194, 194, 194));
+		AddRow(Lines, MakeLine(Tree, TEXT("NameText"), NSLOCTEXT("MT2UI", "SocketName", "Metin stone"), Normal), HAlign_Left);
+		AddRow(Lines, MakeLine(Tree, TEXT("BonusText"), NSLOCTEXT("MT2UI", "SocketBonus", "Bonus +1"), FLinearColor::FromSRGBColor(FColor(138, 185, 142))), HAlign_Left);
+		AddRow(Lines, MakeLine(Tree, TEXT("PenaltyText"), NSLOCTEXT("MT2UI", "SocketPenalty", "Penalty -1"), FLinearColor::FromSRGBColor(FColor(230, 121, 118))), HAlign_Left);
+		AddRow(Lines, MakeLine(Tree, TEXT("RemainingText"), NSLOCTEXT("MT2UI", "SocketRemaining", "Remaining: 1h"), Normal), HAlign_Left);
+		CompileAndSave(BP);
+	}
+
+	void BuildTooltips()
+	{
+		BuildTooltipSocket();
+		UWidgetBlueprint* BP;
+		if (BeginTooltip(TEXT("MT2ItemTooltip"), UMT2ItemTooltipWidget::StaticClass(), 190.0f, 240.0f, BP))
+		{
+			SaveWithDefault(BP, TEXT("SocketClass"), TSubclassOf<UMT2TooltipSocketWidget>(LoadUIClass(TEXT("MT2TooltipSocket"))));
+		}
+		if (BeginTooltip(TEXT("MT2SkillTooltip"), UMT2SkillTooltipWidget::StaticClass(), 200.0f, 184.0f, BP)) { CompileAndSave(BP); }
+	}
+
+	// The cell of an item with the empty slots under it.
+	void BuildItemCell()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (!BeginNew(TEXT("MT2ItemCell"), UMT2ItemCellWidget::StaticClass(), BP, Tree)) { return; }
+		UOverlay* Root = Make<UOverlay>(Tree, TEXT("CellRoot"));
+		Tree->RootWidget = Root;
+		UVerticalBox* Slots = Make<UVerticalBox>(Tree, TEXT("SlotsBox"));
+		PlaceLayer(Root, Slots, HAlign_Left, VAlign_Top);
+		for (const TCHAR* ImageName : {TEXT("FirstSlotImage"), TEXT("SecondSlotImage"), TEXT("ThirdSlotImage")})
+		{
+			UMT2AtlasImage* Image = Make<UMT2AtlasImage>(Tree, ImageName);
+			SetImageAtlas(Image, FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_PublicAtlas"))), {0, 348, 32, 380});
+			Image->SetVisibility(ESlateVisibility::HitTestInvisible);
+			AddRow(Slots, Image, HAlign_Left);
+		}
+		PlaceLayer(Root, Make<UImage>(Tree, TEXT("IconImage")), HAlign_Fill, VAlign_Fill);
+		CompileAndSave(BP);
+	}
+
+	void BuildRefinementMaterial()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (!BeginNew(TEXT("MT2RefinementMaterial"), UMT2RefinementMaterialWidget::StaticClass(), BP, Tree)) { return; }
+		UOverlay* Root = Make<UOverlay>(Tree, TEXT("MaterialRoot"));
+		Tree->RootWidget = Root;
+		UHorizontalBox* Row = Make<UHorizontalBox>(Tree, TEXT("MaterialRow"));
+		PlaceLayer(Root, Row, HAlign_Fill, VAlign_Fill, FMargin(0.0f, 0.0f, 0.0f, 2.0f));
+		UWidget* Cell = MakeChild(Tree, TEXT("MT2ItemCell"), UMT2ItemCellWidget::StaticClass(), TEXT("ItemCell"));
+		if (!Cell) { return; }
+		Row->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.0f, 0.0f, 3.0f, 0.0f));
+		UOverlay* Line = Make<UOverlay>(Tree, TEXT("NameLayers"));
+		Row->AddChildToHorizontalBox(Line)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		PlaceLayer(Line, Make<UMT2ThinBoard>(Tree, TEXT("NameBoard")), HAlign_Fill, VAlign_Fill);
+		UTextBlock* NameText = MakeLine(Tree, TEXT("NameText"), NSLOCTEXT("MT2UI", "MaterialName", "Material x 01"), FLinearColor::FromSRGBColor(FColor(0xDD, 0xDD, 0xDD)), ETextJustify::Center);
+		OutlineText(NameText);
+		PlaceLayer(Line, NameText, HAlign_Left, VAlign_Center, FMargin(15.0f, 0.0f, 8.0f, 0.0f));
+		CompileAndSave(BP);
+	}
+
+	// uiscript/refinedialog.py: the rows push the lower part down.
+	void BuildRefinementDialog()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (!BeginNew(TEXT("MT2RefinementDialog"), UMT2RefinementDialogWidget::StaticClass(), BP, Tree)) { return; }
+		UCanvasPanel* Root = Make<UCanvasPanel>(Tree, TEXT("ScreenRoot"));
+		Tree->RootWidget = Root;
+		UOverlay* Window = Make<UOverlay>(Tree, TEXT("WindowPanel"));
+		Place(Root, Window, FVector2D(-400.0, 72.0), FVector2D(350.0, 300.0), FAnchors(1.0f, 0.0f))->SetAutoSize(true);
+		// The board lets the mouse through; nothing behind it may be clicked.
+		UBorder* Blocker = Make<UBorder>(Tree, TEXT("InputBlocker"));
+		Blocker->SetBrushColor(FLinearColor::Transparent);
+		UWidget* Board = MakeChild(Tree, TEXT("MT2Board"), UMT2BoardWidget::StaticClass(), TEXT("BoardWidget"));
+		UWidget* TitleBar = MakeChild(Tree, TEXT("MT2TitleBar"), UMT2TitleBarWidget::StaticClass(), TEXT("TitleBarWidget"));
+		UWidget* Cell = MakeChild(Tree, TEXT("MT2ItemCell"), UMT2ItemCellWidget::StaticClass(), TEXT("ResultCell"));
+		if (!Board || !TitleBar || !Cell) { return; }
+		PlaceLayer(Window, Blocker, HAlign_Fill, VAlign_Fill);
+		PlaceLayer(Window, Board, HAlign_Fill, VAlign_Fill);
+		SetInstanceValue(TitleBar, TEXT("Title"), NSLOCTEXT("MT2", "RefinementTitle", "Upgrades"));
+		SetInstanceValue(TitleBar, TEXT("TextOffset"), -1.0f);
+		PlaceLayer(Window, MakeSizeBox(Tree, TEXT("TitleSize"), TitleBar, 0.0f, 23.0f), HAlign_Fill, VAlign_Top, FMargin(8.0f, 8.0f, 7.0f, 0.0f));
+
+		UVerticalBox* Content = Make<UVerticalBox>(Tree, TEXT("ContentBox"));
+		PlaceLayer(Window, Content, HAlign_Fill, VAlign_Top, FMargin(15.0f, 38.0f, 10.0f, 14.0f));
+		UHorizontalBox* Result = Make<UHorizontalBox>(Tree, TEXT("ResultRow"));
+		AddRow(Content, Result, HAlign_Fill, FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+		UHorizontalBoxSlot* CellSlot = Result->AddChildToHorizontalBox(Cell);
+		CellSlot->SetPadding(FMargin(0.0f, 0.0f, 3.0f, 0.0f));
+		CellSlot->SetVerticalAlignment(VAlign_Center);
+		UHorizontalBoxSlot* TooltipSlot = Result->AddChildToHorizontalBox(MakeSizeBox(Tree, TEXT("ResultTooltip"), nullptr, 0.0f, 0.0f));
+		TooltipSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		TooltipSlot->SetVerticalAlignment(VAlign_Top);
+		AddRow(Content, Make<UVerticalBox>(Tree, TEXT("MaterialsBox")));
+		auto Label = [&](const TCHAR* TextName, const FText& Text, const FLinearColor& Color)
+		{
+			AddRow(Content, MakeLine(Tree, TextName, Text, Color, ETextJustify::Center), HAlign_Center, FMargin(0.0f, 2.0f, 5.0f, 0.0f));
+		};
+		Label(TEXT("CostText"), NSLOCTEXT("MT2UI", "RefinementCost", "Costs for Advancement"), FMT2UIStyle::ScriptTextColor());
+		Label(TEXT("ChanceText"), NSLOCTEXT("MT2UI", "RefinementChance", "Chance of success"), FMT2UIStyle::ScriptTextColor());
+		Label(TEXT("FailureText"), NSLOCTEXT("MT2UI", "RefinementFailure", "What happens when it fails"), FLinearColor::FromSRGBColor(FColor(230, 121, 118)));
+		UCanvasPanel* Buttons = Make<UCanvasPanel>(Tree, TEXT("ButtonsPanel"));
+		PlaceMiddleButton(Tree, Buttons, TEXT("ConfirmButton"), NSLOCTEXT("MT2", "RefineOk", "OK"), FVector2D(0.0, 0.0));
+		PlaceMiddleButton(Tree, Buttons, TEXT("CancelButton"), NSLOCTEXT("MT2", "RefineCancel", "Cancel"), FVector2D(70.0, 0.0));
+		AddRow(Content, MakeSizeBox(Tree, TEXT("ButtonsSize"), Buttons, 131.0f, 21.0f), HAlign_Center, FMargin(0.0f, 9.0f, 5.0f, 0.0f));
+		SaveWithDefault(BP, TEXT("MaterialClass"), TSubclassOf<UMT2RefinementMaterialWidget>(LoadUIClass(TEXT("MT2RefinementMaterial"))));
+	}
+
+	// uiQuest.py BarButton: a translucent bar with its caption, 26 pixels high and 32 below the last one.
+	UWidget* MakeQuestBar(UWidgetTree* Tree, const TCHAR* ButtonName, const TCHAR* TextName, const FText& Caption, float MinimumWidth)
+	{
+		auto Bar = [](uint8 Red, uint8 Green, uint8 Blue)
+		{
+			FSlateBrush Brush;
+			Brush.TintColor = FLinearColor::FromSRGBColor(FColor(Red, Green, Blue)).CopyWithNewOpacity(64.0f / 255.0f);
+			return Brush;
+		};
+		UButton* Button = Make<UButton>(Tree, ButtonName);
+		Button->IsFocusable = false;
+		FButtonStyle Style = Button->GetStyle();
+		Style.SetNormal(Bar(0x99, 0x99, 0x99)).SetHovered(Bar(0xDD, 0xDD, 0xFF)).SetPressed(Bar(0xAA, 0xAA, 0xCC));
+		Style.SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0));
+		Button->SetStyle(Style);
+		UTextBlock* Text = MakeLine(Tree, TextName, Caption, FLinearColor::White, ETextJustify::Center);
+		Button->AddChild(Text);
+		FMT2UIStyle::PlaceCaption(Text, 26.0f);
+		USizeBox* Box = MakeSizeBox(Tree, *FString::Printf(TEXT("%sSize"), ButtonName), Button, 0.0f, 26.0f);
+		Box->SetMinDesiredWidth(MinimumWidth);
+		return Box;
+	}
+
+	void BuildQuestDialog()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (BeginNew(TEXT("MT2QuestDialogOption"), UMT2QuestDialogOptionWidget::StaticClass(), BP, Tree))
+		{
+			UOverlay* Root = Make<UOverlay>(Tree, TEXT("OptionRoot"));
+			Tree->RootWidget = Root;
+			PlaceLayer(Root, MakeQuestBar(Tree, TEXT("OptionButton"), TEXT("OptionText"), NSLOCTEXT("MT2UI", "QuestOption", "Answer"), 200.0f), HAlign_Center, VAlign_Top, FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+			CompileAndSave(BP);
+		}
+		// uiscript/questdialog.py: a thin board in the middle of the screen, 20 pixels around the text. It grows with a long text.
+		if (!BeginNew(TEXT("MT2QuestDialog"), UMT2QuestDialogWidget::StaticClass(), BP, Tree)) { return; }
+		UCanvasPanel* Root = Make<UCanvasPanel>(Tree, TEXT("ScreenRoot"));
+		Tree->RootWidget = Root;
+		UOverlay* Board = Make<UOverlay>(Tree, TEXT("DialogPanel"));
+		Place(Root, Board, FVector2D::ZeroVector, FVector2D(350.0, 300.0), FAnchors(0.5f), FVector2D(0.5))->SetAutoSize(true);
+		PlaceLayer(Board, Make<UMT2ThinBoard>(Tree, TEXT("BoardImage")), HAlign_Fill, VAlign_Fill);
+		UVerticalBox* Content = Make<UVerticalBox>(Tree, TEXT("ContentBox"));
+		USizeBox* Size = MakeSizeBox(Tree, TEXT("DialogSizeBox"), Content, 0.0f, 0.0f);
+		Size->SetMinDesiredWidth(350.0f);
+		Size->SetMinDesiredHeight(300.0f);
+		Cast<USizeBoxSlot>(Content->Slot)->SetPadding(FMargin(20.0f, 21.0f, 20.0f, 20.0f));
+		PlaceLayer(Board, Size, HAlign_Left, VAlign_Top);
+		auto Text = [&](const TCHAR* TextName, const FText& Example, const FLinearColor& Color, float Below)
+		{
+			UTextBlock* Line = MakeLine(Tree, TextName, Example, Color);
+			// 16 pixels from line to line.
+			Line->SetLineHeightPercentage(16.0f / FMT2UIStyle::LineHeight());
+			AddRow(Content, Line, HAlign_Fill, FMargin(0.0f, 0.0f, 0.0f, Below));
+			return Line;
+		};
+		Text(TEXT("TitleText"), NSLOCTEXT("MT2UI", "QuestTitle", "Title"), FLinearColor::FromSRGBColor(FColor(255, 230, 186)), 0.0f);
+		Text(TEXT("BodyText"), NSLOCTEXT("MT2UI", "QuestBody", "What the character says."), FLinearColor::White, 4.0f)->SetWrapTextAt(310.0f);
+		AddRow(Content, Make<UVerticalBox>(Tree, TEXT("OptionsBox")));
+		FSlateBrush InputBack;
+		InputBack.TintColor = FLinearColor(0.0f, 0.0f, 0.0f, 0.5f);
+		UEditableTextBox* Input = MakeLineInput(Tree, TEXT("InputBox"), InputBack);
+		FEditableTextBoxStyle InputStyle = Input->GetWidgetStyle();
+		InputStyle.SetForegroundColor(FLinearColor::White).SetFocusedForegroundColor(FLinearColor::White);
+		Input->SetWidgetStyle(InputStyle);
+		AddRow(Content, MakeSizeBox(Tree, TEXT("InputPanel"), Input, 200.0f, 18.0f), HAlign_Center, FMargin(0.0f, 4.0f, 0.0f, 8.0f));
+		AddRow(Content, MakeQuestBar(Tree, TEXT("OkButton"), TEXT("OkText"), NSLOCTEXT("MT2UI", "Ok", "OK"), 100.0f), HAlign_Center, FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+		SaveWithDefault(BP, TEXT("OptionClass"), TSubclassOf<UMT2QuestDialogOptionWidget>(LoadUIClass(TEXT("MT2QuestDialogOption"))));
+	}
+
+	// uiscript/characterwindow.py Quest_Page: five rows of 60 pixels from (18, 14).
+	void BuildQuestLog()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (BeginNew(TEXT("MT2QuestLogEntry"), UMT2QuestLogEntryWidget::StaticClass(), BP, Tree))
+		{
+			// The whole row is the button, but it should read as text.
+			UButton* Button = Make<UButton>(Tree, TEXT("ClickButton"));
+			FButtonStyle Style = Button->GetStyle();
+			Style.Normal.TintColor = FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.0f));
+			Style.Hovered.TintColor = FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.10f));
+			Style.Pressed.TintColor = FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.18f));
+			Style.SetNormalPadding(FMargin(0.0f)).SetPressedPadding(FMargin(0.0f));
+			Button->SetStyle(Style);
+			Tree->RootWidget = Button;
+			UHorizontalBox* Row = Make<UHorizontalBox>(Tree, TEXT("EntryRow"));
+			UButtonSlot* RowSlot = Cast<UButtonSlot>(Button->AddChild(Row));
+			RowSlot->SetPadding(FMargin(0.0f));
+			RowSlot->SetHorizontalAlignment(HAlign_Fill);
+			// quest/slot_base.sub with the letter of the running quests on it.
+			UOverlay* Icon = Make<UOverlay>(Tree, TEXT("IconLayers"));
+			UMT2AtlasImage* Base = Make<UMT2AtlasImage>(Tree, TEXT("SlotImage"));
+			SetImageAtlas(Base, FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_QuestAtlas"))), {0, 96, 32, 128});
+			Icon->AddChildToOverlay(Base);
+			Icon->AddChildToOverlay(Name(FMT2UIStyle::Image(*Tree, FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("ymir_work_icon_item_T_scroll_open")))), TEXT("LetterImage")));
+			UHorizontalBoxSlot* IconSlot = Row->AddChildToHorizontalBox(Icon);
+			IconSlot->SetPadding(FMargin(0.0f, 6.0f, 10.0f, 22.0f));
+			IconSlot->SetVerticalAlignment(VAlign_Top);
+			UVerticalBox* Lines = Make<UVerticalBox>(Tree, TEXT("LinesBox"));
+			Row->AddChildToHorizontalBox(Lines)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			const TPair<const TCHAR*, FText> Texts[] = {{TEXT("TitleText"), NSLOCTEXT("MT2UI", "QuestName", "Quest")},
+				{TEXT("SummaryText"), NSLOCTEXT("MT2UI", "QuestSummary", "What to do")}, {TEXT("CounterText"), NSLOCTEXT("MT2UI", "QuestCounter", "Progress : 0")}};
+			for (const auto& Entry : Texts)
+			{
+				UTextBlock* Line = MakeLine(Tree, Entry.Key, Entry.Value, FMT2UIStyle::ScriptTextColor());
+				Line->SetAutoWrapText(true);
+				// The lines of the old page are 16 pixels apart.
+				AddRow(Lines, Line, HAlign_Fill, FMargin(0.0f, 0.0f, 0.0f, 4.0f));
+			}
+			CompileAndSave(BP);
+		}
+		if (!BeginNew(TEXT("MT2QuestLog"), UMT2QuestLogWidget::StaticClass(), BP, Tree)) { return; }
+		UCanvasPanel* Root = Make<UCanvasPanel>(Tree, TEXT("QuestLogRoot"));
+		Tree->RootWidget = Root;
+		UScrollBox* Scroll = Make<UScrollBox>(Tree, TEXT("EntriesScroll"));
+		Scroll->SetScrollBarVisibility(ESlateVisibility::Collapsed);
+		Scroll->AddChild(Make<UVerticalBox>(Tree, TEXT("EntriesBox")));
+		Place(Root, Scroll, FVector2D(18.0, 14.0), FVector2D(224.0, 306.0));
+		PlaceLabel(Tree, Root, TEXT("EmptyText"), NSLOCTEXT("MT2UI", "NoQuests", "No active quests."), FVector2D(60.0, 14.0), FVector2D(182.0, 13.0), ETextJustify::Left, FMT2UIStyle::ScriptTextColor());
+		SaveWithDefault(BP, TEXT("EntryClass"), TSubclassOf<UMT2QuestLogEntryWidget>(LoadUIClass(TEXT("MT2QuestLogEntry"))));
+	}
+
+	void BuildSkillSlot()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (!BeginNew(TEXT("MT2SkillSlot"), UMT2SkillSlotWidget::StaticClass(), BP, Tree)) { return; }
+		UCanvasPanel* Root = Make<UCanvasPanel>(Tree, TEXT("SlotRoot"));
+		Tree->RootWidget = Root;
+		PlaceAtlasImage(Tree, Root, TEXT("SlotBackground"), {0, 348, 32, 380}, FVector2D::ZeroVector);
+		Place(Root, Make<UMT2AtlasImage>(Tree, TEXT("IconImage")), FVector2D::ZeroVector, FVector2D(32.0));
+		// The running light of a toggled skill.
+		UMT2SlotEffectWidget* Effect = Make<UMT2SlotEffectWidget>(Tree, TEXT("ActiveEffect"));
+		Effect->SetVisibility(ESlateVisibility::Collapsed);
+		Place(Root, Effect, FVector2D::ZeroVector, FVector2D(32.0));
+		// Drains over the icon while the skill cools down.
+		UProgressBar* Cooldown = Make<UProgressBar>(Tree, TEXT("CooldownBar"));
+		FProgressBarStyle BarStyle;
+		BarStyle.BackgroundImage.DrawAs = ESlateBrushDrawType::NoDrawType;
+		BarStyle.FillImage.DrawAs = ESlateBrushDrawType::Image;
+		BarStyle.FillImage.TintColor = FSlateColor(FLinearColor::White);
+		Cooldown->SetWidgetStyle(BarStyle);
+		Cooldown->SetBarFillType(EProgressBarFillType::BottomToTop);
+		Cooldown->SetFillColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f));
+		Cooldown->SetVisibility(ESlateVisibility::Collapsed);
+		Place(Root, Cooldown, FVector2D::ZeroVector, FVector2D(32.0));
+		// slot_cover_button_01, 02 and 04
+		PlaceAtlasImage(Tree, Root, TEXT("CoverImage"), {32, 348, 64, 380}, FVector2D::ZeroVector);
+		PlaceAtlasImage(Tree, Root, TEXT("HoveredCoverImage"), {64, 348, 96, 380}, FVector2D::ZeroVector)->SetVisibility(ESlateVisibility::Collapsed);
+		PlaceAtlasImage(Tree, Root, TEXT("ClosedCoverImage"), {128, 348, 160, 380}, FVector2D::ZeroVector)->SetVisibility(ESlateVisibility::Collapsed);
+		UButton* Button = Make<UButton>(Tree, TEXT("SlotButton"));
+		FButtonStyle Style;
+		Style.Normal.DrawAs = Style.Hovered.DrawAs = Style.Pressed.DrawAs = ESlateBrushDrawType::NoDrawType;
+		Button->SetStyle(Style);
+		Place(Root, Button, FVector2D::ZeroVector, FVector2D(32.0));
+		// CSlotWindow: number line 4 px from the right edge and 10 px above the lower one.
+		UMT2NumberText* Count = Make<UMT2NumberText>(Tree, TEXT("CountText"));
+		Count->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Place(Root, Count, FVector2D(28.0, 22.0), FVector2D::ZeroVector, FAnchors(0.0f), FVector2D(1.0, 0.0))->SetAutoSize(true);
+		// CSlotWindow::OnRender: x + 1, y + 19. btn_plus_up, over and down.
+		UButton* Plus = MakeAtlasButton(Tree, TEXT("PlusButton"), FText::GetEmpty(), TEXT("UI_WindowsAtlas"), {495, 135, 508, 148}, {482, 135, 495, 148}, {469, 135, 482, 148});
+		Plus->SetVisibility(ESlateVisibility::Collapsed);
+		Place(Root, Plus, FVector2D(1.0, 19.0), FVector2D(13.0));
+		SaveWithDefault(BP, TEXT("TooltipClass"), TSubclassOf<UMT2SkillTooltipWidget>(LoadUIClass(TEXT("MT2SkillTooltip"))));
+	}
+
+	// uiscript/characterwindow.py Skill_Page
+	void BuildSkillPage()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (!BeginNew(TEXT("MT2SkillPage"), UMT2SkillPageWidget::StaticClass(), BP, Tree)) { return; }
+		UCanvasPanel* Root = Make<UCanvasPanel>(Tree, TEXT("SkillPageRoot"));
+		Tree->RootWidget = Root;
+		FMT2UIStyle::PlaceHorizontalBar(*Tree, Root, FVector2D(15.0, 17.0), 223.0f);
+		PlaceLabel(Tree, Root, TEXT("GroupNameText"), NSLOCTEXT("MT2UI", "SkillGroup", "Skill group"), FVector2D(22.0, 21.0), FVector2D(120.0, 13.0), ETextJustify::Left);
+		for (int32 Index = 0; Index < 2; ++Index)
+		{
+			// Wider than the old 43 px so names such as "Blade Fight" fit; both end before the points label.
+			const FString ButtonName = FString::Printf(TEXT("GroupButton%d"), Index + 1);
+			UButton* Button = MakeAtlasButton(Tree, *ButtonName, FText::GetEmpty(), TEXT("UI_WindowsAtlas"), {461, 116, 504, 132}, {227, 135, 270, 151}, {270, 135, 313, 151});
+			UTextBlock* Caption = MakeLine(Tree, *(ButtonName + TEXT("Text")), NSLOCTEXT("MT2UI", "SkillGroup", "Skill group"), FMT2UIStyle::TextColor(), ETextJustify::Center);
+			UButtonSlot* CaptionSlot = Cast<UButtonSlot>(Button->AddChild(Caption));
+			CaptionSlot->SetPadding(FMargin(0.0f));
+			CaptionSlot->SetHorizontalAlignment(HAlign_Center);
+			CaptionSlot->SetVerticalAlignment(VAlign_Center);
+			Button->SetVisibility(ESlateVisibility::Collapsed);
+			Place(Root, Button, FVector2D(20.0 + Index * 69.0, 18.0), FVector2D(67.0, 16.0));
+		}
+		// label_uppt.sub, the plate of the points.
+		PlaceAtlasImage(Tree, Root, TEXT("PointsLabel"), {405, 89, 480, 103}, FVector2D(160.0, 20.0), TEXT("locale_en_ui_windows_T_windows"));
+		PlaceLabel(Tree, Root, TEXT("ActivePointsText"), FText::AsNumber(0), FVector2D(208.0, 21.0), FVector2D(28.0, 14.0));
+		PlaceAtlasImage(Tree, Root, TEXT("SkillBoard"), {0, 0, 227, 152}, FVector2D(13.0, 38.0), TEXT("UI_WindowsAtlas"));
+		auto PlaceSkill = [&](const FString& SlotName, const FVector2D& Position)
+		{
+			UWidget* Slot = MakeChild(Tree, TEXT("MT2SkillSlot"), UMT2SkillSlotWidget::StaticClass(), *SlotName);
+			if (Slot) { Place(Root, Slot, Position, FVector2D(32.0)); }
+			return Slot != nullptr;
+		};
+		for (int32 Index = 0; Index < 24; ++Index)
+		{
+			// Two skills in a row, three grades each.
+			const int32 Skill = Index / 3;
+			if (!PlaceSkill(FString::Printf(TEXT("ActiveSlot%02d"), Index),
+				FVector2D(16.0 + (Skill % 2 ? 113.0 : 1.0) + Index % 3 * 37.0, 42.0 + Skill / 2 * 36.0))) { return; }
+		}
+		FMT2UIStyle::PlaceHorizontalBar(*Tree, Root, FVector2D(15.0, 200.0), 223.0f);
+		PlaceLabel(Tree, Root, TEXT("SupportTitle"), NSLOCTEXT("MT2SkillPage", "SupportSkills", "Standard Skills"), FVector2D(22.0, 204.0), FVector2D(120.0, 13.0), ETextJustify::Left);
+		for (int32 Index = 0; Index < 12; ++Index)
+		{
+			if (!PlaceSkill(FString::Printf(TEXT("SupportSlot%02d"), Index), FVector2D(18.0 + Index % 6 * 37.0, 221.0 + Index / 6 * 36.0))) { return; }
+		}
+		CompileAndSave(BP);
+	}
+
+	// Adds the pictures of a bound skill and of an active item to the quick slot, whose other widgets stay as they are.
+	bool CompleteQuickSlot()
+	{
+		UWidgetBlueprint* BP = LoadBP(TEXT("MT2QuickSlot"));
+		UOverlay* Root = BP && BP->WidgetTree ? Cast<UOverlay>(BP->WidgetTree->RootWidget) : nullptr;
+		if (!Root) { return false; }
+		if (BP->WidgetTree->FindWidget(TEXT("QuickSkillSlot"))) { return true; }
+		BP->Modify();
+		UWidget* Skill = MakeChild(BP->WidgetTree, TEXT("MT2SkillSlot"), UMT2SkillSlotWidget::StaticClass(), TEXT("QuickSkillSlot"));
+		if (!Skill) { return false; }
+		SetInstanceValue(Skill, TEXT("bDisplayOnly"), true);
+		for (UWidget* Widget : {static_cast<UWidget*>(Make<UMT2SlotEffectWidget>(BP->WidgetTree, TEXT("ActiveItemEffect"))), Skill})
+		{
+			BP->WidgetVariableNameToGuidMap.Add(Widget->GetFName(), FGuid::NewGuid());
+			Widget->SetVisibility(ESlateVisibility::Collapsed);
+			PlaceLayer(Root, Widget, HAlign_Fill, VAlign_Fill);
+		}
+		return CompileAndSave(BP);
+	}
+
+	// Puts the skill, emotion and quest pages and the buttons that take status points back into the character window, whose other widgets stay as they are.
+	bool CompleteCharacterWindow()
+	{
+		UWidgetBlueprint* BP = LoadBP(TEXT("MT2CharacterWindow"));
+		UWidgetTree* Tree = BP ? BP->WidgetTree : nullptr;
+		UCanvasPanel* Emotions = Tree ? Cast<UCanvasPanel>(Tree->FindWidget(TEXT("EmotionsPage"))) : nullptr;
+		UCanvasPanel* Stats = Tree ? Cast<UCanvasPanel>(Tree->FindWidget(TEXT("StatsPage"))) : nullptr;
+		if (!Emotions || !Stats) { return false; }
+		auto Add = [BP](UCanvasPanel* Canvas, UWidget* Widget, const FVector2D& Position, const FVector2D& Size)
+		{
+			BP->WidgetVariableNameToGuidMap.Add(Widget->GetFName(), FGuid::NewGuid());
+			Place(Canvas, Widget, Position, Size);
+		};
+		BP->Modify();
+		if (!Tree->FindWidget(TEXT("EmotionPageWidget")))
+		{
+			UWidget* Page = MakeChild(Tree, TEXT("MT2EmotionPage"), UMT2EmotionPageWidget::StaticClass(), TEXT("EmotionPageWidget"));
+			if (!Page) { return false; }
+			// The placeholder heading, which the game used to clear when the window opened.
+			for (UWidget* Child : Emotions->GetAllChildren())
+			{
+				UE_LOG(LogTemp, Display, TEXT("The emotion page takes the place of %s."), *Child->GetName());
+				BP->WidgetVariableNameToGuidMap.Remove(Child->GetFName());
+				Tree->RemoveWidget(Child);
+			}
+			Add(Emotions, Page, FVector2D(0.0, 24.0), FVector2D(253.0, 304.0));
+		}
+		auto AddPage = [&](const TCHAR* Host, const TCHAR* AssetName, UClass* Class, const TCHAR* PageName)
+		{
+			UCanvasPanel* Canvas = Cast<UCanvasPanel>(Tree->FindWidget(Host));
+			if (!Canvas) { return false; }
+			if (Tree->FindWidget(PageName)) { return true; }
+			for (const UWidget* Child : Canvas->GetAllChildren()) { UE_LOG(LogTemp, Display, TEXT("%s stays under %s."), *Child->GetName(), PageName); }
+			UWidget* Page = MakeChild(Tree, AssetName, Class, PageName);
+			if (Page) { Add(Canvas, Page, FVector2D(0.0, 24.0), FVector2D(253.0, 304.0)); }
+			return Page != nullptr;
+		};
+		if (!AddPage(TEXT("SkillsPage"), TEXT("MT2SkillPage"), UMT2SkillPageWidget::StaticClass(), TEXT("SkillPageWidget")) ||
+			!AddPage(TEXT("QuestsPage"), TEXT("MT2QuestLog"), UMT2QuestLogWidget::StaticClass(), TEXT("QuestLogWidget"))) { return false; }
+		const TCHAR* Names[] = {TEXT("ConstitutionMinusButton"), TEXT("IntelligenceMinusButton"), TEXT("StrengthMinusButton"), TEXT("DexterityMinusButton")};
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Names); ++Index)
+		{
+			if (Tree->FindWidget(Names[Index])) { continue; }
+			// btn_minus_up, over and down, left of the rows the plus buttons belong to.
+			Add(Stats, MakeAtlasButton(Tree, Names[Index], FText::GetEmpty(), TEXT("UI_WindowsAtlas"), {443, 135, 456, 148}, {430, 135, 443, 148}, {417, 135, 430, 148}),
+				FVector2D(5.0, 135.0 + Index * 23.0), FVector2D(13.0, 13.0));
+		}
+		return CompileAndSave(BP);
+	}
+
+	bool BuildItemWindows()
+	{
+		BuildQuestion();
+		BuildStorage();
+		BuildStoragePassword();
+		BuildStorageChangePassword();
+		BuildPrivateShop();
+		BuildPrivateShopSign();
+		BuildDragonSoul();
+		BuildDragonSoulRefine();
+		BuildEmotionSlot();
+		BuildEmotionPage();
+		BuildShop();
+		BuildTooltips();
+		BuildItemCell();
+		BuildRefinementMaterial();
+		BuildRefinementDialog();
+		BuildQuestDialog();
+		BuildQuestLog();
+		BuildSkillSlot();
+		BuildSkillPage();
+		bool bComplete = CompleteQuickSlot();
+		bComplete &= CompleteCharacterWindow();
+		for (const TCHAR* AssetName : {TEXT("MT2Question"), TEXT("MT2Storage"), TEXT("MT2StoragePassword"), TEXT("MT2StorageChangePassword"), TEXT("MT2PrivateShop"),
+			TEXT("MT2PrivateShopSign"), TEXT("MT2DragonSoul"), TEXT("MT2DragonSoulRefine"), TEXT("MT2EmotionSlot"), TEXT("MT2EmotionPage"),
+			TEXT("MT2Shop"), TEXT("MT2TooltipSocket"), TEXT("MT2ItemTooltip"), TEXT("MT2SkillTooltip"), TEXT("MT2ItemCell"), TEXT("MT2RefinementMaterial"), TEXT("MT2RefinementDialog"),
+			TEXT("MT2QuestDialogOption"), TEXT("MT2QuestDialog"), TEXT("MT2QuestLogEntry"), TEXT("MT2QuestLog"), TEXT("MT2SkillSlot"), TEXT("MT2SkillPage")})
+		{
+			const UWidgetBlueprint* BP = LoadBP(AssetName);
+			const bool bUsable = BP && BP->Status != BS_Error && FPackageName::DoesPackageExist(FString::Printf(TEXT("%s%s"), UIPath(), AssetName));
+			UE_CLOG(!bUsable, LogTemp, Error, TEXT("Widget Blueprint is missing or broken: %s"), AssetName);
+			bComplete &= bUsable;
+		}
+		return bComplete;
 	}
 
 	// Exact structure from uiscript/messengerwindow.py: a 170x300 board, the companion list at y=40,
@@ -2422,6 +3403,12 @@ int32 UMT2GenerateUIBlueprintsCommandlet::Main(const FString& Params)
 	{
 		const bool bSuccess = BuildTrade() && AttachTradeToHUD();
 		UE_LOG(LogTemp, Display, TEXT("MT2 trade Blueprint generation: %s"), bSuccess ? TEXT("OK") : TEXT("FAILED"));
+		return bSuccess ? 0 : 1;
+	}
+	if (FParse::Param(*Params, TEXT("ItemWindows")))
+	{
+		const bool bSuccess = BuildItemWindows();
+		UE_LOG(LogTemp, Display, TEXT("MT2 item window Blueprint generation: %s"), bSuccess ? TEXT("OK") : TEXT("FAILED"));
 		return bSuccess ? 0 : 1;
 	}
 	if (FParse::Param(*Params, TEXT("Guild")))

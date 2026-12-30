@@ -11,19 +11,19 @@
 
 #include "CoreMinimal.h"
 #include "Items/DragonSoul/MT2DragonSoulTypes.h"
-#include "UI/MT2NativeWindow.h"
+#include "UI/MT2WindowWidget.h"
 #include "MT2DragonSoulRefineWidget.generated.h"
 
 class UMT2DragonSoulComponent;
+class UTextBlock;
 
 // The original refinement window. The first stone decides how many are needed; the server checks everything again.
-UCLASS()
-class METIN2_API UMT2DragonSoulRefineWidget : public UMT2NativeWindow
+UCLASS(Abstract)
+class METIN2_API UMT2DragonSoulRefineWidget : public UMT2WindowWidget
 {
 	GENERATED_BODY()
 
 public:
-	UMT2DragonSoulRefineWidget(const FObjectInitializer& ObjectInitializer);
 	void OpenFor(AActor* InNpc);
 	virtual void Close() override;
 	void AddStone(int32 BagSlot);
@@ -31,7 +31,8 @@ public:
 	bool AddBean(int32 InventorySlot);
 
 protected:
-	virtual void BuildContent() override;
+	virtual void NativeOnInitialized() override;
+	virtual int32 GetSlotCount() const override;
 	virtual void HandleCellClicked(int32 Cell, bool bRightButton) override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
@@ -57,6 +58,16 @@ private:
 	TWeakObjectPtr<UMT2DragonSoulComponent> BoundStones;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UButton>> KindButtons;
-	UPROPERTY(Transient) TObjectPtr<UButton> RefineButton;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> FeeText;
+
+	// Covers the slots the recipe does not use.
+	UPROPERTY(EditDefaultsOnly, Category = "Dragon Stones") TObjectPtr<UTexture2D> LockedSlotIcon;
+	// Of the stones that are still missing.
+	UPROPERTY(EditDefaultsOnly, Category = "Dragon Stones") FLinearColor MissingTint = FLinearColor(1.0f, 1.0f, 1.0f, 0.35f);
+
+	// The last slot of the window shows the result.
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> ClassButton;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> ClarityButton;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> LevelButton;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> RefineButton;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> FeeText;
 };
