@@ -289,6 +289,15 @@ the selected player if that is no enemy, else to the caster.
 The first grade of the shaman's six buffs is `<icon>_target`, also when used on oneself; `gigung` (50) uses `dokgigung` and
 `geomhwan` (81) uses `mahwan`. MotionEventType 10 shows its effect on the target (`FMT2MotionEffectEvent::bOnTarget`).
 
+### How far a motion moves the character
+
+`CActorInstance::AccumulationMovement` moves it by the travel stored in the `.gr2` (`LoopTranslation` of the track group).
+The `Accumulation` line of the `.msa` is loaded but never used, and is often copied from another motion: Berserk says 246
+and stands still. All importers read the `.gr2` (`FMT2GrannyMeshConverter::ReadMotionMovement`), and
+`-run=MT2GeneratePlayerAnimation -RepairAttackMovement [-DryRun]` refreshes the weapon attacks already imported: every one
+moves the character forwards, 56 to 198 units. Running does not use it: its speed is 450, as in the original files, a
+little more or less for some of the second models (400 to 533), which are not told apart.
+
 ## Skill damage timing (hit frames, ticks, single vs splash)
 
 Sources: server `input_main.cpp` (`CInputMain::Attack`), `char_battle.cpp` (`CHARACTER::Attack`),

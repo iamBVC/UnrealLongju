@@ -8,6 +8,7 @@
 */
 
 #include "Importers/MT2GrannyMeshConverter.h"
+#include "Importers/MT2MotionScriptParser.h"
 #include "Config/MT2PathSettings.h"
 
 #include "ReferenceSkeleton.h"
@@ -788,6 +789,44 @@ bool FMT2GrannyMeshConverter::InspectGrannyFile(const FString& InputGrannyPath, 
 
 	FillInspection(Info, OutInspection);
 	GrannyFreeFile(GrannyFile);
+	return true;
+}
+
+bool FMT2GrannyMeshConverter::ReadLoopTranslation(const FString& InputGrannyPath, FVector& OutTranslation, FString& OutError)
+{
+	OutTranslation = FVector::ZeroVector;
+	if (!EnsureGrannyDllLoaded(OutError)) { return false; }
+	granny_file* GrannyFile = GrannyReadEntireFile(TCHAR_TO_UTF8(*InputGrannyPath));
+	const granny_file_info* Info = GrannyFile ? GrannyGetFileInfo(GrannyFile) : nullptr;
+	const granny_track_group* TrackGroup = Info && Info->TrackGroupCount > 0 ? Info->TrackGroups[0] : nullptr;
+	const bool bRead = TrackGroup != nullptr;
+	if (bRead)
+	{
+		OutTranslation = FVector(TrackGroup->LoopTranslation[0], TrackGroup->LoopTranslation[1], TrackGroup->LoopTranslation[2]);
+	}
+	else
+	{
+		OutError = FString::Printf(TEXT("Failed to read Granny animation: %s"), *InputGrannyPath);
+	}
+	if (GrannyFile) { GrannyFreeFile(GrannyFile); }
+	return bRead;
+}
+
+bool FMT2GrannyMeshConverter::ReadMotionMovement(const FString& YmirWorkRoot, const FString& Script, FVector& OutTranslation, FString& OutError)
+{
+	OutTranslation = FVector::ZeroVector;
+	FString MotionFileName;
+	if (!MT2MotionScriptParser::ReadQuoted(Script, TEXT("MotionFileName"), MotionFileName))
+	{
+		OutError = TEXT("MotionFileName was not found in the motion script.");
+		return false;
+	}
+	MotionFileName.ReplaceInline(TEXT("\\"), TEXT("/"));
+	MotionFileName.RemoveFromStart(TEXT("d:/"), ESearchCase::IgnoreCase);
+	MotionFileName.RemoveFromStart(TEXT("ymir work/"), ESearchCase::IgnoreCase);
+	if (!ReadLoopTranslation(YmirWorkRoot / MotionFileName, OutTranslation, OutError)) { return false; }
+	constexpr double Still = 1.0;
+	if (OutTranslation.Size2D() < Still) { OutTranslation = FVector::ZeroVector; }
 	return true;
 }
 

@@ -9,6 +9,7 @@
 
 #include "Importers/MT2SkillImporter.h"
 #include "Config/MT2PathSettings.h"
+#include "Importers/MT2GrannyMeshConverter.h"
 #include "Importers/MT2MotionScriptParser.h"
 
 #include "Animation/AnimSequence.h"
@@ -669,24 +670,6 @@ namespace
 		return false;
 	}
 
-	bool ReadMsaVector(const FString& Script, const TCHAR* Key, FVector& OutValue)
-	{
-		TArray<FString> Lines;
-		Script.ParseIntoArrayLines(Lines);
-		for (const FString& Line : Lines)
-		{
-			TArray<FString> Tokens;
-			Line.TrimStartAndEnd().ParseIntoArrayWS(Tokens);
-			if (Tokens.Num() >= 4 && Tokens[0] == Key)
-			{
-				OutValue = FVector(
-					FCString::Atof(*Tokens[1]), FCString::Atof(*Tokens[2]), FCString::Atof(*Tokens[3]));
-				return true;
-			}
-		}
-		return false;
-	}
-
 	// Each MotionEventData block with "MotionEventType 4" (SPECIAL_ATTACKING) is one skill hit; its
 	// StartingTime is when that hit lands. Collect them in order = the skill's damage ticks (a skill
 	// like Samyeon has three). See Docs/OldGameResearch/SkillSystem.md ("Skill damage timing").
@@ -744,9 +727,19 @@ namespace
 		}
 		AnimSequence->Modify();
 		ReadMsaFloat(Script, TEXT("MotionDuration"), MotionData->MotionDuration);
-		MotionData->bHasAccumulation =
-			ReadMsaVector(Script, TEXT("Accumulation"), MotionData->Accumulation) &&
-			!MotionData->Accumulation.IsNearlyZero();
+		// The original client ignores the .msa Accumulation, which is often copied from another motion, and moves the
+		// character by what the animation file says.
+		const FVector OldAccumulation = MotionData->bHasAccumulation ? MotionData->Accumulation : FVector::ZeroVector;
+		FString MovementError;
+		if (!FMT2GrannyMeshConverter::ReadMotionMovement(SourceRoot / TEXT("ymir work"), Script, MotionData->Accumulation, MovementError))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: %s"), *MsaPath, *MovementError);
+		}
+		MotionData->bHasAccumulation = !MotionData->Accumulation.IsNearlyZero();
+		if (!OldAccumulation.Equals(MotionData->Accumulation, 1.0))
+		{
+			UE_LOG(LogTemp, Display, TEXT("Movement of %s: %.0f -> %.0f"), *AnimObjectPath.GetLongPackageName(), OldAccumulation.Size2D(), MotionData->Accumulation.Size2D());
+		}
 		// .msa AttackingData: knockback strength + hit kind (1 = blow, 2 = normal).
 		ReadMsaFloat(Script, TEXT("ExternalForce"), MotionData->ExternalForce);
 		float HittingTypeValue = 0.0f;

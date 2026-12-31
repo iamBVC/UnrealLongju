@@ -20,6 +20,7 @@
 #include "Animation/Skeleton.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Curves/CurveFloat.h"
+#include "Importers/MT2GrannyMeshConverter.h"
 #include "MT2CharacterAnimationGenerator.h"
 #include "Misc/PackageName.h"
 #include "Modules/ModuleManager.h"
@@ -75,6 +76,58 @@ namespace
 		UE_LOG(LogTemp, Display, TEXT("Knockback metadata repair: %d changed, %d failed."), Changed, Failures);
 		return Failures ? 1 : 0;
 	}
+	/**
+	 * Gives the weapon combos of the players the movement of their animation file. Riders are left out: their attacks
+	 * never move them. An attack that moves now has to keep moving forwards, anything else is reported and left alone.
+	 */
+	int32 RepairAttackMovement(const FString& Params)
+	{
+		FString SourceRoot; FParse::Value(*Params, TEXT("SourceRoot="), SourceRoot);
+		if (SourceRoot.IsEmpty()) { SourceRoot = UMT2PathSettings::Path(TEXT("LegacyYmirWorkRoot")); }
+		const bool bDryRun = FParse::Param(*Params, TEXT("DryRun"));
+		const FString AssetRoot = UMT2PathSettings::Path(TEXT("ymir_work"));
+		TArray<FAssetData> Assets;
+		IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+		Registry.SearchAllAssets(true);
+		for (const TCHAR* Folder : {TEXT("/pc"), TEXT("/pc2")}) { Registry.GetAssetsByPath(*(AssetRoot + Folder), Assets, true); }
+		int32 Changed = 0, Failures = 0;
+		for (const FAssetData& Asset : Assets)
+		{
+			FString Relative = Asset.PackageName.ToString(); Relative.RemoveFromStart(AssetRoot + TEXT("/"));
+			const FString MotionName = Asset.AssetName.ToString().RightChop(2);
+			if (Asset.AssetClassPath != UAnimSequence::StaticClass()->GetClassPathName() || Relative.Contains(TEXT("/horse")) ||
+				!(MotionName.StartsWith(TEXT("combo_")) || MotionName.StartsWith(TEXT("attack")))) { continue; }
+			FString Script, Error;
+			if (!FFileHelper::LoadFileToString(Script, *(SourceRoot / FPaths::GetPath(Relative) / (MotionName + TEXT(".msa"))))) { continue; }
+			UAnimSequence* Sequence = Cast<UAnimSequence>(Asset.GetAsset());
+			UMT2AnimationMotionData* Data = Sequence ? Sequence->GetAssetUserData<UMT2AnimationMotionData>() : nullptr;
+			FVector Movement;
+			if (!Data) { continue; }
+			if (!FMT2GrannyMeshConverter::ReadMotionMovement(SourceRoot, Script, Movement, Error))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("%s: %s"), *Relative, *Error); ++Failures; continue;
+			}
+			const FVector Old = Data->bHasAccumulation ? Data->Accumulation : FVector::ZeroVector;
+			if (Old.Equals(Movement, 1.0)) { continue; }
+			// The original faces -Y.
+			if (Movement.Y >= 0.0)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Left alone %s: %s instead of %s is not forwards"), *Relative, *Movement.ToCompactString(), *Old.ToCompactString());
+				continue;
+			}
+			UE_LOG(LogTemp, Display, TEXT("Movement of %s: %.0f -> %.0f"), *Relative, -Old.Y, -Movement.Y);
+			++Changed;
+			if (bDryRun) { continue; }
+			Data->Modify(); Data->Accumulation = Movement; Data->bHasAccumulation = true;
+			UPackage* Package = Sequence->GetOutermost(); Package->MarkPackageDirty();
+			FSavePackageArgs Args; Args.TopLevelFlags = RF_Public | RF_Standalone; Args.SaveFlags = SAVE_NoError;
+			const FString Filename = FPackageName::LongPackageNameToFilename(Package->GetName(), FPackageName::GetAssetPackageExtension());
+			if (!UPackage::SavePackage(Package, Sequence, *Filename, Args)) { ++Failures; }
+		}
+		UE_LOG(LogTemp, Display, TEXT("Attack movement: %d changed, %d failed."), Changed, Failures);
+		return Failures ? 1 : 0;
+	}
+
 	int32 CreateExperienceCurve()
 	{
 		const FString PackageName = UMT2PathSettings::Path(TEXT("ExperienceCurvePackage"));
@@ -227,6 +280,7 @@ UMT2GeneratePlayerAnimationCommandlet::UMT2GeneratePlayerAnimationCommandlet()
 
 int32 UMT2GeneratePlayerAnimationCommandlet::Main(const FString& Params)
 {
+	if (FParse::Param(*Params, TEXT("RepairAttackMovement"))) { return RepairAttackMovement(Params); }
 	if (FParse::Param(*Params, TEXT("RepairAttackEventMetadata"))) { return RepairKnockbackMetadata(Params, true); }
 	if (FParse::Param(*Params, TEXT("RepairKnockbackMetadata"))) { return RepairKnockbackMetadata(Params); }
 	if (FParse::Param(*Params, TEXT("CreateXPCurve")))

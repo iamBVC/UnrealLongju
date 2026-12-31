@@ -156,8 +156,13 @@ namespace
 		// .msa AttackingData: knockback strength + hit kind (1 = blow, 2 = normal).
 		UMT2AnimationMotionData::ReadKnockbackMetadata(Script, MotionData->ExternalForce, MotionData->HittingType);
 		UMT2AnimationMotionData::ReadAttackEvents(Script, MotionData->AttackEvents);
-		MotionData->bHasAccumulation = ReadMotionVector(Script, TEXT("Accumulation"), MotionData->Accumulation) &&
-			!MotionData->Accumulation.IsNearlyZero();
+		// The script's own movement only stands in for an animation file that is missing.
+		FString MovementError;
+		if (!FMT2GrannyMeshConverter::ReadMotionMovement(Context.SourceRoot, Script, MotionData->Accumulation, MovementError))
+		{
+			ReadMotionVector(Script, TEXT("Accumulation"), MotionData->Accumulation);
+		}
+		MotionData->bHasAccumulation = !MotionData->Accumulation.IsNearlyZero();
 		MotionData->bHasComboInputData =
 			ReadMotionFloat(Script, TEXT("DirectInputTime"), MotionData->DirectInputTime);
 		ReadMotionFloat(Script, TEXT("PreInputTime"), MotionData->PreInputTime);
