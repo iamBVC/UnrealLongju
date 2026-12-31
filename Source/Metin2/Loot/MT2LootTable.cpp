@@ -10,9 +10,13 @@
 #include "Loot/MT2LootTable.h"
 #include "Mobs/MT2Mob.h"
 #include "Items/MT2ItemUtils.h"
+#include "Serialization/CustomVersion.h"
 
 namespace
 {
+	const FGuid LootEntriesVersion(0x58387161, 0xE9EF4C5E, 0x89B705B8, 0x94602E7F);
+	FCustomVersionRegistration RegisterLootEntriesVersion(LootEntriesVersion, 1, TEXT("MT2LootEntries"));
+
 	bool IsValidEntry(const FMT2LootTableEntry& Entry)
 	{
 		if (Entry.Kind == EMT2LootCrateRewardKind::Mobs)
@@ -62,6 +66,12 @@ namespace
 			Result.Item.Template = Entry.ItemTemplate;
 		}
 	}
+}
+
+void UMT2LootTable::Serialize(FArchive& Ar)
+{
+	Ar.UsingCustomVersion(LootEntriesVersion);
+	Super::Serialize(Ar);
 }
 
 bool UMT2LootTable::HasValidRewards() const

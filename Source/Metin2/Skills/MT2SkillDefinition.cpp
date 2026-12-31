@@ -8,6 +8,19 @@
 */
 
 #include "Skills/MT2SkillDefinition.h"
+#include "Serialization/CustomVersion.h"
+
+namespace
+{
+	const FGuid SkillFieldsVersion(0x2937726D, 0xBABD4023, 0x9F3E6C6C, 0xCEFF43B7);
+	FCustomVersionRegistration RegisterSkillFieldsVersion(SkillFieldsVersion, 1, TEXT("MT2SkillFields"));
+}
+
+void UMT2SkillDefinition::Serialize(FArchive& Ar)
+{
+	Ar.UsingCustomVersion(SkillFieldsVersion);
+	Super::Serialize(Ar);
+}
 
 float UMT2SkillDefinition::GetPowerFactor(int32 SkillLevel) const
 {

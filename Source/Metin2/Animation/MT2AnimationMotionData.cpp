@@ -1,5 +1,18 @@
 #include "Animation/MT2AnimationMotionData.h"
 #include "String/LexFromString.h"
+#include "Serialization/CustomVersion.h"
+
+namespace
+{
+	const FGuid MotionMovementVersion(0x6FC82D91, 0x40654CE6, 0x82BF39B7, 0xEDCD9165);
+	FCustomVersionRegistration RegisterMotionMovementVersion(MotionMovementVersion, 1, TEXT("MT2MotionMovement"));
+}
+
+void UMT2AnimationMotionData::Serialize(FArchive& Ar)
+{
+	Ar.UsingCustomVersion(MotionMovementVersion);
+	Super::Serialize(Ar);
+}
 
 namespace
 {

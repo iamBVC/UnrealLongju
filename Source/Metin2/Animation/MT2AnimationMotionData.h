@@ -70,14 +70,16 @@ struct METIN2_API FMT2MotionEffectEvent
 	FString SourceEffectPath;
 };
 
-// Runtime copy of the movement and combo timing authored in the source .msa file. The GR2 bone
-// animation does not contain Metin2's model-matrix accumulation and must never drive UE root motion.
+// Runtime copy of the combo timing authored in the source .msa file and of the movement stored in the
+// .gr2 track group. The bone animation itself does not contain it and must never drive UE root motion.
 UCLASS(BlueprintType)
 class METIN2_API UMT2AnimationMotionData : public UAssetUserData
 {
 	GENERATED_BODY()
 
 public:
+	virtual void Serialize(FArchive& Ar) override;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MT2 Motion", meta = (Units = "s"))
 	float MotionDuration = 0.0f;
 

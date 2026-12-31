@@ -100,6 +100,8 @@ class METIN2_API UMT2LootTable : public UPrimaryDataAsset
 	GENERATED_BODY()
 
 public:
+	virtual void Serialize(FArchive& Ar) override;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Loot")
 	TArray<FMT2LootTableEntry> Rewards;
 
