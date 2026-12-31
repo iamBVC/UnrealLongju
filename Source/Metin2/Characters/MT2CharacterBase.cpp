@@ -164,8 +164,8 @@ void AMT2CharacterBase::RefreshStunState()
 	{
 		return;
 	}
-	const FName HeadBone = TEXT("Bip01 Head");
-	const bool bHasHead = GetMesh() && GetMesh()->GetBoneIndex(HeadBone) != INDEX_NONE;
+	const FName HeadBone = GetMesh() ? UMT2MotionEffectComponent::FindImportedBone(*GetMesh(), TEXT("Bip01 Head")) : NAME_None;
+	const bool bHasHead = !HeadBone.IsNone();
 	StunEffectComponent = UGameplayStatics::SpawnEmitterAttached(StunEffect,
 		bHasHead ? static_cast<USceneComponent*>(GetMesh()) : GetCapsuleComponent(), bHasHead ? HeadBone : NAME_None,
 		bHasHead ? FVector::ZeroVector : FVector(0.0, 0.0, GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()),

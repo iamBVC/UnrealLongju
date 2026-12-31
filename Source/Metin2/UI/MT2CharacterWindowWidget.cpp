@@ -168,11 +168,15 @@ void UMT2CharacterWindowWidget::RefreshStats()
 	SetNumber(StrengthValueText, PrimaryStats.Strength);
 	SetNumber(DexterityValueText, PrimaryStats.Dexterity);
 
-	const bool bCanSpend = State->GetUnspentStatPoints() > 0;
-	ConstitutionPlusButton->SetIsEnabled(bCanSpend && BasePrimaryStats.Constitution < 90);
-	IntelligencePlusButton->SetIsEnabled(bCanSpend && BasePrimaryStats.Intelligence < 90);
-	StrengthPlusButton->SetIsEnabled(bCanSpend && BasePrimaryStats.Strength < 90);
-	DexterityPlusButton->SetIsEnabled(bCanSpend && BasePrimaryStats.Dexterity < 90);
+	// Like the original, the buttons are only there while there are points to spend.
+	const TTuple<UButton*, int32> PlusButtons[] = {
+		{ConstitutionPlusButton, BasePrimaryStats.Constitution}, {IntelligencePlusButton, BasePrimaryStats.Intelligence},
+		{StrengthPlusButton, BasePrimaryStats.Strength}, {DexterityPlusButton, BasePrimaryStats.Dexterity}};
+	for (const TTuple<UButton*, int32>& Plus : PlusButtons)
+	{
+		Plus.Get<0>()->SetVisibility(State->GetUnspentStatPoints() > 0 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		Plus.Get<0>()->SetIsEnabled(Plus.Get<1>() < 90);
+	}
 
 	const int32 ResetCount = State->GetStatResetCount();
 	const FMT2PrimaryStats Initial = MT2PlayerStatFormula::GetInitialPrimaryStats(State->GetCharacterAppearance().Race);

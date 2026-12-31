@@ -108,6 +108,13 @@ void UMT2SkillSlotWidget::SetLevel(int32 InSkillLevel, bool bCurrentGrade)
 		return;
 	}
 
+	// Riding shows the horse's level as it is (uicharacter.py SKILL_INDEX_RIDING).
+	if (SkillVnum == MT2SkillLimits::HorseRidingSkillVnum)
+	{
+		CountText->SetText(FText::AsNumber(SkillLevel));
+		return;
+	}
+
 	// Old SetSlotCountNew: the in-grade level with the mastery prefix (17, M3, G10, P).
 	const EMT2SkillMastery Mastery = MT2SkillMastery::FromLevel(SkillLevel);
 	FString Display;

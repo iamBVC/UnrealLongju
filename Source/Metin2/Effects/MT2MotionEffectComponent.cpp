@@ -19,11 +19,14 @@
 
 namespace
 {
-	// The source client's basis is -Y forward; UE's is +X. The motion parser already converts effect
-	// *positions* through it (EffectPosition (x,y,z) becomes (-y,x,z), a +90 degree yaw), but the
-	// orientation the effect is spawned with never went through the same conversion - which is why
-	// bone-attached skill effects (Spirit Strike, Sword Strike, Bash) came out turned 90 degrees.
-	const FQuat ClientToUnrealBasis = FRotator(0.0, 90.0, 0.0).Quaternion();
+	/**
+	 * Imported effects share the axes of imported meshes and bones (the original's, mirrored along X), so an effect
+	 * attached to a mesh or bone needs no rotation. Motion events keep their place as (-Y, X, Z) of the original.
+	 */
+	FVector ToMeshAxes(const FVector& EventLocation)
+	{
+		return FVector(-EventLocation.Y, -EventLocation.X, EventLocation.Z);
+	}
 }
 
 UMT2MotionEffectComponent::UMT2MotionEffectComponent()
@@ -104,6 +107,13 @@ USkeletalMeshComponent* UMT2MotionEffectComponent::ResolveOwnerMesh() const
 		? GetOwner()->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
 }
 
+FName UMT2MotionEffectComponent::FindImportedBone(const USkeletalMeshComponent& Mesh, FName OriginalName)
+{
+	if (OriginalName.IsNone() || Mesh.DoesSocketExist(OriginalName)) { return OriginalName; }
+	const FName Imported(*OriginalName.ToString().Replace(TEXT(" "), TEXT("_")));
+	return Mesh.DoesSocketExist(Imported) ? Imported : NAME_None;
+}
+
 void UMT2MotionEffectComponent::SpawnMotionEffect(FMT2MotionEffectEvent Event)
 {
 	UParticleSystem* Effect = Event.Effect.LoadSynchronous();
@@ -115,10 +125,13 @@ void UMT2MotionEffectComponent::SpawnMotionEffect(FMT2MotionEffectEvent Event)
 		return;
 	}
 
+	const FVector Place = ToMeshAxes(Event.RelativeLocation);
 	if (Event.bIndependent)
 	{
-		const FVector Location = Owner->GetActorTransform().TransformPosition(Event.RelativeLocation);
-		const FQuat Rotation = Owner->GetActorQuat() * ClientToUnrealBasis;
+		// The original places it from the feet, which is where the mesh stands; the actor's middle is higher up.
+		const FTransform& Base = Mesh ? Mesh->GetComponentTransform() : Owner->GetActorTransform();
+		const FVector Location = Base.TransformPosition(Place);
+		const FQuat Rotation = Base.GetRotation();
 		TrackMotionEffect(UGameplayStatics::SpawnEmitterAtLocation(
 			World, Effect, Location, Rotation.Rotator(), FVector::OneVector,
 			true, EPSCPoolMethod::AutoRelease, true));
@@ -127,21 +140,22 @@ void UMT2MotionEffectComponent::SpawnMotionEffect(FMT2MotionEffectEvent Event)
 
 	if (Event.bAttach && Mesh && !Event.BoneName.IsNone())
 	{
-		const FQuat RelativeRotation = ClientToUnrealBasis;
+		const FName Bone = FindImportedBone(*Mesh, Event.BoneName);
 		if (Event.bFollow)
 		{
 			TrackMotionEffect(UGameplayStatics::SpawnEmitterAttached(
-				Effect, Mesh, Event.BoneName, Event.RelativeLocation, RelativeRotation.Rotator(),
+				Effect, Mesh, Bone, Place, FRotator::ZeroRotator,
 				FVector::OneVector, EAttachLocation::KeepRelativeOffset,
 				true, EPSCPoolMethod::AutoRelease, true));
 		}
 		else
 		{
-			const FTransform BoneTransform = Mesh->GetSocketTransform(Event.BoneName, RTS_World);
-			const FQuat WorldRotation = BoneTransform.GetRotation() * RelativeRotation;
+			// The original shows nothing without the bone, and moves the effect along the axes of the body, not of the bone.
+			if (Bone.IsNone()) { return; }
+			const FTransform BoneInMesh = Mesh->GetSocketTransform(Bone, RTS_Component);
+			const FTransform Start = FTransform(BoneInMesh.GetRotation(), BoneInMesh.GetLocation() + Place) * Mesh->GetComponentTransform();
 			TrackMotionEffect(UGameplayStatics::SpawnEmitterAtLocation(
-				World, Effect, BoneTransform.TransformPosition(Event.RelativeLocation),
-				WorldRotation.Rotator(), FVector::OneVector,
+				World, Effect, Start.GetLocation(), Start.Rotator(), FVector::OneVector,
 				true, EPSCPoolMethod::AutoRelease, true));
 		}
 		return;
@@ -151,7 +165,7 @@ void UMT2MotionEffectComponent::SpawnMotionEffect(FMT2MotionEffectEvent Event)
 	if (AttachComponent)
 	{
 		TrackMotionEffect(UGameplayStatics::SpawnEmitterAttached(
-			Effect, AttachComponent, NAME_None, Event.RelativeLocation, ClientToUnrealBasis.Rotator(),
+			Effect, AttachComponent, NAME_None, Place, FRotator::ZeroRotator,
 			FVector::OneVector, EAttachLocation::KeepRelativeOffset,
 			true, EPSCPoolMethod::AutoRelease, true));
 	}

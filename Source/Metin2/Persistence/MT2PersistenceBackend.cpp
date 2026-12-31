@@ -211,10 +211,14 @@ struct FMT2PersistenceBackend::FImpl
 			Execute(TEXT("PRAGMA journal_size_limit=67108864;"), OutError);
 	}
 
+	// The columns of player_horse, in order, as the player record names them.
+	static constexpr const TCHAR* HorseFields[] = {TEXT("level"), TEXT("health"), TEXT("stamina"), TEXT("health_drop_at"), TEXT("stamina_updated_at")};
+
 	TArray<FString> SchemaStatements() const
 	{
 		return {
 			TEXT("CREATE TABLE IF NOT EXISTS player_hair (player_id TEXT PRIMARY KEY,hair_shape INTEGER NOT NULL DEFAULT 0,expires_at INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(player_id) REFERENCES players(player_id) ON DELETE CASCADE);"),
+			TEXT("CREATE TABLE IF NOT EXISTS player_horse (player_id TEXT PRIMARY KEY,level INTEGER NOT NULL DEFAULT 0,health INTEGER NOT NULL DEFAULT 0,stamina INTEGER NOT NULL DEFAULT 0,health_drop_at INTEGER NOT NULL DEFAULT 0,stamina_updated_at INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(player_id) REFERENCES players(player_id) ON DELETE CASCADE);"),
 			TEXT("CREATE TABLE IF NOT EXISTS player_stat_resets (player_id TEXT PRIMARY KEY,remaining INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(player_id) REFERENCES players(player_id) ON DELETE CASCADE);"),
 			TEXT("CREATE TABLE IF NOT EXISTS player_private_shop_prices (player_id TEXT NOT NULL,position INTEGER NOT NULL,item_vnum INTEGER NOT NULL,price INTEGER NOT NULL,PRIMARY KEY(player_id,item_vnum),FOREIGN KEY(player_id) REFERENCES players(player_id) ON DELETE CASCADE);"),
 			TEXT("CREATE TABLE IF NOT EXISTS item_realtime_expiry (item_instance_id TEXT PRIMARY KEY,expires_at INTEGER NOT NULL,FOREIGN KEY(item_instance_id) REFERENCES items(item_instance_id) ON DELETE CASCADE);"),
@@ -517,6 +521,19 @@ struct FMT2PersistenceBackend::FImpl
 			Root->SetNumberField(TEXT("hair_shape"), Shape); Root->SetNumberField(TEXT("hair_expires_at"), static_cast<double>(Expiry));
 			return ESQLitePreparedStatementExecuteRowResult::Stop;
 		}) == INDEX_NONE) { Result.Error = DatabaseError(Database, TEXT("Could not load hairstyle")); return Result; }
+		FSQLitePreparedStatement Horse = Database.PrepareStatement(TEXT("SELECT level,health,stamina,health_drop_at,stamina_updated_at FROM player_horse WHERE player_id=?;"));
+		if (!Horse.IsValid() || !Horse.SetBindingValueByIndex(1, PlayerId) || Horse.Execute([&](const FSQLitePreparedStatement& Row)
+		{
+			TSharedRef<FJsonObject> HorseObject = MakeShared<FJsonObject>();
+			for (int32 Index = 0; Index < UE_ARRAY_COUNT(HorseFields); ++Index)
+			{
+				int64 Value = 0;
+				if (!Row.GetColumnValueByIndex(Index, Value)) return ESQLitePreparedStatementExecuteRowResult::Error;
+				HorseObject->SetNumberField(HorseFields[Index], static_cast<double>(Value));
+			}
+			Root->SetObjectField(TEXT("horse"), HorseObject);
+			return ESQLitePreparedStatementExecuteRowResult::Stop;
+		}) == INDEX_NONE) { Result.Error = DatabaseError(Database, TEXT("Could not load horse")); return Result; }
 		FSQLitePreparedStatement StatResets = Database.PrepareStatement(TEXT("SELECT remaining FROM player_stat_resets WHERE player_id=?;"));
 		if (!StatResets.IsValid() || !StatResets.SetBindingValueByIndex(1, PlayerId) || StatResets.Execute([&](const FSQLitePreparedStatement& Row)
 		{
@@ -643,6 +660,20 @@ struct FMT2PersistenceBackend::FImpl
 			{
 				OutError = DatabaseError(Database, TEXT("Could not save stat resets"));
 				return false;
+			}
+			if (const TSharedPtr<FJsonObject> HorseObject = ObjectField(Root, TEXT("horse")))
+			{
+				FSQLitePreparedStatement Horse = Database.PrepareStatement(TEXT("INSERT INTO player_horse(player_id,level,health,stamina,health_drop_at,stamina_updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(player_id) DO UPDATE SET level=excluded.level,health=excluded.health,stamina=excluded.stamina,health_drop_at=excluded.health_drop_at,stamina_updated_at=excluded.stamina_updated_at;"));
+				bool bHorseBound = Horse.IsValid() && Horse.SetBindingValueByIndex(1, Record.EntityId);
+				for (int32 Index = 0; Index < UE_ARRAY_COUNT(HorseFields); ++Index)
+				{
+					bHorseBound = bHorseBound && Horse.SetBindingValueByIndex(Index + 2, Int64Field(HorseObject, HorseFields[Index]));
+				}
+				if (!bHorseBound || !Horse.Execute())
+				{
+					OutError = DatabaseError(Database, TEXT("Could not save horse"));
+					return false;
+				}
 			}
 			FSQLitePreparedStatement Hair = Database.PrepareStatement(TEXT("INSERT INTO player_hair(player_id,hair_shape,expires_at) VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET hair_shape=excluded.hair_shape,expires_at=excluded.expires_at;"));
 			if (Hair.IsValid() && Hair.SetBindingValueByIndex(1, Record.EntityId) &&

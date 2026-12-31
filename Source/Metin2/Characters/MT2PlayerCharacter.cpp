@@ -3035,7 +3035,7 @@ void AMT2PlayerCharacter::MulticastPlayEquipEffect_Implementation(TSubclassOf<UM
 	if (UParticleSystem* Particles = Item->EquipEffect.LoadSynchronous())
 	{
 		UGameplayStatics::SpawnEmitterAttached(Particles, GetCapsuleComponent(), NAME_None,
-			FVector(0.0, 0.0, -GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), FRotator::ZeroRotator,
+			FVector(0.0, 0.0, -GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), GetMesh()->GetRelativeRotation(),
 			EAttachLocation::KeepRelativeOffset, true, EPSCPoolMethod::AutoRelease);
 	}
 }

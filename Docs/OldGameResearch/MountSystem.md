@@ -66,7 +66,11 @@ Mounting, dismounting, and death are server-authoritative and replicated to all 
 - Forced dismount on death; dedicated servers skip visual creation.
 - Mount item base class with consumable/permanent policy and optional timed expiry.
 - PlayerState-owned horse progression persists level, health, stamina, health-decay deadline and
-  stamina recovery timestamp in the existing character JSON snapshot. Riding remains transient.
+  stamina recovery timestamp in the character snapshot, and in the coordinator table `player_horse`. Riding
+  remains transient. A character saved without a horse level takes it from its riding skill.
+- New characters get horse level 21 from the starting quest: setting the riding skill (130) sets the level of the
+  horse, as `horse.set_level` does. A level 21 horse needs a rider of level 50. The skill for calling the horse
+  (131) stops at its original maximum of 10.
 - Horse progression uses the legacy 30-level health/stamina/stat table, grade boundaries, rider
   minimum level, six-minute riding drain, twelve-minute dismounted/offline recovery and three-day
   health decay. These values and the per-level table are editable in Project Settings → Metin2 →

@@ -35,6 +35,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Effects")
 	void StopPendingMotionEffects();
 
+	/** The bone of an imported mesh for a name of the original, whose names have spaces. None when it is missing. */
+	static FName FindImportedBone(const USkeletalMeshComponent& Mesh, FName OriginalName);
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 

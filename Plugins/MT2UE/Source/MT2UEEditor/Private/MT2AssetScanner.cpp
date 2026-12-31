@@ -136,7 +136,7 @@ EMT2AssetKind FMT2AssetScanner::ClassifyExtension(const FString& Extension, cons
 		return EMT2AssetKind::Terrain;
 	}
 
-	if (Extension == TEXT("mse") || Extension == TEXT("mde") || Extension == TEXT("msenv"))
+	if (Extension == TEXT("mse"))
 	{
 		return EMT2AssetKind::EffectScript;
 	}

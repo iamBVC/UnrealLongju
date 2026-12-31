@@ -8,6 +8,8 @@
 */
 
 #include "Mobs/MT2MetinStone.h"
+
+#include "Effects/MT2MotionEffectComponent.h"
 #include "Dungeons/MT2DungeonSubsystem.h"
 #include "Dungeons/MT2DungeonRoom.h"
 
@@ -168,8 +170,9 @@ UParticleSystemComponent* AMT2MetinStone::CreateSmoke(const FMT2MetinSmokeAttach
 	Component->bAutoActivate = false;
 	Component->bAutoDestroy = false;
 	Component->SetIsReplicated(false);
-	Component->SetupAttachment(GetMesh(), Attachment.Bone);
-	Component->SetRelativeLocationAndRotation(Attachment.Location, Attachment.Rotation);
+	Component->SetupAttachment(GetMesh(), UMT2MotionEffectComponent::FindImportedBone(*GetMesh(), Attachment.Bone));
+	// The place is stored as the original wrote it; meshes and effects are mirrored along X.
+	Component->SetRelativeLocationAndRotation(Attachment.Location * FVector(-1.0, 1.0, 1.0), Attachment.Rotation);
 	Component->SetTemplate(Effect);
 	Component->RegisterComponent();
 	Component->ActivateSystem();

@@ -1540,6 +1540,13 @@ bool AMT2PlayerState::ApplyPersistentStateJson_Implementation(const FString& Pay
 		}
 	}
 
+	// Characters saved before the horse had its own row only kept the riding skill.
+	if (HorseProgressionComponent && HorseProgressionComponent->GetLevel() == 0)
+	{
+		const int32 RidingLevel = SkillComponent->GetSkillLevel(UMT2GameplaySettings::Get().HorseSummonSkillVnum);
+		if (RidingLevel > 0) HorseProgressionComponent->SetLevel(RidingLevel);
+	}
+
 	const TArray<TSharedPtr<FJsonValue>>* QuickSlotArray = nullptr;
 	if (Root->TryGetArrayField(TEXT("quick_slots"), QuickSlotArray) && QuickSlotArray)
 	{

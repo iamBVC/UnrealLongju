@@ -12,6 +12,7 @@
 #include "Audio/MT2SoundPlaybackSubsystem.h"
 #include "Characters/MT2PlayerCharacter.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Particles/ParticleSystem.h"
 #include "Sound/SoundBase.h"
@@ -28,7 +29,7 @@ void UMT2ItemActionTemplate::PlayGroundVisual(const AMT2PlayerCharacter& Charact
 	if (UParticleSystem* Particles = Effect.LoadSynchronous())
 	{
 		UGameplayStatics::SpawnEmitterAtLocation(Character.GetWorld(), Particles, Feet,
-			FRotator(0.0f, Yaw, 0.0f), FVector::OneVector, true, EPSCPoolMethod::AutoRelease, true);
+			FRotator(0.0f, Yaw, 0.0f) + Character.GetMesh()->GetRelativeRotation(), FVector::OneVector, true, EPSCPoolMethod::AutoRelease, true);
 	}
 	if (USoundBase* Audio = Sound.LoadSynchronous())
 	{

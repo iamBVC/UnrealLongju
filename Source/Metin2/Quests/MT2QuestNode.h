@@ -403,7 +403,8 @@ public:
 };
 
 // pc.set_skill_level(vnum, level). horse.set_level(level) imports through this same node using the
-// old server's SKILL_HORSE (130), because CHARACTER::SetHorseLevel mirrors the level into that skill.
+// old server's SKILL_HORSE (130), because CHARACTER::SetHorseLevel mirrors the level into that skill:
+// setting that skill sets the level of the horse.
 UCLASS(DisplayName = "Set Skill Level")
 class METIN2_API UMT2QuestNode_SetSkillLevel : public UMT2QuestNode
 {

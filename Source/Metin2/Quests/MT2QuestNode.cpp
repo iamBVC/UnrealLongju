@@ -303,7 +303,16 @@ EMT2QuestNodeResult UMT2QuestNode_SetSkillLevel::Execute(const FMT2QuestContext&
 	{
 		const int32 ResolvedVnum = ResolveAmount(SkillVnumExpression, SkillVnum, Context);
 		const int32 ResolvedLevel = FMath::Max(ResolveAmount(LevelExpression, Level, Context), 0);
-		Skills->SetSkillLevel(ResolvedVnum, ResolvedLevel);
+		// horse.set_level: the skill only mirrors the horse, so the horse itself has to get the level.
+		UMT2HorseProgressionComponent* Horse = Context.PlayerState->GetHorseProgressionComponent();
+		if (Horse && ResolvedVnum == UMT2GameplaySettings::Get().HorseSummonSkillVnum)
+		{
+			Horse->SetLevel(ResolvedLevel);
+		}
+		else
+		{
+			Skills->SetSkillLevel(ResolvedVnum, ResolvedLevel);
+		}
 	}
 	return EMT2QuestNodeResult::Continue;
 }
