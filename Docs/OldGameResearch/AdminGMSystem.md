@@ -42,6 +42,8 @@ Sources studied:
 - PIE sessions grant admin to everyone, replicating `test_server` behavior.
 - Only admins may execute `/` chat commands (server-side gate in
   `ServerExecuteChatCommand`).
+- `UMT2AdminCommandComponent::GetCommandTable` is the only list of commands. The chat shows its usage and description
+  while one is typed, so a new row there is all a command needs.
 - Admin-command feedback (help, errors, results, statistics and profiler status) uses the
   owning client's chat history, through `SendAdminCommandMessage` / `ClientAdminCommandMessage`.
   Ordinary system/gameplay notifications remain in the independent loot/info history.

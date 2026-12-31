@@ -26,6 +26,7 @@
 #include "Engine/World.h"
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
+#include "Player/MT2AdminCommandComponent.h"
 #include "UI/MT2ChatBackdrop.h"
 #include "UI/MT2EmpireFlagImage.h"
 #include "UI/MT2UIStyle.h"
@@ -43,31 +44,16 @@ namespace
 		}
 	}
 
-	struct FMT2ChatCommandInfo
+	const TArray<UMT2AdminCommandComponent::FCommand>& GetSortedCommands()
 	{
-		const TCHAR* Command;
-		const TCHAR* Usage;
-		const TCHAR* Description;
-	};
-
-	// Admin chat commands understood by ServerExecuteChatCommand. Keep in sync when adding one.
-	const FMT2ChatCommandInfo ChatCommands[] = {
-		{TEXT("/a"), TEXT("/a <applyType> <value> [seconds]"), TEXT("Apply a status effect to yourself")},
-		{TEXT("/i"), TEXT("/i <vnum> [count]"), TEXT("Add an item to your inventory")},
-		{TEXT("/itemlist"), TEXT("/itemlist [page]"), TEXT("List registered item VNUMs and names")},
-		{TEXT("/m"), TEXT("/m <vnum> [count]"), TEXT("Spawn mobs at your position")},
-		{TEXT("/moblist"), TEXT("/moblist [page]"), TEXT("List registered mob VNUMs and names")},
-		{TEXT("/money"), TEXT("/money <amount>"), TEXT("Grant yang")},
-		{TEXT("/netprofiler"), TEXT("/netprofiler <client|server> <0|1>"), TEXT("Toggle network capture")},
-		{TEXT("/poly"), TEXT("/poly <mob_vnum|0>"), TEXT("Transform into a mob (0 reverts)")},
-		{TEXT("/race"), TEXT("/race <warrior|assassin|sura|shaman>"), TEXT("Change race and reset race equipment and skills")},
-		{TEXT("/gender"), TEXT("/gender <male|female>"), TEXT("Change character gender")},
-		{TEXT("/style"), TEXT("/style <red|blue>"), TEXT("Change character style")},
-		{TEXT("/setskill"), TEXT("/setskill <vnum> <level>"), TEXT("Set a skill's level (0-40)")},
-		{TEXT("/setskillgroup"), TEXT("/setskillgroup <0|1|2>"), TEXT("Set your skill group (0 clears)")},
-		{TEXT("/stats"), TEXT("/stats"), TEXT("Print all calculated stats and active bonuses")},
-		{TEXT("/xp"), TEXT("/xp <amount>"), TEXT("Grant experience")},
-	};
+		static const TArray<UMT2AdminCommandComponent::FCommand> Commands = []
+		{
+			TArray<UMT2AdminCommandComponent::FCommand> Sorted = UMT2AdminCommandComponent::GetCommandTable();
+			Sorted.Sort([](const auto& A, const auto& B) { return FCString::Stricmp(A.Name, B.Name) < 0; });
+			return Sorted;
+		}();
+		return Commands;
+	}
 }
 
 void UMT2ChatWidget::NativeConstruct()
@@ -366,7 +352,7 @@ void UMT2ChatWidget::EnsureSuggestionsPanel()
 	SuggestionsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("CommandSuggestionRows"));
 	SuggestionsPanel->SetContent(SuggestionsBox);
 
-	for (const FMT2ChatCommandInfo& Info : ChatCommands)
+	for (const UMT2AdminCommandComponent::FCommand& Info : GetSortedCommands())
 	{
 		UTextBlock* Row = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		Row->SetFont(FMT2UIStyle::Font());
@@ -419,16 +405,16 @@ void UMT2ChatWidget::RefreshSuggestions()
 		? CurrentSuggestions[SuggestionCursor] : FString();
 	CurrentSuggestions.Reset();
 	int32 RowIndex = 0;
-	for (const FMT2ChatCommandInfo& Info : ChatCommands)
+	for (const UMT2AdminCommandComponent::FCommand& Info : GetSortedCommands())
 	{
 		UTextBlock* Row = SuggestionTexts[RowIndex];
-		if (!FString(Info.Command).StartsWith(Typed, ESearchCase::IgnoreCase))
+		if (!FString(Info.Name).StartsWith(Typed, ESearchCase::IgnoreCase))
 		{
 			++RowIndex;
 			Row->SetVisibility(ESlateVisibility::Collapsed);
 			continue;
 		}
-		CurrentSuggestions.Add(Info.Command);
+		CurrentSuggestions.Add(Info.Name);
 		Row->SetText(FText::FromString(FString::Printf(TEXT("%s  -  %s"), Info.Usage, Info.Description)));
 		Row->SetVisibility(ESlateVisibility::HitTestInvisible);
 		++RowIndex;

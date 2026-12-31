@@ -31,6 +31,18 @@ public:
 	// logs usage if the command is unknown or missing arguments.
 	bool Execute(const FString& CommandLine);
 
+	// One dispatch-table row. MinTokens counts the command word too (so "/xp <n>" needs 2).
+	struct FCommand
+	{
+		const TCHAR* Name;
+		int32 MinTokens;
+		void (UMT2AdminCommandComponent::*Handler)(const TArray<FString>&);
+		const TCHAR* Usage;
+		const TCHAR* Description;
+	};
+	// Also what the chat suggests while a command is typed.
+	static const TArray<FCommand>& GetCommandTable();
+
 private:
 	// Handlers receive the whole token list, Args[0] being the command word itself.
 	void CmdSpawnMob(const TArray<FString>& Args);
@@ -60,14 +72,4 @@ private:
 	void SendResult(bool bSucceeded, const FString& Message) const;
 
 	AMT2PlayerCharacter* GetPlayer() const;
-
-	// One dispatch-table row. MinTokens counts the command word too (so "/xp <n>" needs 2).
-	struct FCommand
-	{
-		const TCHAR* Name;
-		int32 MinTokens;
-		void (UMT2AdminCommandComponent::*Handler)(const TArray<FString>&);
-		const TCHAR* Usage;
-	};
-	static const TArray<FCommand>& GetCommandTable();
 };
