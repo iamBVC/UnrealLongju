@@ -436,6 +436,14 @@ namespace
 		int32 MotionGradeCount = 1;
 	};
 
+	/** The table counts affects from 0 (Jeongwihon is 14), EMT2EffectFlag like the server from 1; the result is a mask. 0 is none. */
+	int32 ParseAffectMask(const FString& Text)
+	{
+		const FString Trimmed = Text.TrimStartAndEnd();
+		const int32 Position = FCString::Atoi(*Trimmed) + 1;
+		return Trimmed.IsNumeric() && Position > 1 && Position < 32 ? static_cast<int32>(1u << Position) : 0;
+	}
+
 	// Column order = the 40250 client's ESkillTableTokenType / ESkillDescTokenType enums.
 	bool ParseSkillTable(const FString& Path, TMap<int32, FSkillTableRow>& OutRows, FString& OutError)
 	{
@@ -467,11 +475,11 @@ namespace
 			Row.DurationPoly[0] = Columns[9].TrimStartAndEnd();
 			Row.CooldownPoly = Columns[11].TrimStartAndEnd();
 			Row.FlagText = Columns[14].TrimStartAndEnd();
-			Row.AffectFlag[0] = FCString::Atoi(*Columns[15]);
+			Row.AffectFlag[0] = ParseAffectMask(Columns[15]);
 			Row.PointOn[1] = Columns[16].TrimStartAndEnd();
 			Row.PointPoly[1] = Columns[17].TrimStartAndEnd();
 			Row.DurationPoly[1] = Columns[18].TrimStartAndEnd();
-			Row.AffectFlag[1] = FCString::Atoi(*Columns[19]);
+			Row.AffectFlag[1] = ParseAffectMask(Columns[19]);
 			Row.PrereqVnum = FCString::Atoi(*Columns[20]);
 			Row.PrereqLevel = FCString::Atoi(*Columns[21]);
 			Row.AttackType = Columns[22].TrimStartAndEnd();
@@ -900,6 +908,13 @@ bool FMT2SkillImporter::Import(
 			}
 			Existing->Modify();
 			Existing->LegacySkillType = FMT2LegacySkillClassSelection::FromLegacy(Row.Type);
+			// Empty slots of the table have no entry, so the names of the points tell which slot one came from.
+			int32 Slot = 0;
+			for (FMT2SkillApplyDefinition& Apply : Existing->Applies)
+			{
+				while (Slot < 2 && Row.PointOn[Slot] != Apply.PointOnName) { ++Slot; }
+				if (Slot < 2) { Apply.AffectFlags = Row.AffectFlag[Slot++]; }
+			}
 			Existing->MarkPackageDirty();
 			PackagesToSave.AddUnique(Existing->GetPackage());
 			++OutResult.DefinitionsRefreshed;

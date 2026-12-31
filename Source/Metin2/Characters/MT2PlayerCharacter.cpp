@@ -2109,6 +2109,10 @@ TMap<FString, double> AMT2PlayerCharacter::BuildSkillFormulaVariables(
 		}
 	}
 
+	const float WeaponMagic = ValueType == EMT2SkillFormulaValue::Min ? Bonuses.WeaponMagicDamageMin
+		: ValueType == EMT2SkillFormulaValue::Max ? Bonuses.WeaponMagicDamageMax
+		: FMath::FRandRange(Bonuses.WeaponMagicDamageMin, Bonuses.WeaponMagicDamageMax);
+
 	// Combat.DamageMax is the old POINT_ATT_GRADE (2*level + stat attack, where stat attack is
 	// 2*STR for warrior/sura, (4*STR+2*DEX)/3 for assassin, (4*STR+2*IQ)/3 for shaman - see
 	// MT2PlayerStatFormula). Combat.MagicAttack is POINT_MAGIC_ATT_GRADE (2*level + 2*IQ). Both
@@ -2137,7 +2141,9 @@ TMap<FString, double> AMT2PlayerCharacter::BuildSkillFormulaVariables(
 	Variables.Add(TEXT("atk"), AttackPower);
 	Variables.Add(TEXT("minatk"), AttackPower);
 	Variables.Add(TEXT("maxatk"), AttackPower);
-	Variables.Add(TEXT("mtk"), MagicAttack);
+	// Old SetPolyVarForAttack: both are the magic range of the weapon.
+	Variables.Add(TEXT("mtk"), WeaponMagic);
+	Variables.Add(TEXT("mwep"), WeaponMagic);
 	Variables.Add(TEXT("wep"), WeaponDamage);
 	Variables.Add(TEXT("minwep"), WeaponDamage);
 	Variables.Add(TEXT("maxwep"), WeaponDamage);
@@ -3589,6 +3595,8 @@ void AMT2PlayerCharacter::RecalculateEquipmentStats()
 		{
 			CombatBonuses.DamageMin += Weapon->GetPhysicalDamageMin() * 2;
 			CombatBonuses.DamageMax += Weapon->GetPhysicalDamageMax() * 2;
+			CombatBonuses.WeaponMagicDamageMin += Weapon->GetMagicDamageMin();
+			CombatBonuses.WeaponMagicDamageMax += Weapon->GetMagicDamageMax();
 		}
 		else if (const UMT2ItemArmorTemplate* ArmorTemplate =
 			Cast<UMT2ItemArmorTemplate>(Template))

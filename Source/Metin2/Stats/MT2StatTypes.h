@@ -96,6 +96,13 @@ struct METIN2_API FMT2CombatStatBonuses
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat")
 	float DamageMax = 0.0f;
 
+	/** Magic range of the worn weapon. Only skill formulas use it (mwep). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat")
+	float WeaponMagicDamageMin = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat")
+	float WeaponMagicDamageMax = 0.0f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (ClampMin = "0.0"))
 	float DamageMultiplier = 1.0f;
 

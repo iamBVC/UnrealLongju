@@ -248,6 +248,11 @@ void UMT2StatusEffectComponent::RestoreEffects(const TArray<FMT2StatusEffect>& S
 			!UMT2StatusEffectDefinition::Get(Effect.Kind)->CanRestoreFromSave(); });
 	for (FMT2StatusEffect& Effect : Effects)
 	{
+		// Older saves hold the affect number of the skill table instead of its mask, which made characters invisible.
+		if (Effect.Type.Kind == EMT2AffectIdentityKind::Skill && Effect.Flags > 0 && Effect.Flags < 31)
+		{
+			Effect.Flags = static_cast<int32>(1u << (Effect.Flags + 1));
+		}
 		if (Effect.SourceItemVnum <= 0) continue;
 		if (const auto* Item = MT2ItemUtils::ResolveTemplate(this, Effect.SourceItemVnum))
 			Item->NormalizeRestoredEffect(Effect);
