@@ -296,13 +296,15 @@ void AMT2CharacterPreviewActor::ApplyCharacterSummary(const FMT2CharacterSummary
 
 	const FMT2CharacterAppearanceAsset* DefaultAppearance =
 		GetDefault<UMT2CharacterAppearanceSettings>()->FindAppearance(Character.Appearance);
-	const UMT2ItemArmorTemplate* Armor = Cast<UMT2ItemArmorTemplate>(
-		Registry->ResolveItemTemplateClass(Character.EquippedArmorVnum).GetDefaultObject());
-	if (Armor)
+	const UObject* BodyItem = Registry->ResolveItemTemplateClass(Character.EquippedArmorVnum).GetDefaultObject();
+	const UMT2ItemArmorTemplate* Armor = Cast<UMT2ItemArmorTemplate>(BodyItem);
+	const UMT2ItemCostumeTemplate* Outfit = Cast<UMT2ItemCostumeTemplate>(BodyItem);
+	if (Armor || Outfit)
 	{
-		const FMT2ArmorMeshVariant* Variant = Armor->ResolveArmorVariant(Character.Appearance);
-		const TSoftObjectPtr<USkeletalMesh> ArmorMesh =
-			Variant ? Variant->Mesh : Armor->ArmorMesh;
+		const FMT2ArmorMeshVariant* Variant = Armor
+			? Armor->ResolveArmorVariant(Character.Appearance) : Outfit->ResolveBodyVariant(Character.Appearance);
+		const TSoftObjectPtr<USkeletalMesh> ArmorMesh = Variant ? Variant->Mesh
+			: Armor ? Armor->ArmorMesh : DefaultAppearance ? DefaultAppearance->Mesh : TSoftObjectPtr<USkeletalMesh>();
 		if (USkeletalMesh* LoadedArmorMesh = ArmorMesh.LoadSynchronous())
 		{
 			UClass* AnimClass = BodyMesh->GetAnimClass();
@@ -328,7 +330,7 @@ void AMT2CharacterPreviewActor::ApplyCharacterSummary(const FMT2CharacterSummary
 			}
 			HairMesh->SetLeaderPoseComponent(BodyMesh, true, true);
 
-			const FMT2RefinementGlitterSet* GlitterSet =
+			const FMT2RefinementGlitterSet* GlitterSet = !Armor ? nullptr :
 				UMT2GameplaySettings::Get().RefinementGlitterEffects.FindByPredicate(
 					[Armor](const FMT2RefinementGlitterSet& Candidate)
 					{

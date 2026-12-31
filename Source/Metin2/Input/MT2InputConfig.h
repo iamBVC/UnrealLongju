@@ -30,7 +30,8 @@ public:
 	UInputAction* GetAttackAction() const { return AttackAction; }
 	UInputAction* GetWalkAction() const { return WalkAction; }
 	UInputAction* GetCameraRotateAction() const { return CameraRotateAction; }
-	UInputAction* GetClickMoveAction() const { return ClickMoveAction; }
+	UInputAction* GetLeftMouseAction() const { return LeftMouseAction; }
+	UInputAction* GetRightMouseAction() const { return RightMouseAction; }
 	UInputAction* GetKeyboardCameraYawAction() const { return KeyboardCameraYawAction; }
 	UInputAction* GetKeyboardCameraZoomAction() const { return KeyboardCameraZoomAction; }
 	UInputAction* GetMouseCameraZoomAction() const { return MouseCameraZoomAction; }
@@ -56,7 +57,10 @@ private:
 	TObjectPtr<UInputAction> CameraRotateAction;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
-	TObjectPtr<UInputAction> ClickMoveAction;
+	TObjectPtr<UInputAction> LeftMouseAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> RightMouseAction;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UInputAction> KeyboardCameraYawAction;

@@ -13,9 +13,14 @@
 #include "Components/Button.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Engine/Texture2D.h"
+#include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "Items/MT2ItemTemplate.h"
+#include "Items/MT2ItemUtils.h"
+#include "Player/MT2PlayerState.h"
 #include "UI/MT2AtlasButton.h"
 #include "UI/MT2InventorySlotWidget.h"
+#include "UI/MT2ItemTooltipWidget.h"
 #include "UI/MT2QuestionWidget.h"
 #include "UI/MT2TitleBarWidget.h"
 #include "UI/MT2WidgetUtils.h"
@@ -61,6 +66,17 @@ void UMT2WindowWidget::SetCell(int32 Cell, UTexture2D* Icon, UWidget* Tooltip, c
 	}
 	// The icon of a tall item covers the slots below.
 	if (UCanvasPanelSlot* Place = Cast<UCanvasPanelSlot>(Widget->Slot)) { Place->SetZOrder(HeightInCells > 1 ? 1 : 0); }
+}
+
+void UMT2WindowWidget::ShowItem(int32 Cell, const FMT2ItemSlot& Item, int64 Price)
+{
+	const UMT2ItemTemplate* Template = MT2ItemUtils::ResolveTemplate(this, Item.Vnum);
+	if (!Template) { SetCell(Cell, nullptr); return; }
+	const auto* Viewer = GetOwningPlayer() ? GetOwningPlayer()->GetPlayerState<AMT2PlayerState>() : nullptr;
+	SetCell(Cell, Template->Icon.LoadSynchronous(), Viewer ? UMT2ItemTooltipWidget::Create(GetOwningPlayer(), Template,
+		Item.Count, Viewer, Price, &Item.GetBonuses(), &Item.GetMetinSockets(), Item.GetSkillVnum(),
+		Item.GetAutoRecoveryState().RemainingAmount, &Item.GetAccessorySockets(), &Item, Item.Vnum) : nullptr,
+		FLinearColor::White, Item.Count, MT2ItemUtils::GetInventorySize(this, Item.Vnum));
 }
 
 void UMT2WindowWidget::HoldButton(UButton* Button, bool bHeld)

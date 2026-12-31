@@ -34,6 +34,7 @@ struct METIN2_API FMT2EquipmentAppearance
 	UPROPERTY() int32 BodyVnum = 0;
 	UPROPERTY() int32 WeaponVnum = 0;
 	UPROPERTY() int32 HairVnum = 0;
+	UPROPERTY() int32 OutfitVnum = 0;
 };
 
 // Slot-based, server-authoritative item grid replicated to the owning client, matching the old game's

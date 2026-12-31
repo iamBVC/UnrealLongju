@@ -58,6 +58,8 @@ public:
 	static bool ParseFishTable(const FString& Text, TMap<int32, FMT2FishDefinition>& OutDefinitions, FString& OutError);
 	static bool LoadFishTable(const FString& Path, TMap<int32, FMT2FishDefinition>& OutDefinitions, FString& OutError);
 	static bool ImportHairCatalog(const FString& SourceRoot, const FString& DestinationRoot, FString& OutError);
+	// Gives the existing outfit Blueprints their body models and changes nothing else in them.
+	static bool ImportOutfitBodies(const TArray<FMT2ItemImportRecord>& Records, const FString& DestinationRoot, FString& OutError);
 	static bool Discover(
 		const FString& SourceRoot,
 		const FString& DestinationRoot,

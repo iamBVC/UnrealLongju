@@ -143,6 +143,7 @@ struct METIN2_API FMT2CharacterSummary
 
 	// Lightweight equipment snapshot sent with the character list. VNUMs keep the gateway payload
 	// small; the client resolves their imported templates through the existing VNUM registry.
+	// An outfit (wear slot 19) takes precedence over the armour (slot 0) it hides.
 	UPROPERTY(BlueprintReadOnly, Category = "Character|Preview")
 	int32 EquippedArmorVnum = 0;
 

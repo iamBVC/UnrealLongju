@@ -74,6 +74,12 @@ void UMT2SkillSlotWidget::SetSkill(const UMT2SkillDefinition* Definition, int32 
 	}
 }
 
+void UMT2SkillSlotWidget::SetLearnedSkill(const UMT2SkillDefinition* Definition, int32 InSkillLevel)
+{
+	SetSkill(Definition, FMath::Min(static_cast<int32>(MT2SkillMastery::FromLevel(InSkillLevel)), 2));
+	SetLevel(InSkillLevel, true);
+}
+
 void UMT2SkillSlotWidget::SetEmpty()
 {
 	SkillVnum = 0;
@@ -264,11 +270,7 @@ void UMT2SkillSlotWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 		const int32 CurrentLevel = Skills->GetSkillLevel(SkillVnum);
 		if (CurrentLevel != SkillLevel)
 		{
-			const UMT2SkillDefinition* Definition = SkillDefinition.Get();
-			const int32 CurrentGrade = FMath::Min(
-				static_cast<int32>(MT2SkillMastery::FromLevel(CurrentLevel)), 2);
-			SetSkill(Definition, CurrentGrade);
-			SetLevel(CurrentLevel, true);
+			SetLearnedSkill(SkillDefinition.Get(), CurrentLevel);
 		}
 	}
 	float Duration = 0.0f;

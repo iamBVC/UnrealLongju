@@ -19,6 +19,7 @@ class UMT2InventorySlotWidget;
 class UMT2QuestionWidget;
 class UMT2TitleBarWidget;
 class UTexture2D;
+struct FMT2ItemSlot;
 
 // Behaviour shared by the item windows: opening, dragging by the title bar, item slots and a question. The layout,
 // the pictures and the captions are those of the Widget Blueprint, whose slots are called Slot00, Slot01 and so on.
@@ -53,6 +54,8 @@ protected:
 
 	void SetCell(int32 Cell, UTexture2D* Icon, UWidget* Tooltip = nullptr, const FLinearColor& Tint = FLinearColor::White,
 		int32 Count = 1, int32 HeightInCells = 1);
+	// The icon, the amount and the tooltip of an item, or nothing for an empty one.
+	void ShowItem(int32 Cell, const FMT2ItemSlot& Item, int64 Price = 0);
 	// The chosen button of a group keeps the pressed picture of its own style.
 	void HoldButton(UButton* Button, bool bHeld);
 

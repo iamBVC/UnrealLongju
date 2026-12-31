@@ -40,6 +40,8 @@ class METIN2_API UMT2SkillSlotWidget : public UMT2UserWidget
 public:
 	// Grade = which mastery column this cell represents (0 Normal, 1 Master, 2 Grand Master).
 	void SetSkill(const UMT2SkillDefinition* Definition, int32 Grade);
+	// The skill as the player has it: the icon of its grade and its level.
+	void SetLearnedSkill(const UMT2SkillDefinition* Definition, int32 InSkillLevel);
 	void SetEmpty();
 	// Level display, old SetSlotCountNew: in-grade level with the M/G prefix look ("M1"..).
 	void SetLevel(int32 SkillLevel, bool bCurrentGrade);
@@ -47,6 +49,7 @@ public:
 	void SetCover(EMT2SlotCover InCover);
 
 	int32 GetSkillVnum() const { return SkillVnum; }
+	int32 GetSkillLevel() const { return SkillLevel; }
 
 	UPROPERTY(BlueprintAssignable, Category = "Skills")
 	FMT2SkillSlotClickedSignature OnSlotClicked;

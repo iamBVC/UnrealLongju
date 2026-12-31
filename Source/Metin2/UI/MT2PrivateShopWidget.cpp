@@ -156,16 +156,9 @@ void UMT2PrivateShopWidget::Refresh()
 		: Keeper && Keeper->GetPrivateShop() ? Keeper->GetPrivateShop()->GetSign() : FString()));
 	OpenButton->SetVisibility(Mode == EMT2PrivateShopMode::Build ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	for (int32 Cell = 0; Cell < GetSlotCount(); ++Cell) { SetCell(Cell, nullptr); }
-	const auto* Viewer = GetOwningPlayer() ? GetOwningPlayer()->GetPlayerState<AMT2PlayerState>() : nullptr;
 	for (const FMT2PrivateShopEntry& Entry : GetEntries())
 	{
-		const UMT2ItemTemplate* Template = MT2ItemUtils::ResolveTemplate(this, Entry.Item.Vnum);
-		if (!Template || Entry.Cell < 0 || Entry.Cell >= GetSlotCount()) { continue; }
-		const FMT2ItemSlot& Item = Entry.Item;
-		SetCell(Entry.Cell, Template->Icon.LoadSynchronous(), Viewer ? UMT2ItemTooltipWidget::Create(GetOwningPlayer(), Template,
-			Item.Count, Viewer, Entry.Price, &Item.GetBonuses(), &Item.GetMetinSockets(), Item.GetSkillVnum(),
-			Item.GetAutoRecoveryState().RemainingAmount, &Item.GetAccessorySockets(), &Item, Item.Vnum) : nullptr,
-			FLinearColor::White, Item.Count, MT2ItemUtils::GetInventorySize(this, Item.Vnum));
+		if (Entry.Cell >= 0 && Entry.Cell < GetSlotCount()) { ShowItem(Entry.Cell, Entry.Item, Entry.Price); }
 	}
 }
 

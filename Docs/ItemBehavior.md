@@ -434,6 +434,7 @@ in the designer. The C++ class only binds the widgets by name and fills them.
 | Blueprint | Used for |
 | --- | --- |
 | `MT2Storage`, `MT2StoragePassword`, `MT2StorageChangePassword` | Storeroom |
+| `MT2Costume` | Costumes, opened from the inventory. `Slot00` and `Slot01` hold the outfit, `Slot02` the hairstyle. |
 | `MT2PrivateShop`, `MT2PrivateShopSign` | Private shop and the board above it |
 | `MT2DragonSoul`, `MT2DragonSoulRefine` | Dragon Souls. Names of the types, tints and the picture of a locked slot are class defaults. |
 | `MT2EmotionPage`, `MT2EmotionSlot` | Emotions, placed in `MT2CharacterWindow` |
@@ -463,14 +464,14 @@ get the original layout of one back, delete it first.
 ## Storeroom
 
 The storekeeper (quest `stash`) rents a storeroom for 500 Yang. It belongs to the account, so all its
-characters share it. The rules are in `UMT2StorageComponent` on the player; the windows are in `UI/MT2StorageWidget`,
+characters share it. The storeroom button of the inventory opens it anywhere, without renting it first. The rules are in `UMT2StorageComponent` on the player; the windows are in `UI/MT2StorageWidget`,
 with the Blueprints `MT2Storage`, `MT2StoragePassword` and `MT2StorageChangePassword` (see "Item windows").
 
 | Rule | Behavior |
 | --- | --- |
 | Size | One page of 5 x 9 cells. Three pages when it is opened while wearing a Storage Chest (72019, 72020, 72021). Without the chest the other pages are hidden; their items are kept. Items cannot cross a page edge. |
 | Password | At most six characters, `000000` until it is changed in the window. Stored as a salted hash. |
-| Opening | Only within 1000 units of the place where the storekeeper asked for the password, once every ten seconds (a wrong password counts too), and not while trading, selling or visiting a private shop. |
+| Opening | Only within 1000 units of the place where the password was asked for (at the storekeeper, or with the storeroom button of the inventory), once every ten seconds (a wrong password counts too), and not while trading, selling or visiting a private shop. |
 | Moving items | Whole stacks into free cells. Stacks merge only inside the storeroom. Dragon Souls go back to their own bag. Refused: items with the anti-storage flag, 71009, active recovery potions. |
 | While open | No trade, private shop or NPC shop. Teleport scrolls and the Wedding Ring are refused, and for ten seconds after opening. |
 | Closing | By hand, by death, or by walking more than 1000 units away. Closing saves the character. |
@@ -484,6 +485,27 @@ straight from an equipment slot. The importer accepts `game.set_safebox_level(1)
 
 To refresh the chests: `-run=MT2ConfigureItemBehaviors -UniqueItemsOnly -Vnums=72019_72020_72021`. To refresh the quest:
 `-run=MT2ImportQuests -Quests=warehouse -Verify=BP_Quest_stash`.
+
+## Inventory buttons
+
+| Button | Behavior |
+| --- | --- |
+| Costumes | Opens and closes the costume window. It disappears and comes back together with the inventory. |
+| Storeroom (dragon) | Asks for the storeroom password; closes the storeroom when it is open. The original opens the item shop storeroom here, which is not ported. |
+| Dragon Stone Alchemy | Opens the Dragon Soul window |
+| I and II | Second equipment page. The original hides both, and so does `MT2EquipmentPanel`; they have no function. |
+
+### Outfits
+
+A worn outfit replaces the body of the character and hides the armour below it, which keeps giving its bonuses. Taking it off brings back the armour, or the starting clothes. Other players and the character selection show it too. While it is worn the glow of a +7 or better armour is hidden. In the old client that glow stayed until the character was loaded again.
+
+Each outfit Blueprint lists its models under `Costume | Body`, one for each race and sex, with the materials that give it its colour. They come from the shape tables (`<race>_m.msm`, `<race>_w.msm`), with the shape in Value3 of the item, as for armour. After changing those tables or the imported meshes, run:
+
+```powershell
+& 'F:/Engine2/Engine/Binaries/Win64/UnrealEditor-Cmd.exe' F:/UnrealLongju/UnrealLongju.uproject -run=MT2ImportItems -OutfitBodiesOnly -nullrhi -unattended
+```
+
+It rewrites only that list in the 307 outfits and the colour materials in `Materials/ArmorOverrides`. It uses meshes that are already imported.
 
 ## Private shop
 

@@ -90,6 +90,8 @@ public:
 	TSharedPtr<FJsonObject> SaveToJson() const;
 	void LoadFromJson(const FString& Json);
 
+	// The storeroom button of the inventory asks for the password anywhere.
+	UFUNCTION(Server, Reliable) void ServerAskPassword();
 	UFUNCTION(Server, Reliable) void ServerOpen(const FString& Password);
 	UFUNCTION(Server, Reliable) void ServerClose();
 	UFUNCTION(Server, Reliable) void ServerChangePassword(const FString& OldPassword, const FString& NewPassword);

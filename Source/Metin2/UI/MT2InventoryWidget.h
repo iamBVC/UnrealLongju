@@ -17,6 +17,7 @@
 class UButton;
 class USoundBase;
 class UMT2BoardWidget;
+class UMT2CostumeWidget;
 class UMT2CurrencyPanelWidget;
 class UMT2EquipmentPanelWidget;
 class UMT2InventoryComponent;
@@ -43,6 +44,8 @@ public:
 	// Shows the inventory (no-op if already open); used when opening a shop.
 	UFUNCTION(BlueprintCallable, Category = "Inventory") void OpenInventory();
 	UFUNCTION(BlueprintCallable, Category = "Inventory") void SetInventoryPage(int32 PageIndex);
+	// A click on an equipment slot that another window shows.
+	void ClickEquipment(int32 WearPosition, bool bRightButton);
 
 protected:
 	virtual void NativeConstruct() override;
@@ -54,6 +57,8 @@ private:
 	UFUNCTION() void HandlePageTwoClicked();
 	UFUNCTION() void HandlePageThreeClicked();
 	UFUNCTION() void HandleDragonSoulClicked();
+	UFUNCTION() void HandleStorageClicked();
+	UFUNCTION() void HandleCostumeClicked();
 	UFUNCTION() void HandlePageFourClicked();
 	UFUNCTION() void HandleSlotClicked(int32 SlotIndex, EMT2InventorySlotKind SlotKind);
 	UFUNCTION() void HandleGridSlotRightClicked(int32 SlotIndex, EMT2InventorySlotKind SlotKind);
@@ -70,6 +75,7 @@ public:
 
 private:
 	UFUNCTION() void HandleSlotDropped(int32 SourceSlotIndex, EMT2InventorySlotKind SourceKind, int32 TargetSlotIndex, EMT2InventorySlotKind TargetKind);
+	void CloseInventory();
 	void RefreshPageSlots();
 	void RefreshEquipment();
 	void RefreshCurrency();
@@ -115,6 +121,9 @@ private:
 	TSoftObjectPtr<USoundBase> PortalItemSound;
 	UPROPERTY(Transient) TArray<TObjectPtr<UButton>> PageButtons;
 	UPROPERTY(Transient) TObjectPtr<UMT2ItemDropDialogWidget> DropDialogWidget;
+	UPROPERTY(Transient) TObjectPtr<UMT2CostumeWidget> CostumeWindow;
+	// The costume window disappears and comes back together with the inventory.
+	bool bReopenCostumes = false;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UMT2BoardWidget> BoardWidget;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UMT2TitleBarWidget> TitleBarWidget;
 	UPROPERTY(meta = (BindWidget)) TObjectPtr<UMT2EquipmentPanelWidget> EquipmentPanelWidget;

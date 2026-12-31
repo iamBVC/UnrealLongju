@@ -1209,6 +1209,23 @@ namespace
 		}
 	}
 
+	void PopulateBodyVariants(
+		const FString& DestinationRoot,
+		const TArray<FMT2ItemArmorVisualDefinition>& Visuals,
+		TArray<FMT2ArmorMeshVariant>& OutVariants,
+		TArray<UPackage*>& OutPackagesToSave)
+	{
+		OutVariants.Reset();
+		for (const FMT2ItemArmorVisualDefinition& DefinitionVisual : Visuals)
+		{
+			FMT2ArmorMeshVariant& Variant = OutVariants.AddDefaulted_GetRef();
+			Variant.Race = static_cast<EMT2CharacterRace>(DefinitionVisual.Race);
+			Variant.Sex = static_cast<EMT2CharacterSex>(DefinitionVisual.Sex);
+			Variant.Mesh = TSoftObjectPtr<USkeletalMesh>(FSoftObjectPath(DefinitionVisual.MeshObjectPath));
+			PopulateArmorMaterialOverrides(DestinationRoot, DefinitionVisual, Variant, OutPackagesToSave);
+		}
+	}
+
 	struct FItemListEntry
 	{
 		FString IconObjectPath;
@@ -1891,16 +1908,8 @@ namespace
 				Armor->ArmorShapeId = Definition.Values.IsValidIndex(3) ? Definition.Values[3] : 0;
 				Armor->RefinementDefense = Definition.Values.IsValidIndex(5) ? Definition.Values[5] : 0;
 				Armor->ArmorMesh = nullptr;
-				Armor->ArmorMeshVariants.Reset();
-				for (const FMT2ItemArmorVisualDefinition& DefinitionVisual : Definition.ArmorVisuals)
-				{
-					FMT2ArmorMeshVariant& Variant = Armor->ArmorMeshVariants.AddDefaulted_GetRef();
-					Variant.Race = static_cast<EMT2CharacterRace>(DefinitionVisual.Race);
-					Variant.Sex = static_cast<EMT2CharacterSex>(DefinitionVisual.Sex);
-					Variant.Mesh = TSoftObjectPtr<USkeletalMesh>(FSoftObjectPath(DefinitionVisual.MeshObjectPath));
-					PopulateArmorMaterialOverrides(
-						DestinationRoot, DefinitionVisual, Variant, OutPackagesToSave);
-				}
+				PopulateBodyVariants(
+					DestinationRoot, Definition.ArmorVisuals, Armor->ArmorMeshVariants, OutPackagesToSave);
 			}
 			if (UMT2ItemUniqueTemplate* Unique = Cast<UMT2ItemUniqueTemplate>(Defaults))
 			{
@@ -1950,6 +1959,8 @@ namespace
 				Costume->CostumeSubType = static_cast<EMT2CostumeSubType>(Definition.SubType.ToLegacy());
 				Costume->HairShapeId =
 					Definition.Values.IsValidIndex(3) ? Definition.Values[3] : 0;
+				PopulateBodyVariants(
+					DestinationRoot, Definition.ArmorVisuals, Costume->BodyMeshVariants, OutPackagesToSave);
 				Costume->HairMeshVariants.Reset();
 				for (const FMT2ItemHairVisualDefinition& DefinitionVisual : Definition.HairVisuals)
 				{
@@ -2114,6 +2125,38 @@ bool FMT2ItemImporter::ImportHairCatalog(const FString& SourceRoot, const FStrin
 	return true;
 }
 
+bool FMT2ItemImporter::ImportOutfitBodies(
+	const TArray<FMT2ItemImportRecord>& Records, const FString& DestinationRoot, FString& OutError)
+{
+	TArray<UPackage*> PackagesToSave;
+	int32 Outfits = 0, Variants = 0;
+	for (const FMT2ItemImportRecord& Record : Records)
+	{
+		const FMT2ItemDefinition& Definition = Record.Definition;
+		if (Definition.ItemType != EMT2ItemType::Costume || Definition.SubType.ToLegacy() != 0) continue;
+		UBlueprint* Blueprint = LoadObject<UBlueprint>(nullptr, *BuildBlueprintObjectPath(DestinationRoot, Definition));
+		auto* Costume = Blueprint && Blueprint->GeneratedClass
+			? Cast<UMT2ItemCostumeTemplate>(Blueprint->GeneratedClass->GetDefaultObject()) : nullptr;
+		if (!Costume || Definition.ArmorVisuals.IsEmpty())
+		{
+			OutError += FString::Printf(TEXT("%d: %s\n"), Definition.Vnum,
+				Costume ? TEXT("no imported body model.") : TEXT("no costume Blueprint."));
+			continue;
+		}
+		Costume->Modify();
+		PopulateBodyVariants(DestinationRoot, Definition.ArmorVisuals, Costume->BodyMeshVariants, PackagesToSave);
+		FKismetEditorUtilities::CompileBlueprint(Blueprint);
+		Blueprint->MarkPackageDirty();
+		PackagesToSave.AddUnique(Blueprint->GetOutermost());
+		++Outfits; Variants += Definition.ArmorVisuals.Num();
+	}
+	UE_LOG(LogTemp, Display, TEXT("Outfit bodies: %d outfits, %d race/sex variants."), Outfits, Variants);
+	if (Outfits == 0) OutError += TEXT("No outfits found.");
+	if (!PackagesToSave.IsEmpty() && !UEditorLoadingAndSavingUtils::SavePackages(PackagesToSave, true))
+		OutError += TEXT("Could not save every outfit.");
+	return OutError.IsEmpty();
+}
+
 bool FMT2ItemImporter::Discover(
 	const FString& SourceRoot,
 	const FString& DestinationRoot,
@@ -2231,6 +2274,14 @@ bool FMT2ItemImporter::Discover(
 			{
 				Definition.ArmorVisuals = *Visuals;
 				MappedBodyArmorCount += Definition.ArmorVisuals.IsEmpty() ? 0 : 1;
+			}
+		}
+		// COSTUME_BODY names its shape in the same tables and the same value.
+		if (Definition.ItemType == EMT2ItemType::Costume && Definition.SubType.ToLegacy() == 0 && Definition.Values.IsValidIndex(3))
+		{
+			if (const TArray<FMT2ItemArmorVisualDefinition>* Visuals = ArmorVisualsByShape.Find(Definition.Values[3]))
+			{
+				Definition.ArmorVisuals = *Visuals;
 			}
 		}
 		// COSTUME_HAIR uses Value3 as the HairIndex in each race's HairData table.

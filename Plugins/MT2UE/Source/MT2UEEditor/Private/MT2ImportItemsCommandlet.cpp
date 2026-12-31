@@ -70,6 +70,14 @@ int32 UMT2ImportItemsCommandlet::Main(const FString& Params)
 		return 0;
 	}
 
+	if (FParse::Param(*Params, TEXT("OutfitBodiesOnly")))
+	{
+		FString OutfitError;
+		if (!FMT2ItemImporter::ImportOutfitBodies(Records, DestinationRoot, OutfitError))
+		{ UE_LOG(LogTemp, Error, TEXT("%s"), *OutfitError); return 1; }
+		return 0;
+	}
+
 	if (FParse::Param(*Params, TEXT("LootCratesOnly")))
 	{
 		Records.RemoveAll([](const FMT2ItemImportRecord& Record)

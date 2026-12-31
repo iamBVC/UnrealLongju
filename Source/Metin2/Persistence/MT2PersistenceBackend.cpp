@@ -913,7 +913,7 @@ struct FMT2PersistenceBackend::FImpl
 	{
 		FSQLitePreparedStatement S=Database.PrepareStatement(TEXT(
 			"SELECT p.player_id,p.character_name,p.level,p.race,p.sex,p.style,p.empire,p.map_id,p.channel,"
-			"COALESCE((SELECT i.vnum FROM items i WHERE i.owner_player_id=p.player_id AND i.storage_type=1 AND i.slot_index=0 LIMIT 1),0),"
+			"COALESCE((SELECT i.vnum FROM items i WHERE i.owner_player_id=p.player_id AND i.storage_type=1 AND i.slot_index IN (0,19) ORDER BY i.slot_index DESC LIMIT 1),0),"
 			"COALESCE((SELECT i.vnum FROM items i WHERE i.owner_player_id=p.player_id AND i.storage_type=1 AND i.slot_index=4 LIMIT 1),0),"
 			"COALESCE((SELECT i.vnum FROM items i WHERE i.owner_player_id=p.player_id AND i.storage_type=1 AND i.slot_index=20 LIMIT 1),"
 			"(SELECT i.vnum FROM items i WHERE i.owner_player_id=p.player_id AND i.storage_type=1 AND i.slot_index=1 LIMIT 1),0), "
@@ -1036,7 +1036,7 @@ FMT2CharacterCreateResult FMT2PersistenceBackend::FindCharacter(const FString& A
 {
 	FScopeLock Lock(&Impl->Mutex);FMT2CharacterCreateResult Result;FSQLitePreparedStatement S=Impl->Database.PrepareStatement(TEXT(
 		"SELECT p.player_id,p.character_name,p.level,p.race,p.sex,p.style,p.empire,p.map_id,p.channel,"
-		"COALESCE((SELECT i.vnum FROM items i WHERE i.owner_player_id=p.player_id AND i.storage_type=1 AND i.slot_index=0 LIMIT 1),0),"
+		"COALESCE((SELECT i.vnum FROM items i WHERE i.owner_player_id=p.player_id AND i.storage_type=1 AND i.slot_index IN (0,19) ORDER BY i.slot_index DESC LIMIT 1),0),"
 		"COALESCE((SELECT i.vnum FROM items i WHERE i.owner_player_id=p.player_id AND i.storage_type=1 AND i.slot_index=4 LIMIT 1),0),"
 		"COALESCE((SELECT i.vnum FROM items i WHERE i.owner_player_id=p.player_id AND i.storage_type=1 AND i.slot_index=20 LIMIT 1),"
 		"(SELECT i.vnum FROM items i WHERE i.owner_player_id=p.player_id AND i.storage_type=1 AND i.slot_index=1 LIMIT 1),0), "

@@ -48,8 +48,12 @@ UMT2InputConfig* UMT2InputConfig::CreateNativeDefaults(UObject* Outer)
 	Config->CameraRotateAction = NewObject<UInputAction>(Config, TEXT("IA_CameraRotate"), RF_Transient);
 	Config->CameraRotateAction->ValueType = EInputActionValueType::Boolean;
 
-	Config->ClickMoveAction = NewObject<UInputAction>(Config, TEXT("IA_ClickMove"), RF_Transient);
-	Config->ClickMoveAction->ValueType = EInputActionValueType::Boolean;
+	// What these two do is the player's choice (UMT2MouseButtonSubsystem).
+	Config->LeftMouseAction = NewObject<UInputAction>(Config, TEXT("IA_LeftMouse"), RF_Transient);
+	Config->LeftMouseAction->ValueType = EInputActionValueType::Boolean;
+
+	Config->RightMouseAction = NewObject<UInputAction>(Config, TEXT("IA_RightMouse"), RF_Transient);
+	Config->RightMouseAction->ValueType = EInputActionValueType::Boolean;
 
 	Config->KeyboardCameraYawAction = NewObject<UInputAction>(Config, TEXT("IA_KeyboardCameraYaw"), RF_Transient);
 	Config->KeyboardCameraYawAction->ValueType = EInputActionValueType::Axis1D;
@@ -80,8 +84,9 @@ UMT2InputConfig* UMT2InputConfig::CreateNativeDefaults(UObject* Outer)
 	Config->DefaultMappingContext->MapKey(Config->AttackAction, EKeys::SpaceBar);
 	Config->DefaultMappingContext->MapKey(Config->AttackAction, EKeys::Gamepad_FaceButton_Bottom);
 	Config->DefaultMappingContext->MapKey(Config->WalkAction, EKeys::LeftControl);
-	Config->DefaultMappingContext->MapKey(Config->CameraRotateAction, EKeys::RightMouseButton);
-	Config->DefaultMappingContext->MapKey(Config->ClickMoveAction, EKeys::LeftMouseButton);
+	Config->DefaultMappingContext->MapKey(Config->CameraRotateAction, EKeys::MiddleMouseButton);
+	Config->DefaultMappingContext->MapKey(Config->LeftMouseAction, EKeys::LeftMouseButton);
+	Config->DefaultMappingContext->MapKey(Config->RightMouseAction, EKeys::RightMouseButton);
 
 	FEnhancedActionKeyMapping& RotateLeft =
 		Config->DefaultMappingContext->MapKey(Config->KeyboardCameraYawAction, EKeys::Q);

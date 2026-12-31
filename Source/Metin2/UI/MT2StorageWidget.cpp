@@ -16,10 +16,8 @@
 #include "Engine/Texture2D.h"
 #include "Items/DragonSoul/MT2DragonSoulComponent.h"
 #include "Items/MT2ItemUtils.h"
-#include "Player/MT2PlayerState.h"
 #include "Storage/MT2StorageComponent.h"
 #include "UI/MT2CursorCarrySubsystem.h"
-#include "UI/MT2ItemTooltipWidget.h"
 #include "UI/MT2QuestionWidget.h"
 #include "UI/MT2UIStyle.h"
 
@@ -102,17 +100,10 @@ void UMT2StorageWidget::Refresh()
 	const UMT2StorageComponent* Storage = GetStorage(*this);
 	if (!Storage) { return; }
 	for (int32 Cell = 0; Cell < GetSlotCount(); ++Cell) { SetCell(Cell, nullptr); }
-	const auto* Viewer = GetOwningPlayer() ? GetOwningPlayer()->GetPlayerState<AMT2PlayerState>() : nullptr;
 	for (const FMT2StoredItem& Entry : Storage->GetView().Items)
 	{
-		const FMT2ItemSlot& Item = Entry.Item;
 		const int32 Cell = Entry.Cell - Page * UMT2StorageComponent::CellsPerPage;
-		const UMT2ItemTemplate* Template = MT2ItemUtils::ResolveTemplate(this, Item.Vnum);
-		if (!Template || Cell < 0 || Cell >= GetSlotCount()) { continue; }
-		SetCell(Cell, Template->Icon.LoadSynchronous(), Viewer ? UMT2ItemTooltipWidget::Create(GetOwningPlayer(), Template,
-			Item.Count, Viewer, 0, &Item.GetBonuses(), &Item.GetMetinSockets(), Item.GetSkillVnum(),
-			Item.GetAutoRecoveryState().RemainingAmount, &Item.GetAccessorySockets(), &Item, Item.Vnum) : nullptr,
-			FLinearColor::White, Item.Count, MT2ItemUtils::GetInventorySize(this, Item.Vnum));
+		if (Cell >= 0 && Cell < GetSlotCount()) { ShowItem(Cell, Entry.Item); }
 	}
 }
 

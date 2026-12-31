@@ -54,6 +54,7 @@ class UMT2PrivateShopComponent;
 class UMT2StorageComponent;
 class UMT2ShopWidget;
 struct FInputActionValue;
+enum class EMT2MouseButton : uint8;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 	FMT2InventoryActionConfirmedSignature, int32, Vnum, bool, bUseSound);
@@ -94,8 +95,10 @@ public:
 	void SetServerAutoMoveGoal(const FVector& Destination);
 	void SetServerAutoAttackTarget(AActor* Target);
 
+	// Goes to what is under the cursor: walks, talks, or attacks once or until the target falls. True when it walks
+	// to a place or attacks, which goes on while the button stays down.
 	UFUNCTION(BlueprintCallable, Category = "Movement")
-	void RequestClickMove();
+	bool RequestClickMove(bool bKeepAttacking = true);
 
 	UFUNCTION(BlueprintCallable, Category = "Targeting")
 	void RequestInspectMob();
@@ -394,7 +397,20 @@ private:
 	void HandleMouseCameraZoom(const FInputActionValue& Value);
 	void UpdateMouseCameraZoom(float DeltaSeconds);
 	void HandleKeyboardCameraPitch(const FInputActionValue& Value);
-	void HandleClickMovePressed();
+	void HandleLeftMousePressed();
+	void HandleLeftMouseReleased();
+	void HandleRightMousePressed();
+	void HandleRightMouseReleased();
+	void PressMouseButton(EMT2MouseButton Button);
+	void ReleaseMouseButton(EMT2MouseButton Button);
+	void CastMouseSkill(int32 SkillVnum);
+	// Old m_isSmtMov: while an attack button is held, the ground or the enemy under the cursor is the new goal.
+	void UpdateHeldMouseAttack(float DeltaSeconds);
+	bool IsPointerOverGameUI() const;
+	bool CanAttackByClick(const AActor* Target) const;
+	bool IsSelectedTargetInReach() const;
+	void EngageTarget(AActor* Target);
+	void EndEngagement();
 	void StartAutoMoveToLocation(const FVector& TargetLocation);
 	void StartAutoMoveToActor(AActor* TargetActor);
 	void StopAutoMove();
@@ -619,6 +635,14 @@ private:
 	// character chases the selected target when out of basic-attack range and auto-attacks it once
 	// in range, instead of the click only ever walking to a single point and stopping.
 	bool bAutoEngageTarget = false;
+	// The engagement ends with the next strike, unless the mouse button is still down.
+	bool bSingleAttack = false;
+	bool bSingleAttackDone = false;
+	enum class EMouseAction : uint8 { None, Camera, Attack, AttackInPlace };
+	// What each button started, so that its release ends the same thing.
+	EMouseAction MouseActions[2] = {EMouseAction::None, EMouseAction::None};
+	bool bMouseAttackHeld = false;
+	float MouseAttackHeldSeconds = 0.0f;
 	bool bAttackFacingLocked = false;
 	bool bAttackInputHeld = false;
 	float AttackFacingYaw = 0.0f;

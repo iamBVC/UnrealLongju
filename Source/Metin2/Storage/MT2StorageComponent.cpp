@@ -406,6 +406,7 @@ bool UMT2StorageComponent::RefuseTravel() const
 	return true;
 }
 
+void UMT2StorageComponent::ServerAskPassword_Implementation() { if (!IsOpen() && GetPlayer() && !GetPlayer()->GetHealthComponent()->IsDead()) { AskPassword(); } }
 void UMT2StorageComponent::ServerOpen_Implementation(const FString& Password) { Open(Password); }
 void UMT2StorageComponent::ServerClose_Implementation() { Close(); }
 void UMT2StorageComponent::ServerChangePassword_Implementation(const FString& OldPassword, const FString& NewPassword) { ChangePassword(OldPassword, NewPassword); }

@@ -28,6 +28,19 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Costume|Hair")
 	TArray<FMT2HairMeshVariant> HairMeshVariants;
 
+	// An outfit replaces the whole body, exactly as armour does, and hides the armour worn below it.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Costume|Body")
+	TArray<FMT2ArmorMeshVariant> BodyMeshVariants;
+
+	const FMT2ArmorMeshVariant* ResolveBodyVariant(const FMT2CharacterAppearance& Appearance) const
+	{
+		return BodyMeshVariants.FindByPredicate(
+			[&Appearance](const FMT2ArmorMeshVariant& Candidate)
+			{
+				return Candidate.Race == Appearance.Race && Candidate.Sex == Appearance.Sex;
+			});
+	}
+
 	const FMT2HairMeshVariant* ResolveHairVariant(
 		const FMT2CharacterAppearance& Appearance) const
 	{

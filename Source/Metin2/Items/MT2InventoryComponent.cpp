@@ -103,6 +103,7 @@ void UMT2InventoryComponent::RefreshPublicAppearance()
 	PublicAppearance.BodyVnum = Equipment.IsValidIndex(0) && !Equipment[0].IsEmpty() ? Equipment[0].Vnum : 0;
 	PublicAppearance.WeaponVnum = Equipment.IsValidIndex(4) && !Equipment[4].IsEmpty() ? Equipment[4].Vnum : 0;
 	PublicAppearance.HairVnum = Equipment.IsValidIndex(20) && !Equipment[20].IsEmpty() ? Equipment[20].Vnum : 0;
+	PublicAppearance.OutfitVnum = Equipment.IsValidIndex(19) && !Equipment[19].IsEmpty() ? Equipment[19].Vnum : 0;
 }
 
 void UMT2InventoryComponent::OnRep_PublicAppearance()
@@ -115,6 +116,8 @@ void UMT2InventoryComponent::OnRep_PublicAppearance()
 	Equipment[4].Count = PublicAppearance.WeaponVnum > 0 ? 1 : 0;
 	Equipment[20].Vnum = PublicAppearance.HairVnum;
 	Equipment[20].Count = PublicAppearance.HairVnum > 0 ? 1 : 0;
+	Equipment[19].Vnum = PublicAppearance.OutfitVnum;
+	Equipment[19].Count = PublicAppearance.OutfitVnum > 0 ? 1 : 0;
 	OnEquipmentChanged.Broadcast();
 }
 

@@ -69,9 +69,7 @@ void UMT2QuickSlotWidget::SetSkillBinding(const UMT2SkillDefinition* Definition,
 	}
 
 	// The bar shows the grade the skill actually reached, i.e. the same lit cell as the skill window.
-	const int32 Grade = FMath::Min(static_cast<int32>(MT2SkillMastery::FromLevel(SkillLevel)), 2);
-	QuickSkillSlot->SetSkill(Definition, Grade);
-	QuickSkillSlot->SetLevel(SkillLevel, true);
+	QuickSkillSlot->SetLearnedSkill(Definition, SkillLevel);
 	QuickSkillSlot->SetVisibility(ESlateVisibility::Visible);
 	// The cell draws the icon now; the Blueprint's plain image would double it up.
 	if (IconImage)

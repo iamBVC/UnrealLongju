@@ -42,6 +42,7 @@
 #include "Engine/LocalPlayer.h"
 #include "UI/MT2CurrencyPanelWidget.h"
 #include "Storage/MT2StorageComponent.h"
+#include "UI/MT2CostumeWidget.h"
 #include "UI/MT2CursorCarrySubsystem.h"
 #include "UI/MT2ShopWidget.h"
 #include "UI/MT2UIStyle.h"
@@ -50,6 +51,7 @@
 #include "UI/MT2ItemDropDialogWidget.h"
 #include "UI/MT2DragonSoulRefineWidget.h"
 #include "UI/MT2TitleBarWidget.h"
+#include "UI/MT2WidgetUtils.h"
 
 namespace
 {
@@ -83,13 +85,8 @@ UMT2InventoryWidget::UMT2InventoryWidget(const FObjectInitializer& ObjectInitial
 
 void UMT2InventoryWidget::ToggleInventory()
 {
-	const bool bShow = GetVisibility() != ESlateVisibility::Visible;
-	SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	if (bShow)
-	{
-		// The pawn/inventory may not have existed at construct time; (re)bind and refresh on open.
-		RefreshPageSlots();
-	}
+	if (GetVisibility() == ESlateVisibility::Visible) { CloseInventory(); }
+	else { OpenInventory(); }
 }
 
 void UMT2InventoryWidget::OpenInventory()
@@ -97,8 +94,17 @@ void UMT2InventoryWidget::OpenInventory()
 	if (GetVisibility() != ESlateVisibility::Visible)
 	{
 		SetVisibility(ESlateVisibility::Visible);
+		// The pawn/inventory may not have existed at construct time; (re)bind and refresh on open.
 		RefreshPageSlots();
+		if (bReopenCostumes && CostumeWindow) { CostumeWindow->Open(); }
 	}
+}
+
+void UMT2InventoryWidget::CloseInventory()
+{
+	bReopenCostumes = CostumeWindow && CostumeWindow->IsOpen();
+	if (bReopenCostumes) { CostumeWindow->Close(); }
+	SetVisibility(ESlateVisibility::Collapsed);
 }
 
 void UMT2InventoryWidget::SetInventoryPage(int32 PageIndex)
@@ -118,6 +124,8 @@ void UMT2InventoryWidget::NativeConstruct()
 	EquipmentPanelWidget->OnSlotDragStarted.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleSlotDragStarted);
 	EquipmentPanelWidget->OnSlotDropped.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleSlotDropped);
 	EquipmentPanelWidget->OnDragonSoulClicked.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleDragonSoulClicked);
+	EquipmentPanelWidget->OnMallClicked.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleStorageClicked);
+	EquipmentPanelWidget->OnCostumeClicked.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleCostumeClicked);
 	InventoryGridWidget->InitializeGrid(5, 9, 0);
 	InventoryGridWidget->OnSlotClicked.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleSlotClicked);
 	InventoryGridWidget->OnSlotRightClicked.AddUniqueDynamic(this, &UMT2InventoryWidget::HandleGridSlotRightClicked);
@@ -144,6 +152,7 @@ void UMT2InventoryWidget::NativeDestruct()
 		State->OnYangChanged.RemoveDynamic(this, &UMT2InventoryWidget::HandleYangChanged);
 	}
 	BoundPlayerState.Reset();
+	if (CostumeWindow) { CostumeWindow->RemoveFromParent(); }
 	Super::NativeDestruct();
 }
 
@@ -169,6 +178,7 @@ void UMT2InventoryWidget::RefreshEquipment()
 	if (UMT2InventoryComponent* Inventory = ResolveInventoryComponent())
 	{
 		EquipmentPanelWidget->RefreshEquipment(Inventory->GetEquipment());
+		if (CostumeWindow && CostumeWindow->IsOpen()) { CostumeWindow->RefreshCostumes(); }
 	}
 }
 
@@ -237,13 +247,42 @@ void UMT2InventoryWidget::HandleYangChanged(int64 OldYang, int64 NewYang)
 	CurrencyPanelWidget->SetYang(NewYang);
 }
 
-void UMT2InventoryWidget::HandleCloseClicked() { SetVisibility(ESlateVisibility::Collapsed); }
+void UMT2InventoryWidget::HandleCloseClicked() { CloseInventory(); }
 void UMT2InventoryWidget::HandlePageOneClicked() { SetInventoryPage(0); }
 void UMT2InventoryWidget::HandlePageTwoClicked() { SetInventoryPage(1); }
 void UMT2InventoryWidget::HandleDragonSoulClicked()
 {
 	if (AMT2PlayerCharacter* Player = GetOwningMT2Character()) { Player->ToggleDragonSoulWindow(); }
 }
+
+void UMT2InventoryWidget::HandleStorageClicked()
+{
+	AMT2PlayerCharacter* Player = GetOwningMT2Character();
+	UMT2StorageComponent* Storage = Player ? Player->GetStorageComponent() : nullptr;
+	if (!Storage) { return; }
+	if (Storage->IsOpen()) { Storage->ServerClose(); }
+	else { Storage->ServerAskPassword(); }
+}
+
+void UMT2InventoryWidget::HandleCostumeClicked()
+{
+	if (!CostumeWindow)
+	{
+		CostumeWindow = MT2WidgetUtils::CreateFromBlueprint<UMT2CostumeWidget>(GetOwningPlayer(), TEXT("UI_MT2Costume"));
+		if (!CostumeWindow) { return; }
+		CostumeWindow->SetInventory(this);
+		CostumeWindow->AddToViewport(60);
+	}
+	if (CostumeWindow->IsOpen()) { CostumeWindow->Close(); }
+	else { CostumeWindow->Open(); }
+}
+
+void UMT2InventoryWidget::ClickEquipment(int32 WearPosition, bool bRightButton)
+{
+	if (bRightButton) { HandleEquipSlotRightClicked(WearPosition, EMT2InventorySlotKind::Equipment); }
+	else { HandleSlotClicked(WearPosition, EMT2InventorySlotKind::Equipment); }
+}
+
 void UMT2InventoryWidget::HandlePageThreeClicked() { SetInventoryPage(2); }
 void UMT2InventoryWidget::HandlePageFourClicked() { SetInventoryPage(3); }
 void UMT2InventoryWidget::HandleSlotClicked(int32 SlotIndex, EMT2InventorySlotKind SlotKind)

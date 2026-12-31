@@ -95,6 +95,8 @@
 #include "UI/MT2RefinementMaterialWidget.h"
 #include "UI/MT2ShopWidget.h"
 #include "UI/MT2SkillPageWidget.h"
+#include "UI/MT2CostumeWidget.h"
+#include "UI/MT2MouseButtonMenuWidget.h"
 #include "UI/MT2SkillSlotWidget.h"
 #include "UI/MT2SkillTooltipWidget.h"
 #include "UI/MT2SlotEffectWidget.h"
@@ -1972,6 +1974,8 @@ namespace
 		PlaceAtlasImage(Tree, Root, TEXT("HoveredCoverImage"), {64, 348, 96, 380}, FVector2D::ZeroVector)->SetVisibility(ESlateVisibility::Collapsed);
 		PlaceAtlasImage(Tree, Root, TEXT("ClosedCoverImage"), {128, 348, 160, 380}, FVector2D::ZeroVector)->SetVisibility(ESlateVisibility::Collapsed);
 		UButton* Button = Make<UButton>(Tree, TEXT("SlotButton"));
+		// Otherwise the attack key would press the last clicked cell again.
+		Button->IsFocusable = false;
 		FButtonStyle Style;
 		Style.Normal.DrawAs = Style.Hovered.DrawAs = Style.Pressed.DrawAs = ESlateBrushDrawType::NoDrawType;
 		Button->SetStyle(Style);
@@ -2055,6 +2059,131 @@ namespace
 		return CompileAndSave(BP);
 	}
 
+	// uiscript/costumewindow.py, left of the inventory.
+	void BuildCostume()
+	{
+		UTexture2D* Art = FMT2UIStyle::LoadTexture(TEXT("/Game/locale/en/ui/costume/T_costume_bg.T_costume_bg"));
+		FItemWindow Window;
+		if (!Art || !BeginWindow(TEXT("MT2Costume"), UMT2CostumeWidget::StaticClass(), NSLOCTEXT("MT2UI", "Costumes", "Costumes"),
+			FVector2D(140.0, 180.0), nullptr, FVector2D(-315.0, -602.0), FVector2D(6.0, 6.0), 130.0f, 0.0f, Window,
+			FAnchors(1.0f), FVector2D::ZeroVector)) { return; }
+		UImage* Picture = Name(FMT2UIStyle::Image(*Window.Tree, Art), TEXT("CostumePicture"));
+		Picture->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Place(Window.Window, Picture, FVector2D(13.0, 38.0), ArtSize(Art));
+		if (!PlaceSlotGrid(Window, 0, 2, 1, FVector2D(77.0, 86.0), false) || !PlaceSlot(Window, 2, FVector2D(77.0, 49.0), false)) { return; }
+		CompileAndSave(Window.BP);
+	}
+
+	// Hides the two equipment pages, as the old client does: they lie over the storeroom button and have nothing to show.
+	bool CompleteEquipmentPanel()
+	{
+		UWidgetBlueprint* BP = LoadBP(TEXT("MT2EquipmentPanel"));
+		UWidgetTree* Tree = BP ? BP->WidgetTree : nullptr;
+		if (!Tree) { return false; }
+		UWidget* Costume = Tree->FindWidget(TEXT("CostumeButton"));
+		UWidget* Storage = Tree->FindWidget(TEXT("MallButton"));
+		UWidget* DragonSoul = Tree->FindWidget(TEXT("DragonSoulButton"));
+		UWidget* First = Tree->FindWidget(TEXT("EquipmentPageOneButton"));
+		UWidget* Second = Tree->FindWidget(TEXT("EquipmentPageTwoButton"));
+		if (!Costume || !Storage || !DragonSoul || !First || !Second) { return false; }
+		// Done before, whatever was changed in the designer since.
+		if (!Costume->GetToolTipText().IsEmpty()) { return true; }
+		BP->Modify();
+		First->SetVisibility(ESlateVisibility::Collapsed);
+		Second->SetVisibility(ESlateVisibility::Collapsed);
+		Costume->SetToolTipText(NSLOCTEXT("MT2UI", "Costumes", "Costumes"));
+		Storage->SetToolTipText(NSLOCTEXT("MT2UI", "Storeroom", "Storeroom"));
+		DragonSoul->SetToolTipText(NSLOCTEXT("MT2UI", "DragonSoul", "Dragon Stone Alchemy"));
+		return CompileAndSave(BP);
+	}
+
+	// uiscript/mousebuttonwindow.py and rightmousebuttonwindow.py, at the places uitaskbar.py gives them above the bar.
+	void BuildMouseButtonMenu()
+	{
+		UWidgetBlueprint* BP; UWidgetTree* Tree;
+		if (!BeginNew(TEXT("MT2MouseButtonMenu"), UMT2MouseButtonMenuWidget::StaticClass(), BP, Tree)) { return; }
+		UCanvasPanel* Root = Make<UCanvasPanel>(Tree, TEXT("ScreenRoot"));
+		Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		Tree->RootWidget = Root;
+		const FAnchors BottomCenter(0.5f, 1.0f);
+		auto PlaceMenu = [&](const TCHAR* MenuName, const FVector2D& Position, const FVector2D& Size)
+		{
+			UCanvasPanel* Menu = Make<UCanvasPanel>(Tree, MenuName);
+			Menu->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			Place(Root, Menu, Position, Size, BottomCenter);
+			return Menu;
+		};
+		auto PlaceEntry = [&](UCanvasPanel* Menu, const TCHAR* ButtonName, const FText& ToolTip, const FVector2D& Position,
+			const FMT2AtlasRegion& Normal, const FMT2AtlasRegion& Hovered, const FMT2AtlasRegion& Pressed)
+		{
+			UButton* Button = MakeAtlasButton(Tree, ButtonName, FText::GetEmpty(), TEXT("UI_TaskbarAtlas"), Normal, Hovered, Pressed);
+			Button->SetToolTipText(ToolTip);
+			Place(Menu, Button, Position, FVector2D(32.0));
+		};
+		auto PlaceAttack = [&](UCanvasPanel* Menu, const TCHAR* ButtonName, const FVector2D& Position)
+		{
+			PlaceEntry(Menu, ButtonName, NSLOCTEXT("MT2UI", "MouseAttack", "Attack"), Position, {232, 87, 264, 119}, {264, 87, 296, 119}, {296, 87, 328, 119});
+		};
+		auto PlaceCamera = [&](UCanvasPanel* Menu, const TCHAR* ButtonName, const FVector2D& Position)
+		{
+			PlaceEntry(Menu, ButtonName, NSLOCTEXT("MT2UI", "MouseCamera", "Camera"), Position, {424, 87, 456, 119}, {456, 87, 488, 119}, {0, 127, 32, 159});
+		};
+		UCanvasPanel* LeftMenu = PlaceMenu(TEXT("LeftMenu"), FVector2D(-128.0, -135.0), FVector2D(32.0, 96.0));
+		PlaceAttack(LeftMenu, TEXT("LeftAttackButton"), FVector2D(0.0, 0.0));
+		PlaceEntry(LeftMenu, TEXT("LeftAutoAttackButton"), NSLOCTEXT("MT2UI", "MouseAutoAttack", "Attack automatically"), FVector2D(0.0, 32.0),
+			{328, 87, 360, 119}, {360, 87, 392, 119}, {392, 87, 424, 119});
+		PlaceCamera(LeftMenu, TEXT("LeftCameraButton"), FVector2D(0.0, 64.0));
+		// The skills run to the left, one row above the entries.
+		constexpr int32 SkillCount = 6;
+		UCanvasPanel* RightMenu = PlaceMenu(TEXT("RightMenu"), FVector2D(45.0, -104.0), FVector2D(SkillCount * 32.0, 65.0));
+		PlaceAttack(RightMenu, TEXT("RightAttackButton"), FVector2D(128.0, 33.0));
+		PlaceCamera(RightMenu, TEXT("RightCameraButton"), FVector2D(160.0, 33.0));
+		for (int32 Index = 0; Index < SkillCount; ++Index)
+		{
+			UWidget* Skill = MakeChild(Tree, TEXT("MT2SkillSlot"), UMT2SkillSlotWidget::StaticClass(), *FString::Printf(TEXT("SkillSlot%02d"), Index));
+			if (!Skill) { return; }
+			Place(RightMenu, Skill, FVector2D(160.0 - Index * 32.0, 0.0), FVector2D(32.0));
+		}
+		UMT2AtlasImage* Hint = Make<UMT2AtlasImage>(Tree, TEXT("CameraHint"));
+		SetImageAtlas(Hint, FMT2UIStyle::LoadTexture(UMT2PathSettings::Path(TEXT("UI_TaskbarAtlas"))), {424, 87, 456, 119});
+		Hint->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Place(Root, Hint, FVector2D(205.0, -34.0), FVector2D(32.0), BottomCenter);
+		CompileAndSave(BP);
+	}
+
+	// Puts the skill of the right mouse button over that button in the taskbar, whose other widgets stay as they are.
+	bool CompleteTaskbar()
+	{
+		UWidgetBlueprint* BP = LoadBP(TEXT("MT2TaskBar"));
+		UWidgetTree* Tree = BP ? BP->WidgetTree : nullptr;
+		UButton* Left = Tree ? Cast<UButton>(Tree->FindWidget(TEXT("LeftMouseButton"))) : nullptr;
+		UButton* Right = Tree ? Cast<UButton>(Tree->FindWidget(TEXT("RightMouseButton"))) : nullptr;
+		UCanvasPanelSlot* RightSlot = Right ? Cast<UCanvasPanelSlot>(Right->Slot) : nullptr;
+		if (!Left || !RightSlot) { return false; }
+		if (Tree->FindWidget(TEXT("CurrentSkillSlot"))) { return true; }
+		BP->Modify();
+		// Otherwise the attack key would press the last clicked button again.
+		Left->IsFocusable = Right->IsFocusable = false;
+		UWidget* Skill = MakeChild(Tree, TEXT("MT2SkillSlot"), UMT2SkillSlotWidget::StaticClass(), TEXT("CurrentSkillSlot"));
+		if (!Skill) { return false; }
+		BP->WidgetVariableNameToGuidMap.Add(Skill->GetFName(), FGuid::NewGuid());
+		Skill->SetVisibility(ESlateVisibility::Collapsed);
+		RightSlot->Parent->AddChild(Skill);
+		Cast<UCanvasPanelSlot>(Skill->Slot)->SetLayout(RightSlot->GetLayout());
+		return CompileAndSave(BP);
+	}
+
+	bool CompleteSkillSlot()
+	{
+		UWidgetBlueprint* BP = LoadBP(TEXT("MT2SkillSlot"));
+		UButton* Button = BP && BP->WidgetTree ? Cast<UButton>(BP->WidgetTree->FindWidget(TEXT("SlotButton"))) : nullptr;
+		if (!Button) { return false; }
+		if (!Button->GetIsFocusable()) { return true; }
+		BP->Modify();
+		Button->IsFocusable = false;
+		return CompileAndSave(BP);
+	}
+
 	// Puts the skill, emotion and quest pages and the buttons that take status points back into the character window, whose other widgets stay as they are.
 	bool CompleteCharacterWindow()
 	{
@@ -2063,12 +2192,14 @@ namespace
 		UCanvasPanel* Emotions = Tree ? Cast<UCanvasPanel>(Tree->FindWidget(TEXT("EmotionsPage"))) : nullptr;
 		UCanvasPanel* Stats = Tree ? Cast<UCanvasPanel>(Tree->FindWidget(TEXT("StatsPage"))) : nullptr;
 		if (!Emotions || !Stats) { return false; }
-		auto Add = [BP](UCanvasPanel* Canvas, UWidget* Widget, const FVector2D& Position, const FVector2D& Size)
+		bool bChanged = false;
+		auto Add = [BP, &bChanged](UCanvasPanel* Canvas, UWidget* Widget, const FVector2D& Position, const FVector2D& Size)
 		{
+			if (!bChanged) { BP->Modify(); }
+			bChanged = true;
 			BP->WidgetVariableNameToGuidMap.Add(Widget->GetFName(), FGuid::NewGuid());
 			Place(Canvas, Widget, Position, Size);
 		};
-		BP->Modify();
 		if (!Tree->FindWidget(TEXT("EmotionPageWidget")))
 		{
 			UWidget* Page = MakeChild(Tree, TEXT("MT2EmotionPage"), UMT2EmotionPageWidget::StaticClass(), TEXT("EmotionPageWidget"));
@@ -2102,7 +2233,7 @@ namespace
 			Add(Stats, MakeAtlasButton(Tree, Names[Index], FText::GetEmpty(), TEXT("UI_WindowsAtlas"), {443, 135, 456, 148}, {430, 135, 443, 148}, {417, 135, 430, 148}),
 				FVector2D(5.0, 135.0 + Index * 23.0), FVector2D(13.0, 13.0));
 		}
-		return CompileAndSave(BP);
+		return !bChanged || CompileAndSave(BP);
 	}
 
 	bool BuildItemWindows()
@@ -2126,12 +2257,17 @@ namespace
 		BuildQuestLog();
 		BuildSkillSlot();
 		BuildSkillPage();
-		bool bComplete = CompleteQuickSlot();
+		bool bComplete = CompleteSkillSlot();
+		BuildMouseButtonMenu();
+		BuildCostume();
+		bComplete &= CompleteEquipmentPanel();
+		bComplete &= CompleteQuickSlot();
 		bComplete &= CompleteCharacterWindow();
+		bComplete &= CompleteTaskbar();
 		for (const TCHAR* AssetName : {TEXT("MT2Question"), TEXT("MT2Storage"), TEXT("MT2StoragePassword"), TEXT("MT2StorageChangePassword"), TEXT("MT2PrivateShop"),
 			TEXT("MT2PrivateShopSign"), TEXT("MT2DragonSoul"), TEXT("MT2DragonSoulRefine"), TEXT("MT2EmotionSlot"), TEXT("MT2EmotionPage"),
 			TEXT("MT2Shop"), TEXT("MT2TooltipSocket"), TEXT("MT2ItemTooltip"), TEXT("MT2SkillTooltip"), TEXT("MT2ItemCell"), TEXT("MT2RefinementMaterial"), TEXT("MT2RefinementDialog"),
-			TEXT("MT2QuestDialogOption"), TEXT("MT2QuestDialog"), TEXT("MT2QuestLogEntry"), TEXT("MT2QuestLog"), TEXT("MT2SkillSlot"), TEXT("MT2SkillPage")})
+			TEXT("MT2QuestDialogOption"), TEXT("MT2QuestDialog"), TEXT("MT2QuestLogEntry"), TEXT("MT2QuestLog"), TEXT("MT2SkillSlot"), TEXT("MT2SkillPage"), TEXT("MT2MouseButtonMenu"), TEXT("MT2Costume")})
 		{
 			const UWidgetBlueprint* BP = LoadBP(AssetName);
 			const bool bUsable = BP && BP->Status != BS_Error && FPackageName::DoesPackageExist(FString::Printf(TEXT("%s%s"), UIPath(), AssetName));

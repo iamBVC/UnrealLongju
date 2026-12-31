@@ -70,6 +70,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "InputActionValue.h"
 #include "Input/MT2InputConfig.h"
+#include "Input/MT2MouseButtonSubsystem.h"
 #include "Items/MT2InventoryComponent.h"
 #include "Items/MT2ItemUtils.h"
 #include "Npcs/MT2Campfire.h"
@@ -348,6 +349,7 @@ void AMT2PlayerCharacter::Tick(float DeltaSeconds)
 	// Decide chase-vs-attack (and start/stop auto-move accordingly) before actually stepping the
 	// move this frame, so the same frame that comes into range also stops walking instead of
 	// overshooting by one tick.
+	UpdateHeldMouseAttack(DeltaSeconds);
 	UpdateCombatEngagement(DeltaSeconds);
 	UpdateAutoMove();
 	if (bAttackInputHeld && IsLocallyControlled() && !IsDead() && !IsInteractionUIOpen() &&
@@ -443,6 +445,7 @@ void AMT2PlayerCharacter::Move(const FVector2D& MovementInput)
 
 	if (!MovementInput.IsNearlyZero())
 	{
+		if (bAutoEngageTarget && bSingleAttack) { EndEngagement(); }
 		StopAutoMove();
 		if (APlayerController* PlayerController = Cast<APlayerController>(Controller))
 		{
@@ -638,17 +641,17 @@ void AMT2PlayerCharacter::SetServerAutoMoveGoal(const FVector& Destination)
 	bHasAutoMoveTarget = true;
 }
 
-void AMT2PlayerCharacter::RequestClickMove()
+bool AMT2PlayerCharacter::RequestClickMove(bool bKeepAttacking)
 {
 	if (bCameraRotateHeld || IsDead() || PrivateShop->IsOpen())
 	{
-		return;
+		return false;
 	}
 
 	APlayerController* PlayerController = Cast<APlayerController>(Controller);
 	if (!PlayerController)
 	{
-		return;
+		return false;
 	}
 
 	ULocalPlayer* LocalPlayer = PlayerController->GetLocalPlayer();
@@ -659,18 +662,18 @@ void AMT2PlayerCharacter::RequestClickMove()
 	// interaction lock. The server still revalidates the slot and all item restrictions.
 	if (!bHandlingCarry && IsInteractionUIOpen())
 	{
-		return;
+		return false;
 	}
 	if (const AMT2PlayerController* MT2Controller = Cast<AMT2PlayerController>(PlayerController);
 		MT2Controller && MT2Controller->IsPointerOverGameUI())
 	{
-		return;
+		return false;
 	}
 
 	FHitResult Hit;
 	if (!TraceCursorTarget(Hit) || !Hit.bBlockingHit)
 	{
-		return;
+		return false;
 	}
 
 	// Route cursor-carried items by what was clicked: another actor receives an item interaction
@@ -712,7 +715,7 @@ void AMT2PlayerCharacter::RequestClickMove()
 			}
 		}
 		Carry->EndCarry();
-		return;
+		return false;
 	}
 
 	// NPCs are approached and interacted with, never engaged - old game OnClick model.
@@ -723,7 +726,7 @@ void AMT2PlayerCharacter::RequestClickMove()
 	if (auto* Shopkeeper = Cast<AMT2PlayerCharacter>(Hit.GetActor()); Shopkeeper && Shopkeeper->GetPrivateShop()->IsOpen())
 	{
 		RequestVisitShop(Shopkeeper);
-		return;
+		return false;
 	}
 	if (AMT2Npc* Npc = Cast<AMT2Npc>(Hit.GetActor()))
 	{
@@ -732,7 +735,7 @@ void AMT2PlayerCharacter::RequestClickMove()
 		GetCombatComponent()->StopBasicAttackLoop();
 		PendingInteractNpc = Npc;
 		StartAutoMoveToActor(Npc);
-		return;
+		return false;
 	}
 
 	AActor* HitActor = Hit.GetActor();
@@ -745,20 +748,85 @@ void AMT2PlayerCharacter::RequestClickMove()
 
 	if (bActorTarget)
 	{
-		// Only actors with an AbilitySystemComponent (mobs, other players) are worth auto-chasing
-		// and auto-attacking; clicking e.g. scenery still just walks there like before.
-		bAutoEngageTarget = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(HitActor) != nullptr;
-		UE_LOG(LogMT2Targeting, Warning, TEXT("[MT2Click] Clicked '%s' bAutoEngageTarget=%s"),
-			*GetNameSafe(HitActor), bAutoEngageTarget ? TEXT("true") : TEXT("false"));
+		// Only enemies are chased and attacked; clicking e.g. scenery or a friend just walks there.
+		const bool bEnemy = CanAttackByClick(HitActor);
+		UE_LOG(LogMT2Targeting, Verbose, TEXT("[MT2Click] Clicked '%s' enemy=%d keep attacking=%d"),
+			*GetNameSafe(HitActor), bEnemy, bKeepAttacking);
+		if (bEnemy)
+		{
+			bSingleAttack = !bKeepAttacking;
+			EngageTarget(HitActor);
+			return true;
+		}
+		EndEngagement();
 		GetCombatComponent()->SetSelectedTarget(HitActor);
 		StartAutoMoveToActor(HitActor);
-		return;
+		return false;
 	}
 
 	bAutoEngageTarget = false;
 	GetCombatComponent()->SetSelectedTarget(nullptr);
 	GetCombatComponent()->StopBasicAttackLoop();
 	StartAutoMoveToLocation(Hit.ImpactPoint);
+	return true;
+}
+
+bool AMT2PlayerCharacter::CanAttackByClick(const AActor* Target) const
+{
+	return UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target) &&
+		(!Target->IsA<AMT2CharacterBase>() || IsHostileTo(Target));
+}
+
+bool AMT2PlayerCharacter::IsSelectedTargetInReach() const
+{
+	const UMT2CombatComponent* Combat = GetCombatComponent();
+	const AActor* Target = Combat->GetSelectedTarget();
+	return Target && FVector::DistSquared(GetActorLocation(), Target->GetActorLocation()) <= FMath::Square(Combat->GetBasicAttackRange());
+}
+
+void AMT2PlayerCharacter::EngageTarget(AActor* Target)
+{
+	bAutoEngageTarget = true;
+	bSingleAttackDone = false;
+	GetCombatComponent()->SetSelectedTarget(Target);
+	StartAutoMoveToActor(Target);
+}
+
+void AMT2PlayerCharacter::EndEngagement()
+{
+	bAutoEngageTarget = false;
+	if (AutoMoveTargetActor.IsValid() && AutoMoveTargetActor.Get() == GetCombatComponent()->GetSelectedTarget()) { StopAutoMove(); }
+	if (!bAttackInputHeld) { GetCombatComponent()->StopBasicAttackLoop(); }
+}
+
+void AMT2PlayerCharacter::UpdateHeldMouseAttack(float DeltaSeconds)
+{
+	if (!bMouseAttackHeld) { return; }
+	if (IsDead() || IsUnableToAct() || IsInteractionUIOpen())
+	{
+		bMouseAttackHeld = false;
+		return;
+	}
+	// A quick click acts only on what it hit, even if that moves away from under the cursor.
+	constexpr float ClickSeconds = 0.2f;
+	MouseAttackHeldSeconds += DeltaSeconds;
+	FHitResult Hit;
+	if (MouseAttackHeldSeconds < ClickSeconds || IsPointerOverGameUI() || !TraceCursorTarget(Hit) || !Hit.GetComponent()) { return; }
+	AActor* Target = Hit.GetActor();
+	if (Hit.GetComponent()->GetCollisionObjectType() == ECC_WorldStatic)
+	{
+		if (bAutoEngageTarget)
+		{
+			EndEngagement();
+			GetCombatComponent()->SetSelectedTarget(nullptr);
+		}
+		StartAutoMoveToLocation(Hit.ImpactPoint);
+	}
+	else if (Target && !Target->IsA<AMT2Npc>() && CanAttackByClick(Target) &&
+		(!bAutoEngageTarget || Target != GetCombatComponent()->GetSelectedTarget()))
+	{
+		EngageTarget(Target);
+	}
 }
 
 bool AMT2PlayerCharacter::IsTradingOrSelling() const
@@ -910,8 +978,15 @@ void AMT2PlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 		ActiveInputConfig->GetCameraRotateAction(), ETriggerEvent::Completed, this, &AMT2PlayerCharacter::HandleCameraRotateReleased);
 	EnhancedInputComponent->BindAction(
 		ActiveInputConfig->GetCameraRotateAction(), ETriggerEvent::Canceled, this, &AMT2PlayerCharacter::HandleCameraRotateReleased);
-	EnhancedInputComponent->BindAction(
-		ActiveInputConfig->GetClickMoveAction(), ETriggerEvent::Started, this, &AMT2PlayerCharacter::HandleClickMovePressed);
+	const auto BindMouse = [&](const UInputAction* Action, void (AMT2PlayerCharacter::*Pressed)(), void (AMT2PlayerCharacter::*Released)())
+	{
+		if (!Action) { return; }
+		EnhancedInputComponent->BindAction(Action, ETriggerEvent::Started, this, Pressed);
+		EnhancedInputComponent->BindAction(Action, ETriggerEvent::Completed, this, Released);
+		EnhancedInputComponent->BindAction(Action, ETriggerEvent::Canceled, this, Released);
+	};
+	BindMouse(ActiveInputConfig->GetLeftMouseAction(), &AMT2PlayerCharacter::HandleLeftMousePressed, &AMT2PlayerCharacter::HandleLeftMouseReleased);
+	BindMouse(ActiveInputConfig->GetRightMouseAction(), &AMT2PlayerCharacter::HandleRightMousePressed, &AMT2PlayerCharacter::HandleRightMouseReleased);
 	EnhancedInputComponent->BindAction(
 		ActiveInputConfig->GetKeyboardCameraYawAction(), ETriggerEvent::Triggered,
 		this, &AMT2PlayerCharacter::HandleKeyboardCameraYaw);
@@ -1112,9 +1187,87 @@ void AMT2PlayerCharacter::HandleKeyboardCameraPitch(const FInputActionValue& Val
 	Controller->SetControlRotation(CameraRotation);
 }
 
-void AMT2PlayerCharacter::HandleClickMovePressed()
+void AMT2PlayerCharacter::HandleLeftMousePressed() { PressMouseButton(EMT2MouseButton::Left); }
+void AMT2PlayerCharacter::HandleLeftMouseReleased() { ReleaseMouseButton(EMT2MouseButton::Left); }
+void AMT2PlayerCharacter::HandleRightMousePressed() { PressMouseButton(EMT2MouseButton::Right); }
+void AMT2PlayerCharacter::HandleRightMouseReleased() { ReleaseMouseButton(EMT2MouseButton::Right); }
+
+bool AMT2PlayerCharacter::IsPointerOverGameUI() const
 {
-	RequestClickMove();
+	const AMT2PlayerController* MT2Controller = Cast<AMT2PlayerController>(Controller);
+	return MT2Controller && MT2Controller->IsPointerOverGameUI();
+}
+
+// CPythonPlayer::NEW_SetMouseState
+void AMT2PlayerCharacter::PressMouseButton(EMT2MouseButton Button)
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(Controller);
+	const ULocalPlayer* LocalPlayer = PlayerController ? PlayerController->GetLocalPlayer() : nullptr;
+	const UMT2MouseButtonSubsystem* Buttons = ULocalPlayer::GetSubsystem<UMT2MouseButtonSubsystem>(LocalPlayer);
+	if (!Buttons || IsPointerOverGameUI()) { return; }
+	EMouseAction& Action = MouseActions[static_cast<int32>(Button)];
+	Action = EMouseAction::None;
+
+	// Something on the cursor is put down with the left button and given up with the right one, whatever they do otherwise.
+	UMT2CursorCarrySubsystem* Carry = LocalPlayer->GetSubsystem<UMT2CursorCarrySubsystem>();
+	if (Carry && Carry->IsCarrying())
+	{
+		if (Button == EMT2MouseButton::Left) { RequestClickMove(); }
+		else { Carry->CancelCarry(); }
+		return;
+	}
+
+	const EMT2MouseFunction Function = Buttons->GetFunction(Button);
+	const bool bControl = PlayerController->IsInputKeyDown(EKeys::LeftControl) || PlayerController->IsInputKeyDown(EKeys::RightControl);
+	if (Function == EMT2MouseFunction::Camera || (Function == EMT2MouseFunction::Skill && bControl))
+	{
+		Action = EMouseAction::Camera;
+		HandleCameraRotatePressed();
+	}
+	else if (Function == EMT2MouseFunction::Skill)
+	{
+		CastMouseSkill(Buttons->GetSkillVnum());
+	}
+	else if (Function == EMT2MouseFunction::Attack && bControl)
+	{
+		if (IsDead() || IsUnableToAct() || IsInteractionUIOpen()) { return; }
+		Action = EMouseAction::AttackInPlace;
+		HandleAttackPressed();
+	}
+	else
+	{
+		Action = EMouseAction::Attack;
+		bMouseAttackHeld = RequestClickMove(Function == EMT2MouseFunction::AutoAttack);
+		MouseAttackHeldSeconds = 0.0f;
+	}
+}
+
+void AMT2PlayerCharacter::ReleaseMouseButton(EMT2MouseButton Button)
+{
+	EMouseAction& Action = MouseActions[static_cast<int32>(Button)];
+	switch (Action)
+	{
+	case EMouseAction::Camera: HandleCameraRotateReleased(); break;
+	case EMouseAction::AttackInPlace: HandleAttackReleased(); break;
+	case EMouseAction::Attack:
+		bMouseAttackHeld = false;
+		// Out of reach it still walks up for one more strike, like the old client.
+		if (bAutoEngageTarget && bSingleAttack && bSingleAttackDone && IsSelectedTargetInReach()) { EndEngagement(); }
+		break;
+	default: break;
+	}
+	Action = EMouseAction::None;
+}
+
+void AMT2PlayerCharacter::CastMouseSkill(int32 SkillVnum)
+{
+	if (IsDead() || IsInteractionUIOpen()) { return; }
+	FHitResult Hit;
+	if (TraceCursorTarget(Hit) && Hit.GetActor() != this && Hit.GetActor()->IsA<AMT2CharacterBase>())
+	{
+		GetCombatComponent()->SetSelectedTarget(Hit.GetActor());
+	}
+	ServerUseSkill(SkillVnum);
 }
 
 void AMT2PlayerCharacter::StartAutoMoveToLocation(const FVector& TargetLocation)
@@ -1157,7 +1310,11 @@ void AMT2PlayerCharacter::UpdateAutoMove()
 	FVector ToTarget = AutoMoveTargetLocation - GetActorLocation();
 	ToTarget.Z = 0.0f;
 
-	if (ToTarget.SizeSquared() <= FMath::Square(AutoMoveAcceptanceRadius))
+	// Stands next to a friend instead of pushing into them. Visits and deliveries stop at their own distance.
+	constexpr float FriendDistance = 150.0f;
+	const bool bToFriend = !bAutoEngageTarget && !PendingShopVisit.IsValid() && !PendingItemInteractionTarget.IsValid() &&
+		Cast<AMT2PlayerCharacter>(AutoMoveTargetActor.Get());
+	if (ToTarget.SizeSquared() <= FMath::Square(bToFriend ? FriendDistance : AutoMoveAcceptanceRadius))
 	{
 		StopAutoMove();
 		return;
@@ -1740,6 +1897,15 @@ void AMT2PlayerCharacter::HandleBasicAttackPerformed(int32 ComboIndex)
 {
 	GetCombatComponent()->SetBasicAttackMotion(nullptr, 1.f);
 	RegenerationComponent->MarkActivity();
+	const bool bStrikesTarget = bAutoEngageTarget && IsLocallyControlled() && IsSelectedTargetInReach();
+	if (bStrikesTarget)
+	{
+		// NEW_AttackToDestInstanceDirection: every strike starts facing the target.
+		const FVector ToTarget = GetCombatComponent()->GetSelectedTarget()->GetActorLocation() - GetActorLocation();
+		if (!ToTarget.IsNearlyZero()) { SetActorRotation(FRotator(0.0, ToTarget.Rotation().Yaw, 0.0)); }
+		bSingleAttackDone = true;
+		if (bSingleAttack && !bMouseAttackHeld) { EndEngagement(); }
+	}
 
 	if (!GetMesh()) return;
 	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
@@ -1830,6 +1996,7 @@ void AMT2PlayerCharacter::HandleBasicAttackPerformed(int32 ComboIndex)
 		AttackAdvanceDirection = WorldAdvance.GetSafeNormal();
 		AttackAdvanceSpeed = WorldAdvance.Size() / FMath::Max(InputWindow, 0.05f);
 		AttackMotionEndTime = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + InputWindow;
+		if (bStrikesTarget && !HasAuthority()) { ServerSetAttackFacingYaw(AttackFacingYaw); }
 
 		// Legacy attack data drives each swing, including weaker pushes before the finisher.
 		if (HasAuthority())
@@ -3194,7 +3361,17 @@ void AMT2PlayerCharacter::HandleEquipmentChanged()
 		const AMT2PlayerState* State = GetPlayerState<AMT2PlayerState>();
 		const FMT2CharacterAppearanceAsset* DefaultAppearance = State
 			? GetDefault<UMT2CharacterAppearanceSettings>()->FindAppearance(State->GetCharacterAppearance()) : nullptr;
-		if (const UMT2ItemArmorTemplate* Armor = Cast<UMT2ItemArmorTemplate>(Registry->ResolveItemTemplateClass(BodySlot.Vnum).GetDefaultObject()))
+		constexpr int32 WearOutfit = 19;
+		const UMT2ItemCostumeTemplate* Outfit = State && Worn.IsValidIndex(WearOutfit) && !Worn[WearOutfit].IsEmpty()
+			? Cast<UMT2ItemCostumeTemplate>(Registry->ResolveItemTemplateClass(Worn[WearOutfit].Vnum).GetDefaultObject()) : nullptr;
+		const FMT2ArmorMeshVariant* OutfitVariant = Outfit
+			? Outfit->ResolveBodyVariant(State->GetCharacterAppearance()) : nullptr;
+		if (OutfitVariant && !OutfitVariant->Mesh.IsNull())
+		{
+			// The outfit is the look (item.cpp ModifyPoints, PART_MAIN): the armour below only gives its bonuses.
+			GetEquipmentComponent()->EquipArmor(OutfitVariant->Mesh, OutfitVariant->MaterialOverrides, 0);
+		}
+		else if (const UMT2ItemArmorTemplate* Armor = Cast<UMT2ItemArmorTemplate>(Registry->ResolveItemTemplateClass(BodySlot.Vnum).GetDefaultObject()))
 		{
 			const FMT2ArmorMeshVariant* ArmorVariant = State
 				? Armor->ResolveArmorVariant(State->GetCharacterAppearance()) : nullptr;

@@ -755,10 +755,17 @@ void UMT2CombatComponent::StartBasicAttackLoop()
 
 	bBasicAttackHeld = true;
 	GetWorld()->GetTimerManager().ClearTimer(BasicAttackTimer);
-	ResetBasicAttackCombo();
-	if (GetOwner() && !GetOwner()->HasAuthority())
+	// Clicking or tapping again while the last strike runs carries its combo on, as holding does.
+	constexpr double ComboGraceSeconds = 0.25;
+	const bool bStriking = CurrentComboIndex != INDEX_NONE &&
+		GetWorld()->GetTimeSeconds() <= LastAttackTime + CurrentAttackInputWindow + ComboGraceSeconds;
+	if (!bStriking)
 	{
-		ServerResetBasicAttackCombo();
+		ResetBasicAttackCombo();
+		if (GetOwner() && !GetOwner()->HasAuthority())
+		{
+			ServerResetBasicAttackCombo();
+		}
 	}
 	RequestBasicAttack();
 	// A valid attack motion schedules its own .msa DirectInputTime in NotifyAttackMotion. Keep a
