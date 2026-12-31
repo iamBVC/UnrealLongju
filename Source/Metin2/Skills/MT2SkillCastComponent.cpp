@@ -92,8 +92,13 @@ FMT2SkillCastResult UMT2SkillCastComponent::TryUseSkill(int32 SkillVnum)
 		return Result;
 	}
 
+	// Old AFF_TANHWAN_DASH: a charge skill is paid for when the run starts and hits for free when it arrives.
+	const bool bCharge = Definition->HasClientAttribute(TEXT("CHARGE_ATTACK"));
+	const bool bDashing = bCharge && StatusEffects &&
+		StatusEffects->HasEffectType(FMT2AffectIdentifier::FromSkillVnum(SkillVnum));
+
 	const double Now = GetWorld()->GetTimeSeconds();
-	if (const double* NextUse = SkillCooldownUntil.Find(SkillVnum); NextUse && Now < *NextUse)
+	if (const double* NextUse = SkillCooldownUntil.Find(SkillVnum); !bDashing && NextUse && Now < *NextUse)
 	{
 		UE_LOG(LogMT2Skill, Verbose, TEXT("[MT2Skill] %d on cooldown for %.1fs more."),
 			SkillVnum, *NextUse - Now);
@@ -119,18 +124,23 @@ FMT2SkillCastResult UMT2SkillCastComponent::TryUseSkill(int32 SkillVnum)
 		return Result;
 	}
 
-	// Non-attack support skills affect the selected character. CAN_USE_FOR_ME skills with no
-	// selected target keep using the caster. Self-only and attack/toggle auras always stay local.
-	if (!Definition->HasSkillFlag(EMT2SkillFlag::SelfOnly) &&
-		!Definition->HasSkillFlag(EMT2SkillFlag::Attack))
+	AActor* SkillTarget = FindSkillTarget(Definition);
+	Result.Target = SkillTarget;
+	if (!Definition->HasSkillFlag(EMT2SkillFlag::Attack))
 	{
-		const UMT2CombatComponent* Combat = Player->GetCombatComponent();
-		const AMT2CharacterBase* BuffTarget =
-			Combat ? Cast<AMT2CharacterBase>(Combat->GetSelectedTarget()) : nullptr;
-		if (BuffTarget)
+		if (const AMT2CharacterBase* BuffTarget = Cast<AMT2CharacterBase>(SkillTarget))
 		{
 			StatusEffects = BuffTarget->GetStatusEffectComponent();
 		}
+	}
+
+	// Old __ProcessEnemySkillTargetRange: too far away, the character walks up to the target first. Only a charge skill
+	// is already paid for here, and its speed carries the run.
+	const float Reach = GetTargetReach(Definition, SkillTarget);
+	if (Reach > 0.0f && FVector::Dist2D(Player->GetActorLocation(), SkillTarget->GetActorLocation()) >= Reach)
+	{
+		Result.ApproachRange = Reach;
+		if (!bCharge || bDashing) { return Result; }
 	}
 
 	// Legacy UseSkill: casting gives up the protection from monsters.
@@ -138,7 +148,7 @@ FMT2SkillCastResult UMT2SkillCastComponent::TryUseSkill(int32 SkillVnum)
 		FMT2AffectIdentifier::FromBuiltin(EMT2BuiltinAffect::ReviveInvisible));
 
 	// SP cost from the baked per-level curve (USE_HP_AS_COST skills pay HP instead).
-	const float Cost = Definition->SPCostByLevel.GetRichCurveConst()->Eval(Level);
+	const float Cost = bDashing ? 0.0f : Definition->SPCostByLevel.GetRichCurveConst()->Eval(Level);
 	if (Cost > 0.0f)
 	{
 		if (Definition->HasSkillFlag(EMT2SkillFlag::UseHPAsCost))
@@ -165,7 +175,7 @@ FMT2SkillCastResult UMT2SkillCastComponent::TryUseSkill(int32 SkillVnum)
 		}
 	}
 
-	const float Cooldown = Definition->CooldownByLevel.GetRichCurveConst()->Eval(Level);
+	const float Cooldown = bDashing ? 0.0f : Definition->CooldownByLevel.GetRichCurveConst()->Eval(Level);
 	if (Cooldown > 0.0f)
 	{
 		SkillCooldownUntil.Add(SkillVnum, Now + Cooldown);
@@ -173,8 +183,12 @@ FMT2SkillCastResult UMT2SkillCastComponent::TryUseSkill(int32 SkillVnum)
 	}
 
 	// Buff applies become status effects keyed by the skill vnum, exactly like the old
-	// AddAffect(dwVnum, bPointOn, ...). Toggles run infinite until switched off.
-	if (StatusEffects)
+	// AddAffect(dwVnum, bPointOn, ...). Toggles run infinite until switched off. The speed of a charge ends with its hit.
+	if (bCharge && Result.ApproachRange <= 0.0f)
+	{
+		if (bDashing) { StatusEffects->RemoveEffectsByType(FMT2AffectIdentifier::FromSkillVnum(SkillVnum)); }
+	}
+	else if (StatusEffects)
 	{
 		const TMap<FString, double> Variables =
 			Player->BuildSkillFormulaVariables(Definition, Level, EMT2SkillFormulaValue::Random);
@@ -250,6 +264,8 @@ FMT2SkillCastResult UMT2SkillCastComponent::TryUseSkill(int32 SkillVnum)
 			}
 		}
 	}
+
+	if (Result.ApproachRange > 0.0f) { return Result; }
 
 	const int32 Grade = FMath::Min(static_cast<int32>(Skills->GetSkillMastery(SkillVnum)), 2);
 	// Lock out other skills for the length of this one's cast animation, so they can't be chained
@@ -468,6 +484,39 @@ bool UMT2SkillCastComponent::ResolveSkillTarget(const UMT2SkillDefinition* Defin
 	return true;
 }
 
+AActor* UMT2SkillCastComponent::FindSkillTarget(const UMT2SkillDefinition* Definition) const
+{
+	AMT2PlayerCharacter* Player = GetPlayer();
+	const UMT2CombatComponent* Combat = Player ? Player->GetCombatComponent() : nullptr;
+	AActor* Selected = Combat ? Combat->GetSelectedTarget() : nullptr;
+	if (Definition->HasSkillFlag(EMT2SkillFlag::Attack)) { return Selected; }
+	// Only players who are no enemies can be helped; with anything else selected the caster is meant.
+	const bool bFriend = !Definition->HasSkillFlag(EMT2SkillFlag::SelfOnly) &&
+		Cast<AMT2PlayerCharacter>(Selected) && !Player->IsHostileTo(Selected);
+	return bFriend ? Selected : Player;
+}
+
+float UMT2SkillCastComponent::GetTargetReach(const UMT2SkillDefinition* Definition, const AActor* Target) const
+{
+	const AMT2PlayerCharacter* Player = GetPlayer();
+	if (!Player || !Target || Target == Player ||
+		(Definition->HasSkillFlag(EMT2SkillFlag::Attack) && !Player->IsHostileTo(Target)))
+	{
+		return 0.0f;
+	}
+	// Any other skill works where the caster stands, whatever is selected.
+	const bool bAimed = Definition->HasClientAttribute(TEXT("NEED_TARGET")) || Definition->HasClientAttribute(TEXT("SEARCH_TARGET")) ||
+		Definition->HasClientAttribute(TEXT("CAN_CHANGE_DIRECTION"));
+	if (!bAimed) { return 0.0f; }
+	constexpr float MeleeReach = 170.0f; // Old MELEE_SKILL_TARGET_RANGE.
+	const bool bMelee = Definition->HasClientAttribute(TEXT("CHARGE_ATTACK")) || Definition->HasClientAttribute(TEXT("MELEE_ATTACK"));
+	const float Reach = bMelee ? MeleeReach : Definition->TargetRange;
+	if (Reach <= 0.0f) { return 0.0f; }
+	// Something big keeps the character further away than that.
+	constexpr float Gap = 30.0f;
+	return FMath::Max(Reach, Player->GetSimpleCollisionRadius() + Target->GetSimpleCollisionRadius() + Gap);
+}
+
 void UMT2SkillCastComponent::ApplySkillDamageToTargets(
 	const UMT2SkillDefinition* Definition, int32 Level, const FMT2MotionAttackEvent& HitEvent)
 {
@@ -508,7 +557,8 @@ void UMT2SkillCastComponent::ApplySkillDamageToTargets(
 	}
 	// The old server re-checks the range with 50cm of slack before computing. TargetRange is 0 on
 	// most protos (melee skills rely on the attack's own reach), so fall back to a normal swing.
-	const float MaxRange = (Definition->TargetRange > 0.0f ? Definition->TargetRange : 300.0f) + 50.0f;
+	const float MaxRange = FMath::Max(Definition->TargetRange > 0.0f ? Definition->TargetRange : 300.0f,
+		GetTargetReach(Definition, Target)) + 50.0f;
 	if (Target && FVector::Dist2D(Player->GetActorLocation(), Target->GetActorLocation()) > MaxRange)
 	{
 		UE_LOG(LogMT2Skill, Display,

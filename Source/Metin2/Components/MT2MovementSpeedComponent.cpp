@@ -12,6 +12,7 @@
 #include "Abilities/MT2CoreAttributeSet.h"
 #include "AbilitySystemComponent.h"
 #include "Characters/MT2CharacterBase.h"
+#include "Characters/MT2PlayerCharacter.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -116,7 +117,9 @@ void UMT2MovementSpeedComponent::ApplyMovementSpeed(float NewSpeed)
 {
 	if (ACharacter* Character = Cast<ACharacter>(GetOwner()))
 	{
-		const float SpeedMultiplier = FMath::Max(NewSpeed, 0.0f) / 100.0f;
+		// Old GetLimitPoint(POINT_MOV_SPEED).
+		const float Limit = Character->IsA<AMT2PlayerCharacter>() ? 200.0f : 250.0f;
+		const float SpeedMultiplier = FMath::Clamp(NewSpeed, 0.0f, Limit) / 100.0f;
 		const float WalkMultiplier = ShouldUseWalkMovement() ? 0.45f : 1.0f;
 		Character->GetCharacterMovement()->MaxWalkSpeed =
 			BaseMovementSpeed * SpeedMultiplier * WalkMultiplier * ExternalSpeedMultiplier;

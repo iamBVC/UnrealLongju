@@ -32,5 +32,5 @@ class FMT2SkillImporter
 public:
 	static bool Import(
 		const FString& SourceRoot, const FString& DestinationRoot, FMT2SkillImportResult& OutResult,
-		bool bLegacyMetadataOnly = false);
+		bool bLegacyMetadataOnly = false, bool bCastAnimations = false);
 };

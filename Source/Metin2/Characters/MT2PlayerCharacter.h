@@ -263,7 +263,11 @@ public:
 	// skill (NEW_LookAtDestInstance). The yaw is computed once on the server and applied on every
 	// client here, so the facing (and the motion's forward advance) is consistent for everyone.
 	UFUNCTION(NetMulticast, Unreliable, Category = "Skills")
-	void MulticastPlaySkillAnimation(int32 SkillVnum, int32 MasteryGrade, bool bFaceTarget, float TargetYaw);
+	void MulticastPlaySkillAnimation(int32 SkillVnum, int32 MasteryGrade, bool bFaceTarget, float TargetYaw, AActor* SkillTarget);
+
+	// Old __ReserveUseSkill: the target is too far away, so walk up to it and use the skill again there.
+	UFUNCTION(Client, Reliable, Category = "Skills")
+	void ClientApproachSkillTarget(int32 SkillVnum, AActor* SkillTarget, float Range);
 
 	UFUNCTION(Client, Reliable, Category = "Skills")
 	void ClientNotifySkillCooldown(int32 SkillVnum, float CooldownSeconds);
@@ -415,6 +419,7 @@ private:
 	void StartAutoMoveToActor(AActor* TargetActor);
 	void StopAutoMove();
 	void UpdateAutoMove();
+	void UpdateSkillApproach();
 	void UpdateCombatEngagement(float DeltaSeconds);
 	void RotateTowardsTarget(const AActor* Target, float DeltaSeconds);
 	bool IsAttackMovementLocked() const;
@@ -620,6 +625,10 @@ private:
 	TWeakObjectPtr<AMT2Npc> PendingInteractNpc;
 	// Same for a private shop.
 	TWeakObjectPtr<AMT2PlayerCharacter> PendingShopVisit;
+	// Skill to use on arrival. Any other movement drops it.
+	TWeakObjectPtr<AActor> PendingSkillTarget;
+	int32 PendingSkillVnum = 0;
+	float PendingSkillRange = 0.0f;
 	// Player/NPC receiving the inventory item currently carried on the cursor.
 	TWeakObjectPtr<AActor> PendingItemInteractionTarget;
 	int32 PendingItemInteractionSlot = INDEX_NONE;

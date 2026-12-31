@@ -30,7 +30,7 @@ int32 UMT2ImportSkillsCommandlet::Main(const FString& Params)
 
 	FMT2SkillImportResult Result;
 	const bool bSucceeded = FMT2SkillImporter::Import(SourceRoot, DestinationRoot, Result,
-		FParse::Param(*Params, TEXT("LegacyMetadataOnly")));
+		FParse::Param(*Params, TEXT("LegacyMetadataOnly")), FParse::Param(*Params, TEXT("CastAnimations")));
 	for (const FString& Warning : Result.Warnings)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("%s"), *Warning);

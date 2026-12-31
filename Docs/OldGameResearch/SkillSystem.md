@@ -271,6 +271,24 @@ They live in the skilldesc ATTRIBUTE column, `|`-separated; read them with
 
 We have no text-tail system yet, so `ClientNotifySkillDenied` prints these into chat instead.
 
+### Walking up to the target (`__ProcessEnemySkillTargetRange`, `__ReserveUseSkill`)
+
+A skill that aims at a target (`NEED_TARGET`, `CAN_CHANGE_DIRECTION`, `SEARCH_TARGET`) and has a range is not cast from too
+far away: the character walks up to the target and uses it there, unless the player moves elsewhere. The range is 170 for
+`MELEE_ATTACK` and `CHARGE_ATTACK`, else the skilltable's; 0 means no walking.
+
+`CHARGE_ATTACK` (Dash 5, Horse Stump 138) is paid when the run starts: cost, cooldown and the table's MOV_SPEED affect
+(`AFF_TANHWAN_DASH`). While that affect lasts the skill can be used once more for free; that use hits and ends the affect.
+Player speed is limited to 200 (`GetLimitPoint`), 250 for monsters.
+
+Ported as `FMT2SkillCastResult::ApproachRange` (server) and `AMT2PlayerCharacter::ClientApproachSkillTarget`. A buff goes to
+the selected player if that is no enemy, else to the caster.
+
+### Motions with another name than the icon (playersettingmodule.py)
+
+The first grade of the shaman's six buffs is `<icon>_target`, also when used on oneself; `gigung` (50) uses `dokgigung` and
+`geomhwan` (81) uses `mahwan`. MotionEventType 10 shows its effect on the target (`FMT2MotionEffectEvent::bOnTarget`).
+
 ## Skill damage timing (hit frames, ticks, single vs splash)
 
 Sources: server `input_main.cpp` (`CInputMain::Attack`), `char_battle.cpp` (`CHARACTER::Attack`),

@@ -34,9 +34,10 @@ UMT2MotionEffectComponent::UMT2MotionEffectComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-void UMT2MotionEffectComponent::PlayMotionEffects(UAnimSequence* Animation, float PlayRate)
+void UMT2MotionEffectComponent::PlayMotionEffects(UAnimSequence* Animation, float PlayRate, AActor* Target)
 {
 	StopPendingMotionEffects();
+	SkillTarget = Target;
 	if (!Animation || !GetWorld() || GetNetMode() == NM_DedicatedServer)
 	{
 		return;
@@ -114,8 +115,35 @@ FName UMT2MotionEffectComponent::FindImportedBone(const USkeletalMeshComponent& 
 	return Mesh.DoesSocketExist(Imported) ? Imported : NAME_None;
 }
 
+void UMT2MotionEffectComponent::SpawnOnTarget(const FMT2MotionEffectEvent& Event) const
+{
+	const AActor* Target = SkillTarget.Get();
+	UParticleSystem* Effect = Target ? Event.Effect.LoadSynchronous() : nullptr;
+	if (!Effect || Target->IsHidden()) { return; }
+	const ACharacter* Character = Cast<ACharacter>(Target);
+	USceneComponent* Base = Character ? Character->GetMesh() : Target->GetRootComponent();
+	const FVector Place = ToMeshAxes(Event.RelativeLocation);
+	// Not tracked: it stays when the user's own animation ends.
+	if (Event.bFollow && Base)
+	{
+		UGameplayStatics::SpawnEmitterAttached(Effect, Base, NAME_None, Place, FRotator::ZeroRotator,
+			FVector::OneVector, EAttachLocation::KeepRelativeOffset, true, EPSCPoolMethod::AutoRelease, true);
+	}
+	else
+	{
+		// The original aims at the middle of the target.
+		UGameplayStatics::SpawnEmitterAtLocation(GetWorld(), Effect, Target->GetActorLocation() + Place,
+			FRotator::ZeroRotator, FVector::OneVector, true, EPSCPoolMethod::AutoRelease, true);
+	}
+}
+
 void UMT2MotionEffectComponent::SpawnMotionEffect(FMT2MotionEffectEvent Event)
 {
+	if (Event.bOnTarget)
+	{
+		SpawnOnTarget(Event);
+		return;
+	}
 	UParticleSystem* Effect = Event.Effect.LoadSynchronous();
 	AActor* Owner = GetOwner();
 	UWorld* World = GetWorld();

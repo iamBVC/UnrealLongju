@@ -62,6 +62,10 @@ struct METIN2_API FMT2MotionEffectEvent
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MT2 Motion|Effects")
 	bool bFollow = false;
 
+	/** Shown on the target of the skill instead of on the one who uses it (original event type 10). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MT2 Motion|Effects")
+	bool bOnTarget = false;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "MT2 Motion|Effects")
 	FString SourceEffectPath;
 };

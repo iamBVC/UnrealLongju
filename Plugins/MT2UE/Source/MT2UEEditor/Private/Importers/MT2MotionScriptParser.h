@@ -185,7 +185,7 @@ namespace MT2MotionScriptParser
 		{
 			float EventType = 0.0f;
 			if (!ReadFloat(Block, TEXT("MotionEventType"), EventType)
-				|| FMath::RoundToInt(EventType) != 1)
+				|| (FMath::RoundToInt(EventType) != 1 && FMath::RoundToInt(EventType) != 10))
 			{
 				continue;
 			}
@@ -196,6 +196,7 @@ namespace MT2MotionScriptParser
 				continue;
 			}
 			FMT2MotionEffectEvent& Event = MotionData->EffectEvents.AddDefaulted_GetRef();
+			Event.bOnTarget = FMath::RoundToInt(EventType) == 10;
 			ReadFloat(Block, TEXT("StartingTime"), Event.TimeSeconds);
 			ReadBool(Block, TEXT("IndependentFlag"), Event.bIndependent);
 			ReadBool(Block, TEXT("AttachingEnable"), Event.bAttach);

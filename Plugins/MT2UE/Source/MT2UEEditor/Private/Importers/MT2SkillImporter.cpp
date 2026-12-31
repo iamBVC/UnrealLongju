@@ -799,6 +799,12 @@ namespace
 			return;
 		}
 
+		// playersettingmodule.py gives these two skills a motion with another name than their icon.
+		static const TMap<FString, FString> MotionNames = {
+			{TEXT("gigung"), TEXT("dokgigung")}, {TEXT("geomhwan"), TEXT("mahwan")}};
+		const FString* OtherName = MotionNames.Find(Desc.IconName);
+		const FString& SkillMotion = OtherName ? *OtherName : Desc.IconName;
+
 		const int32 GradeCount = FMath::Clamp(Desc.MotionGradeCount, 1, 4);
 		for (int32 Grade = 0; Grade < GradeCount; ++Grade)
 		{
@@ -808,12 +814,19 @@ namespace
 			{
 				const bool bFemale = SexIndex != 0;
 				const TCHAR* PcFolder = GetLegacyPcFolder(Desc.Job, bFemale);
-				const FString PackagePath = FString::Printf(TEXT("%s/ymir_work/%s/%s/skill/A_%s%s"),
-					*DestinationRoot, PcFolder, *JobFolder, *Desc.IconName, *Suffix);
+				// Skills for oneself or a friend have a motion of their own at the first grade; the original uses it for both.
+				FString MotionName = SkillMotion + Suffix;
+				if (Grade == 0 && FPackageName::DoesPackageExist(FString::Printf(TEXT("%s/ymir_work/%s/%s/skill/A_%s_target"),
+					*DestinationRoot, PcFolder, *JobFolder, *MotionName)))
+				{
+					MotionName += TEXT("_target");
+				}
+				const FString PackagePath = FString::Printf(TEXT("%s/ymir_work/%s/%s/skill/A_%s"),
+					*DestinationRoot, PcFolder, *JobFolder, *MotionName);
 				if (FPackageName::DoesPackageExist(PackagePath))
 				{
 					const FSoftObjectPath AnimPath(FString::Printf(
-						TEXT("%s.A_%s%s"), *PackagePath, *Desc.IconName, *Suffix));
+						TEXT("%s.A_%s"), *PackagePath, *MotionName));
 					if (SexIndex == 0)
 					{
 						GradeAnimation.MaleAnimation = TSoftObjectPtr<UAnimSequence>(AnimPath);
@@ -824,8 +837,8 @@ namespace
 					}
 					++InOutAnimationsResolved;
 
-					const FString MsaPath = FString::Printf(TEXT("%s/ymir work/%s/%s/skill/%s%s.msa"),
-						*SourceRoot, PcFolder, *JobFolder, *Desc.IconName, *Suffix);
+					const FString MsaPath = FString::Printf(TEXT("%s/ymir work/%s/%s/skill/%s.msa"),
+						*SourceRoot, PcFolder, *JobFolder, *MotionName);
 					ApplySkillMotionData(
 						SourceRoot, DestinationRoot, MsaPath, AnimPath, PackagesToSave);
 				}
@@ -861,7 +874,7 @@ FString FMT2SkillImportResult::BuildSummary() const
 
 bool FMT2SkillImporter::Import(
 	const FString& SourceRoot, const FString& DestinationRoot, FMT2SkillImportResult& OutResult,
-	bool bLegacyMetadataOnly)
+	bool bLegacyMetadataOnly, bool bCastAnimations)
 {
 	FString TablePath, DescPath, Error;
 	if (!FindSkillSourceFile(SourceRoot, TEXT("skilltable.txt"), TablePath))
@@ -914,6 +927,10 @@ bool FMT2SkillImporter::Import(
 			{
 				while (Slot < 2 && Row.PointOn[Slot] != Apply.PointOnName) { ++Slot; }
 				if (Slot < 2) { Apply.AffectFlags = Row.AffectFlag[Slot++]; }
+			}
+			if (bCastAnimations && Desc)
+			{
+				ResolveCastAnimations(SourceRoot, DestinationRoot, *Desc, Existing, OutResult.AnimationsResolved, PackagesToSave);
 			}
 			Existing->MarkPackageDirty();
 			PackagesToSave.AddUnique(Existing->GetPackage());

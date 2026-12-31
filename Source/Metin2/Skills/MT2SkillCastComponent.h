@@ -27,6 +27,10 @@ struct FMT2SkillCastResult
 
 	bool bCast = false;
 	int32 MasteryGrade = 0;
+	/** Who the skill is used on: the caster for a buff without a friend selected, null without a target. */
+	TWeakObjectPtr<AActor> Target;
+	/** Above 0 when the target is too far away: walk up to this distance and use the skill again. */
+	float ApproachRange = 0.0f;
 };
 
 // Server-side skill execution, split out of AMT2PlayerCharacter: the weapon-limitation gate, the
@@ -62,6 +66,10 @@ private:
 	bool PassesWeaponLimitation(const UMT2SkillDefinition* Definition) const;
 	// Old client __RunUseSkill target rules; false = the cast is refused and costs nothing.
 	bool ResolveSkillTarget(const UMT2SkillDefinition* Definition);
+	// Friend or caster for a buff, the selected target for an attack.
+	AActor* FindSkillTarget(const UMT2SkillDefinition* Definition) const;
+	// Old GetTargetRange: how close the caster has to be, 0 when the skill works from anywhere.
+	float GetTargetReach(const UMT2SkillDefinition* Definition, const AActor* Target) const;
 	// Old ComputeSkill -> FuncSplashDamage: evaluate the HP poly and apply it to the target(s).
 	void ApplySkillDamageToTargets(const UMT2SkillDefinition* Definition, int32 Level, const FMT2MotionAttackEvent& HitEvent);
 

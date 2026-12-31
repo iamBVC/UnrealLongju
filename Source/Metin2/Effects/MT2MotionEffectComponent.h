@@ -30,7 +30,7 @@ public:
 	UMT2MotionEffectComponent();
 
 	UFUNCTION(BlueprintCallable, Category = "Effects")
-	void PlayMotionEffects(UAnimSequence* Animation, float PlayRate = 1.0f);
+	void PlayMotionEffects(UAnimSequence* Animation, float PlayRate = 1.0f, AActor* Target = nullptr);
 
 	UFUNCTION(BlueprintCallable, Category = "Effects")
 	void StopPendingMotionEffects();
@@ -46,6 +46,9 @@ private:
 	void TrackMotionEffect(UParticleSystemComponent* Effect);
 	USkeletalMeshComponent* ResolveOwnerMesh() const;
 
+	void SpawnOnTarget(const FMT2MotionEffectEvent& Event) const;
+
+	TWeakObjectPtr<AActor> SkillTarget;
 	TArray<FTimerHandle> PendingEffectTimers;
 	TArray<TObjectPtr<UParticleSystemComponent>> ActiveMotionEffects;
 };

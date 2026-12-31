@@ -352,7 +352,8 @@ void AMT2PlayerCharacter::Tick(float DeltaSeconds)
 	UpdateHeldMouseAttack(DeltaSeconds);
 	UpdateCombatEngagement(DeltaSeconds);
 	UpdateAutoMove();
-	if (bAttackInputHeld && IsLocallyControlled() && !IsDead() && !IsInteractionUIOpen() &&
+	UpdateSkillApproach();
+	if (bAttackInputHeld && !PendingSkillTarget.IsValid() && IsLocallyControlled() && !IsDead() && !IsInteractionUIOpen() &&
 		(!FishingComponent || !FishingComponent->HasRodEquipped()) && !GetCombatComponent()->IsBasicAttackHeld())
 	{
 		GetCombatComponent()->StartBasicAttackLoop();
@@ -1323,9 +1324,44 @@ void AMT2PlayerCharacter::UpdateAutoMove()
 	AddMovementInput(ToTarget.GetSafeNormal(), 1.0f);
 }
 
+void AMT2PlayerCharacter::ClientApproachSkillTarget_Implementation(int32 SkillVnum, AActor* SkillTarget, float Range)
+{
+	if (!SkillTarget || SkillTarget == this || !IsLocallyControlled() || IsDead() || IsUnableToAct() || IsInteractionUIOpen()) { return; }
+	PendingInteractNpc.Reset();
+	PendingShopVisit.Reset();
+	PendingItemInteractionTarget.Reset();
+	GetCombatComponent()->StopBasicAttackLoop();
+	PendingSkillVnum = SkillVnum;
+	PendingSkillTarget = SkillTarget;
+	// Slightly closer than needed, so that the server agrees.
+	constexpr float Margin = 10.0f;
+	PendingSkillRange = Range - Margin;
+	StartAutoMoveToActor(SkillTarget);
+}
+
+void AMT2PlayerCharacter::UpdateSkillApproach()
+{
+	AActor* SkillTarget = PendingSkillTarget.Get();
+	if (!SkillTarget) { return; }
+	const UAbilitySystemComponent* TargetAbilities = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(SkillTarget);
+	const bool bTargetDead = !TargetAbilities || TargetAbilities->HasMatchingGameplayTag(MT2GameplayTags::Status_Dead);
+	if (IsDead() || IsUnableToAct() || bTargetDead || !bHasAutoMoveTarget || AutoMoveTargetActor.Get() != SkillTarget)
+	{
+		if (AutoMoveTargetActor.Get() == SkillTarget && !bAutoEngageTarget) { StopAutoMove(); }
+		PendingSkillTarget.Reset();
+		return;
+	}
+	if (FVector::Dist2D(GetActorLocation(), SkillTarget->GetActorLocation()) > PendingSkillRange) { return; }
+	PendingSkillTarget.Reset();
+	StopAutoMove();
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCombatComponent()->SetSelectedTarget(SkillTarget);
+	ServerUseSkill(PendingSkillVnum);
+}
+
 void AMT2PlayerCharacter::UpdateCombatEngagement(float DeltaSeconds)
 {
-	if (!bAutoEngageTarget || IsUnableToAct() || IsDead())
+	if (!bAutoEngageTarget || PendingSkillTarget.IsValid() || IsUnableToAct() || IsDead())
 	{
 		return;
 	}
@@ -2058,6 +2094,7 @@ void AMT2PlayerCharacter::ServerUseSkill_Implementation(int32 SkillVnum)
 	const FMT2SkillCastResult Result = SkillCastComponent->TryUseSkill(SkillVnum);
 	if (!Result.bCast)
 	{
+		if (Result.ApproachRange > 0.0f) { ClientApproachSkillTarget(SkillVnum, Result.Target.Get(), Result.ApproachRange); }
 		return;
 	}
 
@@ -2066,7 +2103,7 @@ void AMT2PlayerCharacter::ServerUseSkill_Implementation(int32 SkillVnum)
 	// facing. Self/no-target skills (buffs) keep their current facing.
 	bool bFaceTarget = false;
 	float TargetYaw = GetActorRotation().Yaw;
-	if (const AActor* Target = GetCombatComponent()->GetSelectedTarget(); Target && Target != this)
+	if (const AActor* Target = Result.Target.Get(); Target && Target != this)
 	{
 		const FVector ToTarget = Target->GetActorLocation() - GetActorLocation();
 		if (ToTarget.SizeSquared2D() > KINDA_SMALL_NUMBER)
@@ -2075,7 +2112,7 @@ void AMT2PlayerCharacter::ServerUseSkill_Implementation(int32 SkillVnum)
 			bFaceTarget = true;
 		}
 	}
-	MulticastPlaySkillAnimation(SkillVnum, Result.MasteryGrade, bFaceTarget, TargetYaw);
+	MulticastPlaySkillAnimation(SkillVnum, Result.MasteryGrade, bFaceTarget, TargetYaw, Result.Target.Get());
 }
 
 TMap<FString, double> AMT2PlayerCharacter::BuildSkillFormulaVariables(
@@ -2163,7 +2200,7 @@ TMap<FString, double> AMT2PlayerCharacter::BuildSkillFormulaVariables(
 }
 
 void AMT2PlayerCharacter::MulticastPlaySkillAnimation_Implementation(
-	int32 SkillVnum, int32 MasteryGrade, bool bFaceTarget, float TargetYaw)
+	int32 SkillVnum, int32 MasteryGrade, bool bFaceTarget, float TargetYaw, AActor* SkillTarget)
 {
 	if (GetNetMode() == NM_DedicatedServer)
 	{
@@ -2204,7 +2241,7 @@ void AMT2PlayerCharacter::MulticastPlaySkillAnimation_Implementation(
 	CastAnimation->bForceRootLock = false;
 
 	AnimInstance->PlaySlotAnimationAsDynamicMontage(CastAnimation, TEXT("DefaultSlot"), 0.2f, 0.2f);
-	GetMotionEffectComponent()->PlayMotionEffects(CastAnimation);
+	GetMotionEffectComponent()->PlayMotionEffects(CastAnimation, 1.0f, SkillTarget);
 
 	const UMT2AnimationMotionData* MotionData = CastAnimation->GetAssetUserData<UMT2AnimationMotionData>();
 	const float MotionWindow = MotionData && MotionData->MotionDuration > UE_SMALL_NUMBER
