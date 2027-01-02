@@ -96,8 +96,6 @@ void UMT2MobMovementComponent::StartMoveSegment(const FVector& Destination, floa
 	CharacterOwner->SetReplicateMovement(false);
 	SetComponentTickInterval(GetAuthorityTickInterval());
 	SetComponentTickEnabled(true);
-	// Consecutive chase segments must not show animation a stopped frame in between.
-	Velocity = Delta.GetSafeNormal2D() * SegmentSpeed;
 	CharacterOwner->SetActorRotation(Delta.Rotation());
 	CharacterOwner->ForceNetUpdate();
 }
@@ -200,6 +198,11 @@ void UMT2MobMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		if (auto* Controller = Mob ? Cast<AAIController>(Mob->GetController()) : nullptr)
 		{
 			Mob->GetMobAIComponent()->TickBehavior(Controller, DeltaTime);
+			if (MoveSegment.bMoving)
+			{
+				// Consecutive segments must not show animation a stopped frame in between.
+				Velocity = (FVector(MoveSegment.Destination) - FVector(MoveSegment.Start)).GetSafeNormal2D() * SegmentSpeed;
+			}
 		}
 	}
 	if (bAuthority && MoveSegment.bMoving && GetNetMode() == NM_DedicatedServer)

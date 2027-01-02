@@ -309,7 +309,11 @@ void UMT2MobAIComponent::TickBehavior(AAIController* Controller, float DeltaSeco
 
 	if (bHasWanderTarget)
 	{
-		if (MoveTowards(Mob, WanderTarget, Settings->WanderAcceptanceRadius))
+		// A wander ends with its movement, as in the legacy StateMove. Asking again for the same point
+		// would never finish for a mob that stopped a rounding error short of it or against a wall.
+		const auto* Movement = Cast<UMT2MobMovementComponent>(Mob->GetCharacterMovement());
+		if (!Movement || !Movement->GetMoveSegment().bMoving ||
+			MoveTowards(Mob, WanderTarget, Settings->WanderAcceptanceRadius))
 		{
 			bHasWanderTarget = false;
 			// Start the idle pause now that the mob has actually arrived, not back when it started

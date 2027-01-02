@@ -26,6 +26,8 @@
   Velocity is maintained for animation.
 - Arriving at the end of a segment runs the next AI decision at once, and a dedicated server wakes at
   the segment end, so a chase made of several segments has no pause between them.
+- A wander ends when its segment ends, on arrival or against an obstacle. The AI does not ask for the
+  same point again, which would keep the mob walking on the spot.
 - Ground projection, swept capsule collision and the cooked no-walk grid remain authoritative.
   A blocked movement or missing ground terminates the segment and publishes the actual endpoint.
   Contact with walkable ground is not a block: a capsule always touches a slope below it. This holds for shoves too.
