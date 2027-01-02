@@ -10,6 +10,7 @@
 #include "Mobs/MT2MobMovementComponent.h"
 
 #include "Components/CapsuleComponent.h"
+#include "AIController.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/NetDriver.h"
@@ -50,6 +51,12 @@ double UMT2MobMovementComponent::GetMovementServerTime() const
 	return State ? State->GetServerWorldTimeSeconds() : World ? World->GetTimeSeconds() : 0.;
 }
 
+float UMT2MobMovementComponent::GetAuthorityTickInterval() const
+{
+	return GetNetMode() == NM_DedicatedServer
+		? GetDefault<UMT2MobRuntimeSettings>()->GetMovementInterval() : 0.f;
+}
+
 bool UMT2MobMovementComponent::IsMoveSegmentInProgress() const
 {
 	return MoveSegment.bMoving && IsComponentTickEnabled() &&
@@ -87,8 +94,10 @@ void UMT2MobMovementComponent::StartMoveSegment(const FVector& Destination, floa
 	MoveSegment.Duration = FVector::Dist2D(Start, End) / GetMaxSpeed();
 	MoveSegment.bMoving = true; MoveSegment.bExternalMotion = false; ++MoveSegment.Serial;
 	CharacterOwner->SetReplicateMovement(false);
-	SetComponentTickInterval(GetDefault<UMT2MobRuntimeSettings>()->GetMovementInterval());
+	SetComponentTickInterval(GetAuthorityTickInterval());
 	SetComponentTickEnabled(true);
+	// Consecutive chase segments must not show animation a stopped frame in between.
+	Velocity = Delta.GetSafeNormal2D() * SegmentSpeed;
 	CharacterOwner->SetActorRotation(Delta.Rotation());
 	CharacterOwner->ForceNetUpdate();
 }
@@ -147,7 +156,7 @@ void UMT2MobMovementComponent::BeginExternalKnockback(const FVector& Direction, 
 	// replicated root motion with the mob's locally evaluated displacement.
 	CharacterOwner->SetReplicateMovement(false);
 	UpdateReplicationFrequency(GetDefault<UMT2MobRuntimeSettings>()->BaselineMobReplicationRate);
-	SetComponentTickInterval(GetDefault<UMT2MobRuntimeSettings>()->GetMovementInterval());
+	SetComponentTickInterval(GetAuthorityTickInterval());
 	SetComponentTickEnabled(true);
 	CharacterOwner->ForceNetUpdate();
 }
@@ -169,7 +178,7 @@ void UMT2MobMovementComponent::FinishExternalKnockback()
 	if (!CharacterOwner || !CharacterOwner->HasAuthority() || !MoveSegment.bExternalMotion) { return; }
 	Super::StopMovementImmediately();
 	PublishStoppedSegment();
-	SetComponentTickInterval(GetDefault<UMT2MobRuntimeSettings>()->GetMovementInterval());
+	SetComponentTickInterval(GetAuthorityTickInterval());
 	if (auto* Mob = Cast<AMT2Mob>(CharacterOwner)) { Mob->GetMobAIComponent()->ApplyTickPolicy(); }
 }
 
@@ -178,8 +187,27 @@ void UMT2MobMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	if (!HasValidData() || !CharacterOwner) { return; }
 	if (const auto* Mob = Cast<AMT2Mob>(CharacterOwner); Mob && Mob->IsMetinStone()) { return; }
 	if (!MoveSegment.bMoving) { return; }
+	const bool bAuthority = CharacterOwner->HasAuthority();
+	const bool bArriving = bAuthority && !MoveSegment.bExternalMotion &&
+		GetMovementServerTime() >= MoveSegment.ServerStartTime + MoveSegment.Duration;
 	// Normal NPC locomotion does not need the full CharacterMovement tick/prediction pipeline.
 	PhysWalking(DeltaTime, 0);
+	if (bArriving && !MoveSegment.bMoving)
+	{
+		// The scheduled decision can be a whole move interval away, which would make a chasing mob
+		// pause at the end of every segment.
+		auto* Mob = Cast<AMT2Mob>(CharacterOwner);
+		if (auto* Controller = Mob ? Cast<AAIController>(Mob->GetController()) : nullptr)
+		{
+			Mob->GetMobAIComponent()->TickBehavior(Controller, DeltaTime);
+		}
+	}
+	if (bAuthority && MoveSegment.bMoving && GetNetMode() == NM_DedicatedServer)
+	{
+		// Wake at the end of the segment rather than up to one sampling interval after it.
+		const float Remaining = float(MoveSegment.ServerStartTime + MoveSegment.Duration - GetMovementServerTime());
+		SetComponentTickIntervalAndCooldown(FMath::Clamp(Remaining, UE_KINDA_SMALL_NUMBER, GetAuthorityTickInterval()));
+	}
 }
 
 void UMT2MobMovementComponent::PhysWalking(float DeltaSeconds, int32 Iterations)
@@ -232,7 +260,8 @@ void UMT2MobMovementComponent::PhysWalking(float DeltaSeconds, int32 Iterations)
 	const FQuat Facing = MoveSegment.bExternalMotion ? UpdatedComponent->GetComponentQuat() :
 		(FVector(MoveSegment.Destination) - FVector(MoveSegment.Start)).Rotation().Quaternion();
 	SafeMoveUpdatedComponent(Delta, Facing, bAuthority, MoveHit);
-	if (MoveHit.IsValidBlockingHit() && !MoveSegment.bExternalMotion)
+	// A shove stops at walls, but like a walk it follows the ground.
+	if (MoveHit.IsValidBlockingHit() && (!MoveSegment.bExternalMotion || IsWalkable(MoveHit)))
 	{
 		Delta.Z = 0.0f;
 		SlideAlongSurface(Delta, 1.0f - MoveHit.Time, MoveHit.Normal, MoveHit, true);
@@ -241,7 +270,10 @@ void UMT2MobMovementComponent::PhysWalking(float DeltaSeconds, int32 Iterations)
 	const FVector ActualDelta = UpdatedComponent->GetComponentLocation() - Start;
 	Velocity = FVector(ActualDelta.X, ActualDelta.Y, 0.0f) / DeltaSeconds;
 	UpdateComponentVelocity();
-	if (bAuthority && (Alpha >= 1.f || MoveHit.IsValidBlockingHit()))
+	// The capsule touches any sloped ground below it. Only a surface it cannot walk on is an obstacle;
+	// otherwise a step without horizontal travel would end the segment and leave the mob stuck.
+	const bool bObstructed = MoveHit.IsValidBlockingHit() && !IsWalkable(MoveHit);
+	if (bAuthority && (Alpha >= 1.f || bObstructed))
 	{
 		if (MoveSegment.bExternalMotion) { FinishExternalKnockback(); }
 		else { StopMovementImmediately(); }

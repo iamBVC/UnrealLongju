@@ -20,10 +20,15 @@
   moving/external-motion flags and serial. It changes at command/retarget/stop boundaries, not
   every movement step. Repeated requests for the same chase destination do not resend it.
 - Ordinary mob locomotion disables actor movement replication and bypasses the heavyweight
-  CharacterMovement tick. Authority samples the segment at 6.25 Hz by default; clients sample
-  it every rendered frame using synchronized GameState time. Velocity is maintained for animation.
+  CharacterMovement tick. A dedicated server samples the segment at 6.25 Hz by default; clients sample
+  it every rendered frame using synchronized GameState time. Standalone (offline) and listen games also
+  sample it every frame, because there the authoritative mob is the one being rendered.
+  Velocity is maintained for animation.
+- Arriving at the end of a segment runs the next AI decision at once, and a dedicated server wakes at
+  the segment end, so a chase made of several segments has no pause between them.
 - Ground projection, swept capsule collision and the cooked no-walk grid remain authoritative.
   A blocked movement or missing ground terminates the segment and publishes the actual endpoint.
+  Contact with walkable ground is not a block: a capsule always touches a slope below it. This holds for shoves too.
   This intentionally retains Unreal world collision instead of copying the legacy server's flat XY-only model.
 - Knockback uses the same segment path with the legacy ease-out curve and preserved victim facing.
   Completing the impulse, hitting an obstruction or dying publishes a stopped segment at the actual
@@ -43,7 +48,7 @@
 Project Settings > Game > Mob Runtime / `Config/DefaultGame.ini`:
 
 - Mob simulation always uses legacy state deadlines instead of distance-band decision rates.
-- `LegacyPulseRate=25`, `LegacyMovePulses=4`: 160 ms movement/chase sampling. Unreal's server tick
+- `LegacyPulseRate=25`, `LegacyMovePulses=4`: 160 ms movement/chase sampling on dedicated servers. Unreal's server tick
   quantizes these deadlines; this is not a replacement of Unreal's clock with a 25 Hz legacy clock.
 - Idle aggressive mobs wait a random 1-3 seconds, passive mobs 3-5 seconds, and wander arrivals
   1-3 seconds. Defaults match `char_state.cpp`; each range is configurable.

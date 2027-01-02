@@ -42,6 +42,9 @@ public:
 	const FMT2MobMoveSegment& GetMoveSegment() const { return MoveSegment; }
 	bool IsMoveSegmentInProgress() const;
 	void CompleteExpiredMoveSegment();
+	// How often authority samples the segment. Only a dedicated server may use the coarse legacy
+	// cadence: in standalone and listen games the authoritative mob is also the one on screen.
+	float GetAuthorityTickInterval() const;
 
 protected:
 	UPROPERTY(ReplicatedUsing = OnRep_MoveSegment)

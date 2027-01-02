@@ -22,6 +22,7 @@
 #include "Mobs/MT2Mob.h"
 #include "Mobs/MT2MobAIComponent.h"
 #include "Mobs/MT2MobLifecycleComponent.h"
+#include "Mobs/MT2MobMovementComponent.h"
 #include "Mobs/MT2MobRuntimeSettings.h"
 #include "Mobs/MT2MobSpawnComponent.h"
 #include "UI/MT2NameplateComponent.h"
@@ -212,7 +213,7 @@ void UMT2WorldSimulationSubsystem::TickServerSimulation(double Now)
 				TRACE_CPUPROFILER_EVENT_SCOPE(MT2_WorldSimulation_PlayerDistance);
 				DistanceSquared = Grid ? Grid->GetClosestPlayerDistanceSquared(Mob->GetActorLocation(), Settings->ActiveSimulationDistance) : 0.0f;
 			}
-			UCharacterMovementComponent* Movement = Mob->GetCharacterMovement();
+			auto* Movement = Cast<UMT2MobMovementComponent>(Mob->GetCharacterMovement());
 			const bool bInSimulationRange =
 				DistanceSquared <= FMath::Square(Settings->ActiveSimulationDistance);
 			if (!bInSimulationRange)
@@ -226,7 +227,7 @@ void UMT2WorldSimulationSubsystem::TickServerSimulation(double Now)
 			if (Movement && !Movement->HasRootMotionSources())
 			{
 				// Authoritative collision samples are independent of client segment interpolation.
-				Movement->SetComponentTickInterval(Settings->GetMovementInterval());
+				Movement->SetComponentTickInterval(Movement->GetAuthorityTickInterval());
 			}
 			if (AAIController* Controller = Cast<AAIController>(Mob->GetController()))
 			{
